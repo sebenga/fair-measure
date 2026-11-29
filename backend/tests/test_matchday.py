@@ -117,24 +117,82 @@ def test_team_sheet_uses_the_preset_formations_and_limits(api, league):
     assert "shirt number" in str(missing.data).lower()
 
 
-def test_team_manager_picks_before_kickoff_and_sheet_locks_after(api, league, other_user):
-    competition, fixture, sides = league
-    Membership.objects.create(competition=competition, user=other_user, role=Role.MEMBER)
-    manager = APIClient()
-    manager.force_authenticate(other_user)
+def test_owner_assigns_and_removes_team_admins(api, league, other_user):
+    from apps.competitions.models import TeamAdmin
 
-    assert manager.put(_url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json").status_code == 403
-    sides[0].participant.managed_by = other_user
-    sides[0].participant.save()
-    assert manager.put(_url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json").status_code == 200
-    assert manager.put(_url(fixture, f"team-sheets/{sides[1].id}"), _sheet(sides[1]), format="json").status_code == 403
+    competition, _, sides = league
+    Membership.objects.create(competition=competition, user=other_user, role=Role.MEMBER)
+    team = sides[0].participant
+    url = f"/api/v1/competitions/{competition.id}/participants/{team.id}"
+
+    assigned = api.patch(url, {"admin_ids": [str(other_user.id)]}, format="json")
+    assert assigned.status_code == 200, assigned.data
+    assert [row["id"] for row in assigned.data["admins"]] == [str(other_user.id)]
+    assert TeamAdmin.objects.filter(participant=team, user=other_user).exists()
+
+    stranger = APIClient()
+    stranger.force_authenticate(other_user)
+    denied = stranger.patch(url, {"admin_ids": []}, format="json")
+    assert denied.status_code == 403
+
+    cleared = api.patch(url, {"admin_ids": []}, format="json")
+    assert cleared.status_code == 200, cleared.data
+    assert cleared.data["admins"] == []
+    assert not TeamAdmin.objects.filter(participant=team).exists()
+
+
+def test_team_admins_pick_before_kickoff_and_lock_out_after(api, league, other_user, user):
+    from apps.competitions.models import TeamAdmin
+
+    competition, fixture, sides = league
+    second = User.objects.create_user(
+        email="second-admin@example.com", password="pass-pass-pass"
+    )
+    Membership.objects.create(competition=competition, user=other_user, role=Role.MEMBER)
+    Membership.objects.create(competition=competition, user=second, role=Role.MEMBER)
+    admin_a = APIClient()
+    admin_a.force_authenticate(other_user)
+    admin_b = APIClient()
+    admin_b.force_authenticate(second)
+
+    assert admin_a.put(
+        _url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json"
+    ).status_code == 403
+
+    TeamAdmin.objects.create(participant=sides[0].participant, user=other_user)
+    TeamAdmin.objects.create(participant=sides[0].participant, user=second)
+
+    assert admin_a.put(
+        _url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json"
+    ).status_code == 200
+    assert admin_b.put(
+        _url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json"
+    ).status_code == 200
+    assert admin_a.put(
+        _url(fixture, f"team-sheets/{sides[1].id}"), _sheet(sides[1]), format="json"
+    ).status_code == 403
 
     fixture.status = Fixture.Status.LIVE
     fixture.save()
-    locked = manager.put(_url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json")
+    locked = admin_a.put(
+        _url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json"
+    )
     assert locked.status_code == 403
-    assert "locked" in str(locked.data)
-    assert api.put(_url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json").status_code == 200
+    assert "after kickoff" in str(locked.data).lower()
+    # Competition owner still can.
+    assert api.put(
+        _url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json"
+    ).status_code == 200
+
+    # Accepted referee can edit the sheet once the match is live.
+    ref = User.objects.create_user(email="sheet-ref@example.com", password="pass-pass-pass")
+    Membership.objects.create(competition=competition, user=ref, role=Role.MEMBER)
+    _accept_referee(fixture, ref)
+    referee = APIClient()
+    referee.force_authenticate(ref)
+    assert referee.put(
+        _url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json"
+    ).status_code == 200
 
 
 def test_substitutions_follow_the_bench_and_the_limit(api, league, user):

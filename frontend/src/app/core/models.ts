@@ -173,6 +173,8 @@ export interface AvailabilityInfo {
   availability?: Availability;
   availability_note?: string;
   available_from?: string | null;
+  /** On the team, but cannot be named on a sheet until they accept the pick invite. */
+  awaiting_acceptance?: boolean;
 }
 
 export interface RosterMember extends AvailabilityInfo {
@@ -184,6 +186,7 @@ export interface RosterMember extends AvailabilityInfo {
   user: string | null;
   user_display_name?: string;
   is_active: boolean;
+  awaiting_acceptance?: boolean;
 }
 
 /** An invitation to join a competition; nothing changes until the person accepts. */
@@ -230,6 +233,11 @@ export interface DraftBoard {
   undrafted?: boolean;
 }
 
+export interface TeamAdminRef {
+  id: string;
+  display_name: string;
+}
+
 export interface Participant {
   id: string;
   kind: ParticipantKind;
@@ -238,6 +246,8 @@ export interface Participant {
   description: string;
   logo_url: string;
   managed_by: string | null;
+  /** Profiles who may manage this team's sheets before kickoff. */
+  admins?: TeamAdminRef[];
   seed: number | null;
   is_active: boolean;
   metadata: Record<string, unknown>;

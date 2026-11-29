@@ -86,6 +86,67 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
             <p class="hint">{{ current.description }}</p>
           }
 
+          <h3 class="fm-section-title">Team admins ({{ (current.admins ?? []).length }})</h3>
+          <p class="hint">
+            Team admins submit this team's match-day sheet before kickoff. After the match starts, only the
+            referee or a competition owner/admin can change the sheet.
+          </p>
+          @if ((current.admins ?? []).length === 0) {
+            <div class="fm-empty compact">
+              <p>No team admins yet. Assign at least one so someone can pick the team sheet.</p>
+            </div>
+          } @else {
+            <ion-list inset="true">
+              @for (admin of current.admins ?? []; track admin.id) {
+                <ion-item>
+                  <ion-label>
+                    <h2>{{ admin.display_name }}</h2>
+                    <p>Team admin</p>
+                  </ion-label>
+                  @if (canAssignAdmins()) {
+                    <ion-button
+                      slot="end"
+                      size="small"
+                      fill="clear"
+                      color="danger"
+                      [disabled]="busy()"
+                      (click)="removeAdmin(admin.id)"
+                    >
+                      Remove
+                    </ion-button>
+                  }
+                </ion-item>
+              }
+            </ion-list>
+          }
+          @if (canAssignAdmins()) {
+            <ion-list inset="true">
+              @for (member of adminCandidates(); track member.id) {
+                <ion-item>
+                  <ion-label>
+                    <h2>{{ member.user.display_name }}</h2>
+                    <p>{{ member.member_email || member.role }}</p>
+                  </ion-label>
+                  <ion-button
+                    slot="end"
+                    size="small"
+                    fill="outline"
+                    [disabled]="busy()"
+                    (click)="addAdmin(member.user.id)"
+                  >
+                    Make admin
+                  </ion-button>
+                </ion-item>
+              } @empty {
+                <ion-item>
+                  <ion-label>
+                    <p>Every competition member who can be a team admin is already assigned.</p>
+                  </ion-label>
+                </ion-item>
+              }
+            </ion-list>
+          }
+
           <h3 class="fm-section-title">Members ({{ current.roster.length }})</h3>
           @if (usesHandicap()) {
             <p class="hint">
@@ -101,10 +162,11 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
               Players join through the draft. A team needs at least {{ squadSize() }} to start. A drafted
               player is on the team straight away. Add more later if the team grows.
             } @else if (teamEntry() === 'pick') {
-              {{ current.roster.length }} accepted. A team needs at least {{ squadSize() }} to start, and
-              they must accept before they count. Add more later if the team grows.
+              Players join the team as soon as you pick them. They must accept before they can be named on a
+              team sheet. A team needs at least {{ squadSize() }} accepted to start. Decline removes them.
             } @else {
-              A player joins after they accept a pick. Someone already on a team, or waiting on another pick, stays unavailable.
+              Players join the team as soon as you pick them. They must accept before they can be named on a
+              team sheet; declining removes them. Someone already on a team stays unavailable.
             }
           </p>
 
@@ -120,7 +182,8 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
                   Draft profiles onto this team from Setup, or add them here. A team needs at least
                   {{ squadSize() }} to start, and you can add more than that.
                 } @else {
-                  Pick a profile. They accept before they are on the team. You can add more later if the team grows.
+                  Pick a profile. They join the team straight away, and accept before they can be named on a
+                  team sheet.
                 }
               </p>
             </div>
@@ -135,6 +198,9 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
                   <ion-label>
                     <h2>{{ member.name }}</h2>
                     <p>
+                      @if (member.awaiting_acceptance) {
+                        Waiting to accept ·
+                      }
                       @if (playingNumbers().length && member.number !== null) {
                         No. {{ member.number }} ·
                       }
@@ -276,7 +342,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
               @if (teamEntry() === 'draft') {
                 They join as soon as you add them.
               } @else {
-                They accept before they join the team.
+                They join the team straight away. Accepting unlocks the team sheet; declining removes them.
               }
             </ion-note>
           }
@@ -467,11 +533,24 @@ export class TeamProfilePage implements OnInit {
     });
   }
 
+  readonly canAssignAdmins = computed(() => {
+    const role = this.competition()?.my_role;
+    return role === 'owner' || role === 'admin';
+  });
+
   readonly canManage = computed(() => {
     const role = this.competition()?.my_role;
     const team = this.team();
     const me = this.auth.user()?.id;
-    return role === 'owner' || role === 'admin' || (!!team?.managed_by && team.managed_by === me);
+    if (role === 'owner' || role === 'admin') return true;
+    if (!me) return false;
+    if ((team?.admins ?? []).some((admin) => admin.id === me)) return true;
+    return !!team?.managed_by && team.managed_by === me;
+  });
+
+  readonly adminCandidates = computed(() => {
+    const taken = new Set((this.team()?.admins ?? []).map((admin) => admin.id));
+    return this.memberships().filter((member) => !taken.has(member.user.id));
   });
 
   readonly reservedIds = computed(() => {
@@ -526,6 +605,37 @@ export class TeamProfilePage implements OnInit {
           await this.toast(extractErrorMessage(err, 'Could not save the team.'), 'danger');
         },
       });
+  }
+
+  addAdmin(userId: string): void {
+    const team = this.team();
+    if (!team || this.busy()) return;
+    const adminIds = [...(team.admins ?? []).map((admin) => admin.id), userId];
+    this.saveAdmins(adminIds, 'Team admin added.');
+  }
+
+  removeAdmin(userId: string): void {
+    const team = this.team();
+    if (!team || this.busy()) return;
+    const adminIds = (team.admins ?? []).map((admin) => admin.id).filter((id) => id !== userId);
+    this.saveAdmins(adminIds, 'Team admin removed.');
+  }
+
+  private saveAdmins(adminIds: string[], success: string): void {
+    const team = this.team();
+    if (!team) return;
+    this.busy.set(true);
+    this.api.updateParticipant(this.competitionId, team.id, { admin_ids: adminIds }).subscribe({
+      next: (updated) => {
+        this.team.set(updated);
+        this.busy.set(false);
+        void this.toast(success, 'success');
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        await this.toast(extractErrorMessage(err, 'Could not update team admins.'), 'danger');
+      },
+    });
   }
 
   profileBlocked(id: string): boolean {

@@ -275,7 +275,13 @@ def _shape_for(starter_count: int) -> str:
 
 
 def can_manage_sheet(fixture: Fixture, side: FixtureSide, user) -> bool:
-    """Admins always; before kickoff also the team's manager and the match's scorers."""
+    """Before kickoff: team admins, competition owner/admin, or appointed officials.
+
+    After kickoff: competition owner/admin or accepted referee/live official only —
+    team admins are locked out.
+    """
+
+    from apps.competitions.serializers import user_is_team_admin
 
     from .views import user_can_score_fixture
 
@@ -283,12 +289,14 @@ def can_manage_sheet(fixture: Fixture, side: FixtureSide, user) -> bool:
         return False
     if fixture.status == Fixture.Status.CANCELLED:
         return False
-    if has_at_least(fixture.competition, user, Role.ADMIN):
-        return True
-    if fixture.status not in BEFORE_KICKOFF:
-        return False
-    if side.participant.managed_by_id == user.id:
-        return True
+    before = fixture.status in BEFORE_KICKOFF
+    if before:
+        if has_at_least(fixture.competition, user, Role.ADMIN):
+            return True
+        if user_is_team_admin(side.participant, user):
+            return True
+        return user_can_score_fixture(fixture, user)
+    # After kickoff: owner/admin or match officials — not team admins.
     return user_can_score_fixture(fixture, user)
 
 
@@ -414,9 +422,13 @@ def _side_payload(
     from .discipline import discipline_config, effective_availability
 
     rules = discipline_config(fixture.competition)
+    from apps.competitions.serializers import pending_pick_user_ids
+
+    awaiting = pending_pick_user_ids(side.participant)
     squad = []
     for member in side.participant.roster.filter(is_active=True).order_by("number", "name"):
         availability, note, back = effective_availability(member, fixture, config=rules)
+        waiting = bool(member.user_id and member.user_id in awaiting)
         squad.append(
             {
                 "player_id": str(member.id),
@@ -425,8 +437,11 @@ def _side_payload(
                 "number": member.number,
                 "position": member.position,
                 "availability": availability,
-                "availability_note": note,
+                "availability_note": (
+                    "Waiting to accept their invite" if waiting else note
+                ),
                 "available_from": back,
+                "awaiting_acceptance": waiting,
             }
         )
 
@@ -663,8 +678,12 @@ class TeamSheetView(_FixtureView):
             raise ValidationError("This competition does not use team sheets.")
         if not can_manage_sheet(fixture, side, request.user):
             if fixture.status in BEFORE_KICKOFF:
-                raise PermissionDenied("Only the team's manager, the referee or an admin picks the team.")
-            raise PermissionDenied("The team sheet is locked after kickoff. Record substitutions instead.")
+                raise PermissionDenied(
+                    "Only a team admin, the referee or a competition admin picks the team."
+                )
+            raise PermissionDenied(
+                "After kickoff only the referee or a competition owner/admin can change the sheet."
+            )
 
         formation = str(request.data.get("formation") or "").strip()[:40]
         numbered = number_layout_slots(config)
@@ -676,6 +695,9 @@ class TeamSheetView(_FixtureView):
         starters = list(request.data.get("starters") or [])
         bench = list(request.data.get("bench") or [])
 
+        from apps.competitions.serializers import pending_pick_user_ids
+
+        awaiting = pending_pick_user_ids(side.participant)
         squad = {
             str(member.id): member
             for member in RosterMember.objects.filter(participant=side.participant, is_active=True)
@@ -689,6 +711,15 @@ class TeamSheetView(_FixtureView):
             if player_id in seen:
                 raise ValidationError({role: f"{squad[player_id].name} is named twice."})
             member = squad[player_id]
+            if member.user_id and member.user_id in awaiting:
+                raise ValidationError(
+                    {
+                        role: (
+                            f"{member.name} must accept their invite before they can be "
+                            "named on the team sheet."
+                        )
+                    }
+                )
             from .discipline import effective_availability
 
             status, _, _ = effective_availability(member, fixture)

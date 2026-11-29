@@ -9,6 +9,7 @@ from .models import (
     Rule,
     ScoringCategory,
     Stage,
+    TeamAdmin,
 )
 
 
@@ -71,13 +72,19 @@ class RosterMemberInline(admin.TabularInline):
     autocomplete_fields = ["user"]
 
 
+class TeamAdminInline(admin.TabularInline):
+    model = TeamAdmin
+    extra = 0
+    autocomplete_fields = ["user"]
+
+
 @admin.register(Participant)
 class ParticipantAdmin(admin.ModelAdmin):
     list_display = ["name", "competition", "seed", "is_active"]
     list_filter = ["is_active", "competition"]
     search_fields = ["name", "short_name"]
     autocomplete_fields = ["competition", "managed_by"]
-    inlines = [RosterMemberInline]
+    inlines = [RosterMemberInline, TeamAdminInline]
 
 
 @admin.register(Membership)

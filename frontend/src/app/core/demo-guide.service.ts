@@ -442,7 +442,7 @@ const CREATE_STEPS: GuideStep[] = [
     stage: 'visibility',
     body:
       'Public competitions can be found and followed by anyone signed in, and can go on the landing ' +
-      'page. Private ones are only for the people you add. Sports can also be opened to scouts.',
+      'page. Private ones are only for the people you add. Sport competitions are open to scouts.',
     pose: 'point',
     route: CREATE_PAGE,
     target: 'fm-competition-create .visibility',
@@ -450,7 +450,6 @@ const CREATE_STEPS: GuideStep[] = [
       { say: 'Tap Visibility.', target: STAGE('visibility') },
       { say: 'Public, so people can find it.', target: 'fm-competition-create button.vis', text: 'Public' },
       { say: 'This puts it on the landing page for visitors too.', target: 'fm-competition-create button.vis.landing', point: true, optional: true },
-      { say: 'Open it to scouts if players want to be seen.', target: 'fm-competition-create button.vis', text: 'Open to scouts', point: true, optional: true },
     ],
   },
   {

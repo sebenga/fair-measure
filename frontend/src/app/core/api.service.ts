@@ -196,7 +196,11 @@ export class ApiService {
     );
   }
 
-  updateParticipant(competitionId: string, participantId: string, body: Partial<Participant>) {
+  updateParticipant(
+    competitionId: string,
+    participantId: string,
+    body: Partial<Participant> & { admin_ids?: string[] },
+  ) {
     return this.http.patch<Participant>(
       `${this.base}/competitions/${competitionId}/participants/${participantId}`,
       body,

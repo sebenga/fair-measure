@@ -47,6 +47,7 @@ from .models import (
     Rule,
     ScoringCategory,
     Stage,
+    TeamAdmin,
     TeamPick,
 )
 from .presets import PRESETS, SCORING_LOCKED_MESSAGE, apply_preset, public_preset, scoring_is_locked
@@ -68,6 +69,7 @@ from .serializers import (
     retract_draft_pick,
     team_entry_is_open,
     team_entry_mode,
+    user_is_team_admin,
     PointsPolicySerializer,
     RosterMemberSerializer,
     RuleSerializer,
@@ -728,6 +730,7 @@ class ParticipantViewSet(CompetitionScopedViewSet):
     queryset = Participant.objects.prefetch_related(
         Prefetch("roster", queryset=RosterMember.objects.select_related("user")),
         Prefetch("picks", queryset=TeamPick.objects.select_related("user")),
+        Prefetch("admins", queryset=TeamAdmin.objects.select_related("user")),
         "stages",
     )
     serializer_class = ParticipantSerializer
@@ -790,7 +793,7 @@ class RosterMemberViewSet(viewsets.ModelViewSet):
 
     def _assert_can_write(self) -> None:
         participant = self.get_participant()
-        if participant.managed_by_id == self.request.user.id:
+        if user_is_team_admin(participant, self.request.user):
             return
         if not has_at_least(participant.competition, self.request.user, Role.ADMIN):
             raise PermissionDenied("You cannot change this roster.")
@@ -1117,7 +1120,7 @@ def _visible_competition(request: Request, competition_pk):
 
 
 def _can_manage_team(request: Request, participant: Participant) -> bool:
-    if participant.managed_by_id == request.user.id:
+    if user_is_team_admin(participant, request.user):
         return True
     return has_at_least(participant.competition, request.user, Role.ADMIN)
 
@@ -1214,17 +1217,12 @@ class TeamPickDeclineView(APIView):
         ).first()
         if pick is None:
             raise PermissionDenied("You cannot see this competition.")
-        if pick.user_id == request.user.id:
-            decline_team_pick(pick, request.user)
-        elif _can_manage_team(request, pick.participant):
+        # Invitee or admin/manager — decline_team_pick also removes them from the roster.
+        if pick.user_id == request.user.id or _can_manage_team(request, pick.participant):
             _visible_competition(request, competition_pk)
-            if pick.status != TeamPick.Status.PENDING:
-                raise ValidationError({"status": "This pick is already settled."})
-            pick.status = TeamPick.Status.DECLINED
-            pick.responded_at = timezone.now()
-            pick.save(update_fields=["status", "responded_at", "updated_at"])
+            decline_team_pick(pick, request.user)
         else:
-            raise PermissionDenied("Only the picked profile can decline.")
+            raise PermissionDenied("Only the picked profile or a team manager can decline.")
         pick.refresh_from_db()
         return Response(TeamPickSerializer(pick).data)
 

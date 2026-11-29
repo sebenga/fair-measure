@@ -251,9 +251,9 @@ interface Draft {
           </button>
         </div>
       } @else if (!side.lineup) {
-        <p class="hint">The team's manager, the referee or an admin picks the team.</p>
+        <p class="hint">A team admin, the referee or a competition admin picks the team.</p>
       } @else if (status() !== 'scheduled' && status() !== 'postponed') {
-        <p class="hint">The team sheet is locked after kickoff.</p>
+        <p class="hint">After kickoff only the referee or a competition owner/admin can change the sheet.</p>
       }
     </ng-template>
 

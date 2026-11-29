@@ -22,20 +22,25 @@ export const AVAILABILITY_LABELS: Record<Availability, string> = {
   suspended: 'Suspended',
 };
 
-/** Two- or three-letter badge for a shirt: "INJ", "SUS", or "" when fit. */
+/** Two- or three-letter badge for a shirt: "INJ", "SUS", "INV", or "" when fit. */
 export function availabilityTag(info: AvailabilityInfo): string {
+  if (info.awaiting_acceptance) return 'INV';
   if (info.availability === 'injured') return 'INJ';
   if (info.availability === 'suspended') return 'SUS';
   return '';
 }
 
 export function isUnavailable(info: AvailabilityInfo): boolean {
+  if (info.awaiting_acceptance) return true;
   return !!info.availability && info.availability !== 'available';
 }
 
 /** "Injured · Hamstring · back 13 Nov", or "" when the player is available. */
 export function availabilityText(info: AvailabilityInfo): string {
   if (!isUnavailable(info)) return '';
+  if (info.awaiting_acceptance) {
+    return info.availability_note || 'Waiting to accept their invite';
+  }
   const parts = [AVAILABILITY_LABELS[info.availability as Availability]];
   if (info.availability_note) parts.push(info.availability_note);
   if (info.available_from) {

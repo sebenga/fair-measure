@@ -80,8 +80,9 @@ class Competition(BaseModel):
     open_to_scouts = models.BooleanField(
         default=False,
         help_text=_(
-            "Sport competitions only. Scouts can follow the league, its data feeds scouting "
-            "reports, and it can name its own squad. Players still choose their own visibility."
+            "Sport competitions that scouting covers are always open. Scouts can follow the "
+            "league, its data feeds scouting reports, and it can name its own squad. Players "
+            "still choose their own visibility."
         ),
     )
     starts_on = models.DateField(null=True, blank=True)
@@ -347,6 +348,30 @@ class Participant(BaseModel):
         return self.name
 
 
+class TeamAdmin(BaseModel):
+    """A competition member who may manage this team's sheets before kickoff."""
+
+    participant = models.ForeignKey(
+        Participant, on_delete=models.CASCADE, related_name="admins"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="team_admin_roles",
+    )
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["participant", "user"], name="uniq_team_admin_per_participant"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} admin of {self.participant_id}"
+
+
 # Module-level aliases so drf-spectacular's ENUM_NAME_OVERRIDES can import them;
 # it resolves dotted paths and cannot reach an attribute of a nested class.
 COMPETITION_STATUS_CHOICES = Competition.Status.choices
@@ -355,7 +380,11 @@ STAGE_KIND_CHOICES = Stage.Kind.choices
 
 
 class TeamPick(BaseModel):
-    """A profile invited onto a team. They join the roster only after they accept."""
+    """A profile invited onto a team.
+
+    They are added to the roster as soon as they are picked. Accepting unlocks
+    the team sheet; declining removes them from the team.
+    """
 
     class Status(models.TextChoices):
         PENDING = "pending", _("Waiting for the player")

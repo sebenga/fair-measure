@@ -57,10 +57,10 @@ def _league(owner, *, open_to_scouts=False, private=False, sport=SPORT) -> Compe
     return competition
 
 
-def test_a_sport_competition_can_be_created_open_to_scouts(owner):
+def test_a_sport_competition_is_open_to_scouts_by_default(owner):
     response = _client(owner).post(
         "/api/v1/competitions",
-        {"name": "Scouted league", "preset": "soccer", "open_to_scouts": True},
+        {"name": "Scouted league", "preset": "soccer"},
         format="json",
     )
     assert response.status_code == 201, response.data
@@ -93,19 +93,19 @@ def test_non_sport_competitions_cannot_be_opened_to_scouts(owner):
     assert _client(owner).get(f"/api/v1/competitions/{chess.id}").data["scouting_eligible"] is False
 
 
-def test_the_setting_is_off_by_default_and_can_be_turned_on_later(owner):
-    competition = _league(owner)
-    assert competition.open_to_scouts is False
+def test_sport_competitions_cannot_be_closed_to_scouts(owner):
+    competition = _league(owner, open_to_scouts=False)
     patched = _client(owner).patch(
-        f"/api/v1/competitions/{competition.id}", {"open_to_scouts": True}, format="json"
+        f"/api/v1/competitions/{competition.id}", {"open_to_scouts": False}, format="json"
     )
-    assert patched.status_code == 200
+    assert patched.status_code == 200, patched.data
     competition.refresh_from_db()
     assert competition.open_to_scouts is True
 
 
 def test_closed_leagues_have_no_squad_and_are_hidden_from_scouts(owner):
-    closed = _league(owner)
+    # Direct ORM close still hides the league from scouts (legacy / non-API path).
+    closed = _league(owner, open_to_scouts=False)
     scout = _scout("scout@open.test")
 
     generated = _client(owner).post(f"/api/v1/scouting/leagues/{closed.id}/squad/generate")
@@ -118,7 +118,7 @@ def test_closed_leagues_have_no_squad_and_are_hidden_from_scouts(owner):
     scout_rows = _client(scout).get("/api/v1/scouting/leagues").data
     assert all(row["id"] != str(closed.id) for row in scout_rows)
 
-    # The owner still sees it listed, marked closed, so they know to turn it on.
+    # The owner still sees it listed, marked closed, until the next API save reopens it.
     owner_rows = _client(owner).get("/api/v1/scouting/leagues").data
     row = next(item for item in owner_rows if item["id"] == str(closed.id))
     assert row["open_to_scouts"] is False

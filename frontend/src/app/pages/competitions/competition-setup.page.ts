@@ -1518,21 +1518,12 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
           @case ('scouting') {
             <h3 class="fm-section-title">Open to scouts</h3>
             <p class="hint">
-              Opening the league lets scouts follow it. Its results feed scouting reports, and it can name its
-              own squad of the best players, picked by position like a national team. Players still decide who
-              sees their profile, and under-18s stay hidden until a guardian agrees. The feed and table
-              stay as private or public as they are now.
+              Sport competitions are open to scouts. They can follow this league, its results feed scouting
+              reports, and it can name its own squad of the best players, picked by position like a national
+              team. Players still decide who sees their profile, and under-18s stay hidden until a guardian
+              agrees. The feed and table stay as private or public as they are now.
             </p>
             <ion-list inset="true">
-              <ion-item>
-                <ion-toggle
-                  [checked]="!!comp.open_to_scouts"
-                  [disabled]="busy() || !canManage()"
-                  (ionChange)="setOpenToScouts($any($event).detail.checked)"
-                >
-                  {{ comp.open_to_scouts ? 'Open to scouts' : 'Closed to scouts' }}
-                </ion-toggle>
-              </ion-item>
               <ion-item>
                 <ion-select
                   label="Competition level"
@@ -1551,7 +1542,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
             </ion-list>
             <p class="hint">Scouts can search for players by the level they play at: the highest level of their teams' competitions.</p>
 
-            @if (canManage() && comp.open_to_scouts) {
+            @if (canManage()) {
               <div class="add-row">
                 <p class="hint">
                   Admins can pick, change and republish the league squad at any time — add or drop
@@ -1562,50 +1553,42 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   Amend league squad
                 </ion-button>
               </div>
-            } @else if (canManage()) {
-              <p class="hint">
-                Turn on Open to scouts above before amending the league squad — otherwise the squad
-                API is unavailable.
-              </p>
             }
 
-            @if (comp.open_to_scouts) {
-
-              <h3 class="fm-section-title">League scouts</h3>
-              <p class="hint">
-                League scouts follow this league and help pick its squad with you. They need a scout role in a
-                scouting organisation; add them with the email they sign in with.
-              </p>
-              <ion-list inset="true">
-                @for (scout of leagueScouts(); track scout.id) {
-                  <ion-item>
-                    <ion-label>
-                      <h2>{{ scout.name }}</h2>
-                      <p>{{ scout.organisation ?? 'Independent scout' }}</p>
-                    </ion-label>
-                    @if (canManage()) {
-                      <ion-button slot="end" fill="clear" size="small" [disabled]="busy()" (click)="removeScout(scout.id)">
-                        Remove
-                      </ion-button>
-                    }
-                  </ion-item>
-                } @empty {
-                  <ion-item><ion-label><p>No scouts attached yet.</p></ion-label></ion-item>
-                }
-              </ion-list>
-              @if (canManage()) {
-                <form class="add-row" (submit)="addScout($event)">
-                  <ion-input
-                    type="email"
-                    label="Scout's email"
-                    labelPlacement="stacked"
-                    [(ngModel)]="scoutEmail"
-                    name="scoutEmail"
-                    placeholder="scout@club.org"
-                  />
-                  <ion-button type="submit" size="small" [disabled]="busy() || !scoutEmail.trim()">Add scout</ion-button>
-                </form>
+            <h3 class="fm-section-title">League scouts</h3>
+            <p class="hint">
+              League scouts follow this league and help pick its squad with you. They need a scout role in a
+              scouting organisation; add them with the email they sign in with.
+            </p>
+            <ion-list inset="true">
+              @for (scout of leagueScouts(); track scout.id) {
+                <ion-item>
+                  <ion-label>
+                    <h2>{{ scout.name }}</h2>
+                    <p>{{ scout.organisation ?? 'Independent scout' }}</p>
+                  </ion-label>
+                  @if (canManage()) {
+                    <ion-button slot="end" fill="clear" size="small" [disabled]="busy()" (click)="removeScout(scout.id)">
+                      Remove
+                    </ion-button>
+                  }
+                </ion-item>
+              } @empty {
+                <ion-item><ion-label><p>No scouts attached yet.</p></ion-label></ion-item>
               }
+            </ion-list>
+            @if (canManage()) {
+              <form class="add-row" (submit)="addScout($event)">
+                <ion-input
+                  type="email"
+                  label="Scout's email"
+                  labelPlacement="stacked"
+                  [(ngModel)]="scoutEmail"
+                  name="scoutEmail"
+                  placeholder="scout@club.org"
+                />
+                <ion-button type="submit" size="small" [disabled]="busy() || !scoutEmail.trim()">Add scout</ion-button>
+              </form>
             }
           }
         }
@@ -2255,34 +2238,25 @@ export class CompetitionSetupPage implements OnInit {
     }
   }
 
-  setOpenToScouts(open: boolean): void {
+  /** Scoutable leagues stay open; reopen any that were saved closed. */
+  ensureOpenToScouts(): void {
     const competition = this.competition();
-    if (!competition || !!competition.open_to_scouts === open || this.busy()) return;
+    if (!competition?.scouting_eligible || competition.open_to_scouts || this.busy()) return;
     this.busy.set(true);
-    this.api.updateCompetition(this.competitionId, { open_to_scouts: open }).subscribe({
-      next: async (updated) => {
-        this.competition.set({ ...competition, ...updated });
+    this.api.updateCompetition(this.competitionId, { open_to_scouts: true }).subscribe({
+      next: (updated) => {
+        this.competition.set({ ...competition, ...updated, open_to_scouts: true });
         this.busy.set(false);
-        if (open) this.loadScouts();
-        await this.toast(
-          open ? 'Open to scouts. The league can now name its own squad.' : 'Closed to scouts.',
-          'success',
-        );
+        this.loadScouts();
       },
-      error: async (err: unknown) => {
+      error: () => {
         this.busy.set(false);
-        // Re-render so the toggle springs back to the saved value.
-        this.competition.set({ ...competition });
-        await this.toast(extractErrorMessage(err, 'Could not change the scouting setting.'), 'danger');
       },
     });
   }
 
   loadScouts(): void {
-    if (!this.competition()?.open_to_scouts) {
-      this.leagueScouts.set([]);
-      return;
-    }
+    this.ensureOpenToScouts();
     this.scouting.leagueScouts(this.competitionId).subscribe({
       next: (result) => this.leagueScouts.set(result.scouts),
       error: () => this.leagueScouts.set([]),

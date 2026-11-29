@@ -1401,27 +1401,13 @@ function presetKind(preset: Preset): PresetKind {
             @if (scoutable()) {
               <h3 id="create-scouting" class="fm-section-title">Scouting</h3>
               <div class="visibility">
-                <button
-                  type="button"
-                  class="vis"
-                  [class.selected]="!form.controls.open_to_scouts.value"
-                  (click)="form.controls.open_to_scouts.setValue(false)"
-                >
-                  <ion-icon name="eye-off-outline" aria-hidden="true" />
-                  <strong>Closed to scouts</strong>
-                  <p>The league stays between its players, officials and fans.</p>
-                </button>
-                <button
-                  type="button"
-                  class="vis"
-                  [class.selected]="form.controls.open_to_scouts.value"
-                  (click)="form.controls.open_to_scouts.setValue(true)"
-                >
+                <button type="button" class="vis selected" disabled>
                   <ion-icon name="ribbon-outline" aria-hidden="true" />
                   <strong>Open to scouts</strong>
                   <p>
-                    Scouts can follow it, its results feed scouting reports, and it can name its own squad
-                    of the best players. Players still decide who sees their profile.
+                    Sport competitions are open to scouts. They can follow it, its results feed scouting
+                    reports, and it can name its own squad of the best players. Players still decide who
+                    sees their profile.
                   </p>
                 </button>
               </div>
@@ -1541,7 +1527,7 @@ function presetKind(preset: Preset): PresetKind {
                 @if (scoutable()) {
                   <div>
                     <dt>Scouts</dt>
-                    <dd>{{ form.controls.open_to_scouts.value ? 'Open: can name its own squad' : 'Closed' }}</dd>
+                    <dd>Open: can name its own squad</dd>
                   </div>
                 }
               </dl>
@@ -1936,7 +1922,7 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
       timezone: [localTimezone()],
       is_private: [false],
       show_on_landing: [false],
-      open_to_scouts: [false],
+      open_to_scouts: [true],
       match_weekdays: [[] as number[]],
     },
     { validators: datesInOrder },
@@ -2701,7 +2687,7 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
         show_on_landing: this.paymentsEnabled()
           ? false
           : !raw.is_private && raw.show_on_landing,
-        open_to_scouts: this.scoutable() && raw.open_to_scouts,
+        open_to_scouts: this.scoutable(),
         starts_on: raw.starts_on || null,
         ends_on: raw.ends_on || null,
         timezone: raw.timezone,

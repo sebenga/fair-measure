@@ -11,7 +11,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts.serializers import UserSummarySerializer
-from apps.core.permissions import Role, role_in
+from apps.core.permissions import Role, has_at_least, role_in
 
 User = get_user_model()
 
@@ -23,6 +23,7 @@ from .models import (
     PointsPolicy,
     RosterMember,
     Rule,
+    TeamAdmin,
     TeamPick,
     ScoringCategory,
     Stage,
@@ -403,6 +404,7 @@ class StageSerializer(serializers.ModelSerializer):
 
 class RosterMemberSerializer(serializers.ModelSerializer):
     user_display_name = serializers.SerializerMethodField()
+    awaiting_acceptance = serializers.SerializerMethodField()
 
     class Meta:
         model = RosterMember
@@ -418,8 +420,19 @@ class RosterMemberSerializer(serializers.ModelSerializer):
             "availability",
             "availability_note",
             "available_from",
+            "awaiting_acceptance",
         ]
-        read_only_fields = ["user_display_name"]
+        read_only_fields = ["user_display_name", "awaiting_acceptance"]
+
+    def get_awaiting_acceptance(self, obj: RosterMember) -> bool:
+        if not obj.user_id:
+            return False
+        pending = self.context.get("pending_pick_users")
+        if pending is not None:
+            return obj.user_id in pending
+        return obj.participant.picks.filter(
+            user_id=obj.user_id, status=TeamPick.Status.PENDING
+        ).exists()
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
@@ -496,8 +509,6 @@ def add_profile_to_team(
 
     existing = participant.roster.filter(user=user).first()
     if existing is not None:
-        if field == "user":
-            raise serializers.ValidationError({field: "That member is already on this team."})
         return existing
     return RosterMember.objects.create(
         participant=participant, user=user, name=user.get_full_name()
@@ -558,10 +569,99 @@ def team_entry_mode(competition) -> str | None:
     return None
 
 
+def pending_pick_user_ids(participant: Participant) -> set:
+    """Users on this team who still need to accept their pick invite."""
+
+    return set(
+        participant.picks.filter(status=TeamPick.Status.PENDING).values_list("user_id", flat=True)
+    )
+
+
+def user_is_team_admin(participant: Participant, user) -> bool:
+    """True when the user may manage this team's roster and pre-kickoff sheets."""
+
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    user_id = getattr(user, "id", None)
+    if user_id is None:
+        return False
+    if participant.kind == Participant.Kind.TEAM:
+        if TeamAdmin.objects.filter(participant_id=participant.id, user_id=user_id).exists():
+            return True
+        # Legacy single manager until every team is migrated to TeamAdmin rows.
+        return participant.managed_by_id == user_id
+    return participant.managed_by_id == user_id
+
+
+def set_team_admins(participant: Participant, user_ids: list, actor) -> None:
+    """Replace this team's admin list. Competition owner/admin only; members only."""
+
+    if participant.kind != Participant.Kind.TEAM:
+        raise serializers.ValidationError({"admin_ids": "Only teams have team admins."})
+    if not has_at_least(participant.competition, actor, Role.ADMIN):
+        raise PermissionDenied("Only a competition owner or admin can assign team admins.")
+    unique_ids = list(dict.fromkeys(str(value) for value in user_ids))
+    if not unique_ids:
+        TeamAdmin.objects.filter(participant=participant).delete()
+        return
+    members = {
+        str(row.user_id): row.user_id
+        for row in Membership.objects.filter(
+            competition_id=participant.competition_id, user_id__in=unique_ids
+        )
+    }
+    owner_id = str(participant.competition.owner_id) if participant.competition.owner_id else None
+    if owner_id and owner_id in unique_ids:
+        members[owner_id] = participant.competition.owner_id
+    missing = [user_id for user_id in unique_ids if user_id not in members]
+    if missing:
+        raise serializers.ValidationError(
+            {"admin_ids": "Every team admin must already be a member of this competition."}
+        )
+    keep = {members[user_id] for user_id in unique_ids}
+    TeamAdmin.objects.filter(participant=participant).exclude(user_id__in=keep).delete()
+    existing = set(
+        TeamAdmin.objects.filter(participant=participant).values_list("user_id", flat=True)
+    )
+    TeamAdmin.objects.bulk_create(
+        [TeamAdmin(participant=participant, user_id=user_id) for user_id in keep - existing]
+    )
+
+
 def squad_counts(participant: Participant) -> tuple[int, int]:
-    accepted = participant.roster.filter(is_active=True).count()
-    pending = participant.picks.filter(status=TeamPick.Status.PENDING).count()
+    pending_users = pending_pick_user_ids(participant)
+    pending = len(pending_users)
+    # Roster includes pending invitees; only count accepted (or name-only) players here.
+    accepted = (
+        participant.roster.filter(is_active=True)
+        .exclude(user_id__in=[user_id for user_id in pending_users if user_id])
+        .count()
+    )
     return accepted, pending
+
+
+def remove_from_team(participant: Participant, user) -> None:
+    """Take a profile off this team's roster and drop competition membership if unused."""
+
+    from apps.fixtures.models import LineupEntry
+
+    members = list(
+        RosterMember.objects.filter(participant=participant, user=user, is_active=True)
+    )
+    for member in members:
+        LineupEntry.objects.filter(player=member).delete()
+        member.delete()
+    still_on_a_team = RosterMember.objects.filter(
+        participant__competition_id=participant.competition_id,
+        user=user,
+        is_active=True,
+    ).exists()
+    if not still_on_a_team:
+        Membership.objects.filter(
+            competition_id=participant.competition_id,
+            user=user,
+            role=Role.MEMBER,
+        ).delete()
 
 
 def draft_teams(competition) -> list[Participant]:
@@ -626,23 +726,23 @@ def draft_payload(competition) -> dict:
     }
 
 
-def _pick_joins_immediately(competition, user, actor) -> bool:
-    """Drafted players join at once. So does anyone who picks themselves."""
+def _pick_auto_accepts(competition, user, actor) -> bool:
+    """Drafted players and self-picks do not need a separate invite accept."""
     if getattr(actor, "id", None) == getattr(user, "id", None):
         return True
     return team_entry_mode(competition) == "draft"
 
 
 def offer_team_pick(participant: Participant, user, actor) -> TeamPick:
-    """Put a profile on a team.
+    """Put a profile on a team straight away.
 
-    Drafted players are valid as soon as they are picked. A profile added when
-    you pick a team stays pending until they accept.
+    They join the roster immediately. Until they accept (pick mode), they cannot
+    be named on a team sheet. Declining removes them from the team. Draft and
+    self-picks are accepted at once.
     """
     if participant.kind != Participant.Kind.TEAM:
         raise serializers.ValidationError({"user": "Pick profiles onto a team."})
 
-    # Someone who is not in the competition yet joins it only when they accept the pick.
     role = (
         Membership.objects.filter(competition=participant.competition, user=user)
         .values_list("role", flat=True)
@@ -671,7 +771,8 @@ def offer_team_pick(participant: Participant, user, actor) -> TeamPick:
     ).first()
     if pending is not None:
         if pending.participant_id == participant.id:
-            if _pick_joins_immediately(participant.competition, user, actor):
+            add_profile_to_team(participant, user, actor, field="user")
+            if _pick_auto_accepts(participant.competition, user, actor):
                 return confirm_team_pick(pending, actor)
             return pending
         raise serializers.ValidationError(
@@ -683,7 +784,9 @@ def offer_team_pick(participant: Participant, user, actor) -> TeamPick:
         user=user,
         invited_by=actor if getattr(actor, "is_authenticated", False) else None,
     )
-    if _pick_joins_immediately(participant.competition, user, actor):
+    # On the team immediately; accept only unlocks the team sheet.
+    add_profile_to_team(participant, user, actor, field="user")
+    if _pick_auto_accepts(participant.competition, user, actor):
         return confirm_team_pick(pick, actor)
     _notify_team_invite(pick, actor, accepted=False)
     return pick
@@ -696,12 +799,15 @@ def _notify_team_invite(pick: TeamPick, actor, *, accepted: bool) -> None:
     invited_by = actor.get_full_name() if getattr(actor, "is_authenticated", False) else "A team"
     if accepted:
         title = f"You joined {team.name}"
-        body = f"{invited_by} added you to {team.name} in {team.competition.name}."
+        body = (
+            f"{invited_by} added you to {team.name} in {team.competition.name}. "
+            "You can be named on the team sheet."
+        )
     else:
         title = f"{team.name} picked you"
         body = (
             f"{invited_by} invited you to join {team.name} in {team.competition.name}. "
-            "Accept to play."
+            "You are on the team now — accept to be named on a team sheet, or decline to leave."
         )
     notify_users(
         [pick.user],
@@ -713,17 +819,13 @@ def _notify_team_invite(pick: TeamPick, actor, *, accepted: bool) -> None:
         data={
             "competition_id": str(team.competition_id),
             "pick_id": str(pick.id),
-            # Until they accept they may not see a private competition; My leagues has
-            # the Accept and Decline buttons.
-            "path": (
-                f"/tabs/competitions/{team.competition_id}" if accepted else "/tabs/competitions"
-            ),
+            "path": f"/tabs/competitions/{team.competition_id}",
         },
     )
 
 
 def confirm_team_pick(pick: TeamPick, actor=None) -> TeamPick:
-    """Move a pending pick onto the roster. Draft and self-picks use this."""
+    """Mark a pending pick accepted so the player can be named on team sheets."""
 
     if pick.status != TeamPick.Status.PENDING:
         raise serializers.ValidationError({"status": "This pick is already settled."})
@@ -736,7 +838,7 @@ def confirm_team_pick(pick: TeamPick, actor=None) -> TeamPick:
         participant__competition_id=pick.participant.competition_id,
         user_id=pick.user_id,
         status=TeamPick.Status.PENDING,
-    ).update(status=TeamPick.Status.DECLINED, responded_at=now)
+    ).exclude(pk=pick.pk).update(status=TeamPick.Status.DECLINED, responded_at=now)
     if actor is not None:
         _notify_team_invite(pick, actor, accepted=True)
     return pick
@@ -796,13 +898,22 @@ def retract_draft_pick(member: RosterMember, actor) -> TeamPick | None:
 
 
 def decline_team_pick(pick: TeamPick, actor) -> TeamPick:
-    if pick.user_id != getattr(actor, "id", None):
-        raise PermissionDenied("Only the picked profile can decline.")
+    """Decline or withdraw a pick. The player leaves the team."""
+
+    is_invitee = pick.user_id == getattr(actor, "id", None)
+    can_withdraw = user_is_team_admin(pick.participant, actor) or has_at_least(
+        pick.participant.competition, actor, Role.ADMIN
+    )
+    if not is_invitee and not can_withdraw:
+        raise PermissionDenied(
+            "Only the picked profile, a team admin, or a competition admin can decline."
+        )
     if pick.status != TeamPick.Status.PENDING:
         raise serializers.ValidationError({"status": "This pick is already settled."})
     pick.status = TeamPick.Status.DECLINED
     pick.responded_at = timezone.now()
     pick.save(update_fields=["status", "responded_at", "updated_at"])
+    remove_from_team(pick.participant, pick.user)
     return pick
 
 
@@ -849,6 +960,10 @@ class ParticipantSerializer(serializers.ModelSerializer):
     roster = RosterMemberSerializer(many=True, read_only=True)
     pending_count = serializers.SerializerMethodField()
     pending_user_ids = serializers.SerializerMethodField()
+    admins = serializers.SerializerMethodField()
+    admin_ids = serializers.ListField(
+        child=serializers.UUIDField(), write_only=True, required=False
+    )
     stage_ids = serializers.PrimaryKeyRelatedField(
         source="stages", many=True, queryset=Stage.objects.all(), required=False
     )
@@ -871,6 +986,8 @@ class ParticipantSerializer(serializers.ModelSerializer):
             "description",
             "logo_url",
             "managed_by",
+            "admins",
+            "admin_ids",
             "seed",
             "is_active",
             "metadata",
@@ -882,6 +999,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             "user",
         ]
         extra_kwargs = {"name": {"required": False}}
+        read_only_fields = ["admins"]
 
     def _pending_picks(self, obj: Participant):
         cached = getattr(obj, "_prefetched_objects_cache", {}).get("picks")
@@ -894,6 +1012,29 @@ class ParticipantSerializer(serializers.ModelSerializer):
 
     def get_pending_user_ids(self, obj: Participant) -> list[str]:
         return [str(pick.user_id) for pick in self._pending_picks(obj)]
+
+    def get_admins(self, obj: Participant) -> list[dict]:
+        if obj.kind != Participant.Kind.TEAM:
+            return []
+        cached = getattr(obj, "_prefetched_objects_cache", {}).get("admins")
+        rows = list(cached) if cached is not None else list(
+            obj.admins.select_related("user").all()
+        )
+        return [
+            {"id": str(row.user_id), "display_name": row.user.get_full_name()}
+            for row in rows
+        ]
+
+    def to_representation(self, instance: Participant) -> dict:
+        self.fields["roster"].context.update(
+            {
+                **self.context,
+                "pending_pick_users": {
+                    pick.user_id for pick in self._pending_picks(instance)
+                },
+            }
+        )
+        return super().to_representation(instance)
 
     def validate_stage_ids(self, stages: list[Stage]) -> list[Stage]:
         competition = self.context.get("competition")
@@ -986,27 +1127,35 @@ class ParticipantSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data: dict) -> Participant:
         member_ids = [str(value) for value in validated_data.pop("member_ids", []) or []]
+        admin_ids = validated_data.pop("admin_ids", None)
         entrant_user = validated_data.pop("entrant_user", None)
         validated_data.pop("user", None)
+        actor = self.context["request"].user
         with transaction.atomic():
             if entrant_user is not None:
                 validated_data["managed_by"] = entrant_user
             participant = super().create(validated_data)
             if entrant_user is not None:
-                _enter_profile(participant, entrant_user, self.context["request"].user)
+                _enter_profile(participant, entrant_user, actor)
             if member_ids:
-                actor = self.context["request"].user
                 users = {str(user.id): user for user in User.objects.filter(id__in=member_ids)}
                 if len(users) != len(set(member_ids)):
                     raise serializers.ValidationError({"member_ids": "Choose profiles that exist."})
                 for user_id in member_ids:
                     offer_team_pick(participant, users[user_id], actor)
+            if admin_ids is not None:
+                set_team_admins(participant, admin_ids, actor)
         return participant
 
     def update(self, instance: Participant, validated_data: dict) -> Participant:
         validated_data.pop("member_ids", None)
         validated_data.pop("user", None)
-        return super().update(instance, validated_data)
+        admin_ids = validated_data.pop("admin_ids", None)
+        with transaction.atomic():
+            participant = super().update(instance, validated_data)
+            if admin_ids is not None:
+                set_team_admins(participant, admin_ids, self.context["request"].user)
+        return participant
 
 
 def _as_profile_entrant(competition, attrs: dict) -> dict:
@@ -1513,20 +1662,25 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
             attrs["show_on_landing"] = False
         elif "show_on_landing" in attrs:
             attrs["show_on_landing"] = bool(show_on_landing)
-        if attrs.get("open_to_scouts"):
-            from apps.scouting.catalog import sport_for_competition
+        from apps.scouting.catalog import sport_for_competition
 
-            preset_sport = (PRESETS.get(attrs.get("preset") or "") or {}).get("sport", "")
-            sport = attrs.get("sport") or preset_sport or getattr(self.instance, "sport", "")
-            if sport_for_competition(sport) is None:
-                raise serializers.ValidationError(
-                    {
-                        "open_to_scouts": (
-                            "Only sport competitions can be opened to scouts. "
-                            "Choose a sport such as soccer, rugby or netball first."
-                        )
-                    }
-                )
+        preset_sport = (PRESETS.get(attrs.get("preset") or "") or {}).get("sport", "")
+        sport = attrs.get("sport") or preset_sport or getattr(self.instance, "sport", "")
+        scoutable = sport_for_competition(sport) is not None
+        # Scoutable sports are always open to scouts — no closed option.
+        if scoutable:
+            attrs["open_to_scouts"] = True
+        elif attrs.get("open_to_scouts"):
+            raise serializers.ValidationError(
+                {
+                    "open_to_scouts": (
+                        "Only sport competitions can be opened to scouts. "
+                        "Choose a sport such as soccer, rugby or netball first."
+                    )
+                }
+            )
+        elif self.instance is None:
+            attrs["open_to_scouts"] = False
         if self.instance is None and attrs.get("preset") == "custom":
             categories = attrs.get("scoring_categories") or []
             if not any(str(item.get("name", "")).strip() for item in categories):

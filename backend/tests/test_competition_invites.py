@@ -132,7 +132,9 @@ def test_muting_a_competition_never_hides_an_invite(api, competition, other_user
     assert Notification.objects.filter(user=other_user, kind="competition-invite").exists()
 
 
-def test_a_team_pick_joins_the_competition_only_when_accepted(api, invitee, other_user):
+def test_a_team_pick_joins_immediately_and_decline_removes_them(api, invitee, other_user):
+    from apps.competitions.models import Participant, RosterMember, TeamPick
+
     created = api.post(
         "/api/v1/competitions", {"name": "Private Sunday league", "is_private": True}, format="json"
     )
@@ -147,16 +149,134 @@ def test_a_team_pick_joins_the_competition_only_when_accepted(api, invitee, othe
     offered = api.post(picks_url, {"email": other_user.email.upper()}, format="json")
 
     assert offered.status_code == 201, offered.data
-    assert not Membership.objects.filter(competition_id=competition_id, user=other_user).exists()
+    assert offered.data["status"] == TeamPick.Status.PENDING
+    # On the team (and in the competition) as soon as they are picked.
+    assert Membership.objects.filter(competition_id=competition_id, user=other_user).exists()
+    assert RosterMember.objects.filter(
+        participant_id=team.data["id"], user=other_user, is_active=True
+    ).exists()
     assert Notification.objects.filter(user=other_user, kind="team-invite").exists()
+    assert invitee.get(f"/api/v1/competitions/{competition_id}").status_code == 200
+
+    pick = TeamPick.objects.get(pk=offered.data["id"])
+    assert pick.status == TeamPick.Status.PENDING
+    assert RosterMember.objects.filter(
+        participant_id=team.data["id"], user=other_user, is_active=True
+    ).exists()
+
+    declined = invitee.post(
+        f"/api/v1/competitions/{competition_id}/picks/{offered.data['id']}/decline"
+    )
+    assert declined.status_code == 200
+    assert not Membership.objects.filter(competition_id=competition_id, user=other_user).exists()
+    assert not RosterMember.objects.filter(
+        participant_id=team.data["id"], user=other_user, is_active=True
+    ).exists()
     assert invitee.get(f"/api/v1/competitions/{competition_id}").status_code == 404
+
+    unknown = api.post(picks_url, {"email": "nobody@example.com"}, format="json")
+    assert unknown.status_code == 400
+
+
+def test_admin_withdraw_of_pending_pick_removes_them_from_the_team(api, other_user):
+    from apps.competitions.models import RosterMember, TeamPick
+
+    created = api.post(
+        "/api/v1/competitions", {"name": "Withdraw pick league", "is_private": True}, format="json"
+    )
+    competition_id = created.data["id"]
+    team = api.post(
+        f"/api/v1/competitions/{competition_id}/participants",
+        {"name": "Eastside", "kind": "team"},
+        format="json",
+    )
+    picks_url = f"/api/v1/competitions/{competition_id}/participants/{team.data['id']}/picks"
+    offered = api.post(picks_url, {"email": other_user.email}, format="json")
+    assert offered.status_code == 201, offered.data
+    assert RosterMember.objects.filter(
+        participant_id=team.data["id"], user=other_user, is_active=True
+    ).exists()
+
+    withdrawn = api.post(
+        f"/api/v1/competitions/{competition_id}/picks/{offered.data['id']}/decline"
+    )
+    assert withdrawn.status_code == 200, withdrawn.data
+    assert TeamPick.objects.get(pk=offered.data["id"]).status == TeamPick.Status.DECLINED
+    assert not RosterMember.objects.filter(
+        participant_id=team.data["id"], user=other_user, is_active=True
+    ).exists()
+    assert not Membership.objects.filter(competition_id=competition_id, user=other_user).exists()
+
+
+def test_pending_pick_cannot_be_named_on_a_team_sheet_until_accepted(api, invitee, other_user):
+    from apps.competitions.models import Participant, RosterMember
+    from apps.fixtures.models import Fixture, FixtureSide
+
+    created = api.post(
+        "/api/v1/competitions",
+        {"name": "Sheet gate league", "preset": "soccer"},
+        format="json",
+    )
+    competition_id = created.data["id"]
+    home = api.post(
+        f"/api/v1/competitions/{competition_id}/participants",
+        {"name": "Home XI", "kind": "team"},
+        format="json",
+    )
+    away = api.post(
+        f"/api/v1/competitions/{competition_id}/participants",
+        {"name": "Away XI", "kind": "team"},
+        format="json",
+    )
+    picks_url = f"/api/v1/competitions/{competition_id}/participants/{home.data['id']}/picks"
+    offered = api.post(picks_url, {"email": other_user.email}, format="json")
+    assert offered.status_code == 201, offered.data
+
+    member = RosterMember.objects.get(participant_id=home.data["id"], user=other_user)
+    member.number = 9
+    member.save(update_fields=["number", "updated_at"])
+
+    home_participant = Participant.objects.get(pk=home.data["id"])
+    extras = [
+        RosterMember.objects.create(
+            participant=home_participant, name=f"Pad {index}", number=index
+        )
+        for index in range(1, 15)
+        if index != 9
+    ]
+    fixture = Fixture.objects.create(
+        competition_id=competition_id, label="R1", duration_minutes=90
+    )
+    home_side = FixtureSide.objects.create(
+        fixture=fixture, participant_id=home.data["id"], position=0
+    )
+    FixtureSide.objects.create(fixture=fixture, participant_id=away.data["id"], position=1)
+
+    sheet_url = (
+        f"/api/v1/competitions/{competition_id}/fixtures/{fixture.id}/"
+        f"team-sheets/{home_side.id}"
+    )
+    starters = [{"player": str(member.id), "slot": 0, "number": 9}]
+    starters.extend(
+        {"player": str(extra.id), "slot": index + 1, "number": extra.number}
+        for index, extra in enumerate(extras[:10])
+    )
+    bench = [{"player": str(extra.id), "number": extra.number} for extra in extras[10:]]
+    payload = {
+        "formation": "4-4-2",
+        "captain": str(extras[0].id),
+        "starters": starters,
+        "bench": bench,
+    }
+
+    blocked = api.put(sheet_url, payload, format="json")
+    assert blocked.status_code == 400
+    assert "accept their invite" in str(blocked.data).lower()
 
     accepted = invitee.post(
         f"/api/v1/competitions/{competition_id}/picks/{offered.data['id']}/accept"
     )
-    assert accepted.status_code == 200
-    assert Membership.objects.filter(competition_id=competition_id, user=other_user).exists()
-    assert invitee.get(f"/api/v1/competitions/{competition_id}").status_code == 200
+    assert accepted.status_code == 200, accepted.data
 
-    unknown = api.post(picks_url, {"email": "nobody@example.com"}, format="json")
-    assert unknown.status_code == 400
+    allowed = api.put(sheet_url, payload, format="json")
+    assert allowed.status_code == 200, allowed.data
