@@ -20,13 +20,13 @@ import { take } from 'rxjs/operators';
 import {
   HOUSE_COMPETITION_AD,
   adDurationSeconds,
+  adFollowsMedia,
   formatAdCountdown,
   type AdCreative,
   type AdVideoMedia,
 } from '../core/ad-break';
 
 const RING = 94.2;
-const AD_FALLBACK = 30;
 
 function prefersReducedMotion(): boolean {
   if (typeof window.matchMedia !== 'function') return false;
@@ -35,7 +35,7 @@ function prefersReducedMotion(): boolean {
 
 /**
  * Full-screen pre-roll. Video plays with sound when the browser allows.
- * Skip and Escape exit early; otherwise the countdown ends the break.
+ * Skip and Escape exit early; otherwise the break ends when the advert ends.
  */
 @Component({
   selector: 'fm-ad-break',
@@ -64,6 +64,10 @@ function prefersReducedMotion(): boolean {
               autoplay
               playsinline
               aria-hidden="true"
+              (loadedmetadata)="onVideoMeta()"
+              (durationchange)="onVideoMeta()"
+              (timeupdate)="onVideoProgress()"
+              (ended)="onVideoEnded()"
             ></video>
           } @else {
             <img [src]="item.src" [alt]="item.alt" />
@@ -115,7 +119,13 @@ function prefersReducedMotion(): boolean {
       <footer class="dock">
         <div class="meter" aria-hidden="true"><span [style.width.%]="percentLeft()"></span></div>
         <div class="dock-row">
-          <p class="status">Competition opens in <strong>{{ clock() }}</strong></p>
+          <p class="status">
+            @if (followsMedia() && !durationReady()) {
+              Competition opens when the advert ends
+            } @else {
+              Competition opens in <strong>{{ clock() }}</strong>
+            }
+          </p>
           <button type="button" class="skip" (click)="skip()">Skip ad</button>
         </div>
         @if (creative().href) {
@@ -650,20 +660,26 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly finished = output<void>();
 
   readonly reducedMotion = prefersReducedMotion();
-  readonly total = signal(AD_FALLBACK);
-  readonly remaining = signal(AD_FALLBACK);
+  readonly total = signal(0);
+  readonly remaining = signal(0);
+  readonly durationReady = signal(false);
   readonly announcement = signal('');
   readonly videoMuted = signal(false);
   readonly needsUnmute = signal(false);
 
   readonly media = computed(() => this.creative().media ?? null);
-  readonly clock = computed(() => formatAdCountdown(this.remaining()));
+  readonly followsMedia = computed(() => adFollowsMedia(this.creative()));
+  readonly clock = computed(() =>
+    this.durationReady() ? formatAdCountdown(this.remaining()) : '—',
+  );
   readonly percentLeft = computed(() => {
+    if (!this.durationReady()) return 100;
     const total = this.total();
     if (total <= 0) return 100;
     return (this.remaining() / total) * 100;
   });
   readonly ringOffset = computed(() => {
+    if (!this.durationReady()) return 0;
     const total = this.total();
     const fraction = total <= 0 ? 1 : this.remaining() / total;
     return (1 - fraction) * RING;
@@ -712,14 +728,8 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     const creative = this.creative();
-    const total = adDurationSeconds(creative);
     const wantsSound = this.wantsSound();
-    this.total.set(total);
-    this.remaining.set(total);
     this.videoMuted.set(!wantsSound);
-    this.announcement.set(
-      `Advertisement from ${creative.sponsor}. Video with sound. Skip or press Escape to open the competition, or wait ${total} seconds.`,
-    );
 
     const element = this.host.nativeElement;
     if (element.parentNode !== document.body) document.body.appendChild(element);
@@ -730,13 +740,18 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
     document.addEventListener('keydown', this.onKeyDown, true);
     queueMicrotask(() => (element.querySelector('.skip') as HTMLElement | null)?.focus());
 
-    this.ticker = interval(1000)
-      .pipe(take(total), takeUntilDestroyed(this.destroyRef))
-      .subscribe((tick) => {
-        const left = total - tick - 1;
-        this.remaining.set(left);
-        if (left <= 0) this.finish();
-      });
+    if (adFollowsMedia(creative)) {
+      this.announcement.set(
+        `Advertisement from ${creative.sponsor}. Video with sound. Skip or press Escape to open the competition, or wait for the advert to finish.`,
+      );
+      return;
+    }
+
+    const total = adDurationSeconds(creative);
+    this.beginFixedCountdown(total);
+    this.announcement.set(
+      `Advertisement from ${creative.sponsor}. Skip or press Escape to open the competition, or wait ${total} seconds.`,
+    );
   }
 
   ngAfterViewInit(): void {
@@ -753,7 +768,33 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   videoLoops(item: AdVideoMedia): boolean {
-    return item.loop !== false;
+    return item.loop === true;
+  }
+
+  onVideoMeta(): void {
+    if (!this.followsMedia() || this.ended) return;
+    const video = this.videoEl();
+    if (!video) return;
+    const duration = video.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const total = Math.max(1, Math.ceil(duration));
+    this.total.set(total);
+    this.remaining.set(Math.max(0, Math.ceil(duration - video.currentTime)));
+    this.durationReady.set(true);
+  }
+
+  onVideoProgress(): void {
+    if (!this.followsMedia() || this.ended) return;
+    const video = this.videoEl();
+    if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    if (!this.durationReady()) this.onVideoMeta();
+    this.remaining.set(Math.max(0, Math.ceil(video.duration - video.currentTime)));
+  }
+
+  onVideoEnded(): void {
+    if (!this.followsMedia()) return;
+    this.remaining.set(0);
+    this.finish();
   }
 
   skip(): void {
@@ -782,13 +823,27 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.player()?.nativeElement ?? null;
   }
 
+  private beginFixedCountdown(total: number): void {
+    this.total.set(total);
+    this.remaining.set(total);
+    this.durationReady.set(true);
+    this.ticker?.unsubscribe();
+    this.ticker = interval(1000)
+      .pipe(take(total), takeUntilDestroyed(this.destroyRef))
+      .subscribe((tick) => {
+        const left = total - tick - 1;
+        this.remaining.set(left);
+        if (left <= 0) this.finish();
+      });
+  }
+
   private async startVideo(): Promise<void> {
     const video = this.videoEl();
     if (!video) return;
     const media = this.creative().media;
     if (media?.type !== 'video') return;
 
-    video.loop = media.loop !== false;
+    video.loop = media.loop === true;
     video.playsInline = true;
     const withSound = media.sound !== false;
     video.muted = !withSound;

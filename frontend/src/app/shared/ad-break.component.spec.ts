@@ -29,6 +29,17 @@ describe('AdBreakComponent', () => {
     return fixture.componentInstance;
   }
 
+  function mockVideoDuration(seconds: number): HTMLVideoElement {
+    const video = fixture.nativeElement.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'duration', { configurable: true, get: () => seconds });
+    Object.defineProperty(video, 'currentTime', {
+      configurable: true,
+      get: () => 0,
+      set() {},
+    });
+    return video;
+  }
+
   it('shows a video house ad with sound controls and a skip button', fakeAsync(() => {
     setup();
     const root = fixture.nativeElement as HTMLElement;
@@ -36,9 +47,9 @@ describe('AdBreakComponent', () => {
     expect(root.textContent).toContain('Advertisement');
     expect(root.textContent).toContain('Fair Measure');
     expect(root.textContent).toContain('Every point, counted in the open.');
-    expect(root.textContent).toContain('0:30');
-    expect(root.textContent).toContain('Competition opens in');
+    expect(root.textContent).toContain('Competition opens when the advert ends');
     expect(root.textContent).toContain('Skip ad');
+    expect(root.textContent).not.toContain('0:30');
 
     const shell = root.querySelector('[data-ad-break]');
     expect(shell?.getAttribute('role')).toBe('dialog');
@@ -47,6 +58,7 @@ describe('AdBreakComponent', () => {
     const video = root.querySelector('video') as HTMLVideoElement;
     expect(video.getAttribute('src')).toContain('hero-loop.mp4');
     expect(video.hasAttribute('playsinline')).toBeTrue();
+    expect(video.loop).toBeFalse();
 
     const skip = root.querySelector('button.skip') as HTMLButtonElement;
     expect(skip).toBeTruthy();
@@ -58,9 +70,32 @@ describe('AdBreakComponent', () => {
     discardPeriodicTasks();
   }));
 
+  it('uses the video length for the countdown and ends when the clip ends', fakeAsync(() => {
+    const component = setup();
+    let finished = 0;
+    component.finished.subscribe(() => {
+      finished += 1;
+    });
+
+    const video = mockVideoDuration(8);
+    video.dispatchEvent(new Event('loadedmetadata'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('0:08');
+    expect(fixture.nativeElement.textContent).toContain('Competition opens in');
+
+    Object.defineProperty(video, 'currentTime', {
+      configurable: true,
+      get: () => 8,
+      set() {},
+    });
+    video.dispatchEvent(new Event('ended'));
+    fixture.detectChanges();
+    expect(finished).toBe(1);
+    discardPeriodicTasks();
+  }));
+
   it('exits early when Skip is pressed', fakeAsync(() => {
-    const creative: AdCreative = { ...HOUSE_COMPETITION_AD, durationSeconds: 8 };
-    const component = setup(creative);
+    const component = setup();
     let finished = 0;
     component.finished.subscribe(() => {
       finished += 1;
@@ -72,10 +107,11 @@ describe('AdBreakComponent', () => {
     discardPeriodicTasks();
   }));
 
-  it('exits early on Escape and still counts down if left alone', fakeAsync(() => {
+  it('exits early on Escape for a timed image creative', fakeAsync(() => {
     const creative: AdCreative = {
       ...HOUSE_COMPETITION_AD,
       durationSeconds: 3,
+      media: { type: 'image', src: 'assets/landing/hero.jpg', alt: 'Board' },
       href: 'https://fair-measure.com/',
     };
     const component = setup(creative);
@@ -90,7 +126,9 @@ describe('AdBreakComponent', () => {
     link.click();
     expect(finished).toBe(0);
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
     expect(finished).toBe(1);
     discardPeriodicTasks();
   }));
@@ -137,13 +175,12 @@ describe('AdBreakComponent', () => {
   it('renders a video creative with sound enabled by default', fakeAsync(() => {
     const creative: AdCreative = {
       ...HOUSE_COMPETITION_AD,
-      durationSeconds: 4,
       media: {
         type: 'video',
         src: 'assets/landing/hero-loop.mp4',
         poster: 'assets/landing/hero.jpg',
         sound: true,
-        loop: true,
+        loop: false,
       },
     };
     setup(creative);
@@ -152,6 +189,7 @@ describe('AdBreakComponent', () => {
     expect(video.autoplay).toBeTrue();
     expect(video.hasAttribute('playsinline')).toBeTrue();
     expect(video.getAttribute('poster')).toContain('hero.jpg');
+    expect(video.loop).toBeFalse();
     discardPeriodicTasks();
   }));
 

@@ -4,6 +4,7 @@ import {
   HOUSE_COMPETITION_AD,
   HOUSE_COMPETITION_ADS,
   adDurationSeconds,
+  adFollowsMedia,
   competitionAdCreative,
   formatAdCountdown,
   resetCompetitionAdRotation,
@@ -14,12 +15,12 @@ describe('competition ad creative', () => {
     resetCompetitionAdRotation();
   });
 
-  it('plays a Fair Measure house ad for 30 seconds', () => {
+  it('plays a Fair Measure house video ad that follows the clip length', () => {
     const creative = competitionAdCreative();
     expect(HOUSE_COMPETITION_ADS.map((ad) => ad.id)).toContain(creative.id);
     expect(creative.sponsor).toBe('Fair Measure');
-    expect(creative.durationSeconds).toBe(30);
-    expect(creative.durationSeconds).toBe(AD_BREAK_SECONDS);
+    expect(adFollowsMedia(creative)).toBeTrue();
+    expect(creative.durationSeconds).toBeUndefined();
     expect(creative.href).toBe('https://fair-measure.com/');
   });
 
@@ -32,20 +33,23 @@ describe('competition ad creative', () => {
     expect(ids).toEqual(HOUSE_COMPETITION_ADS.map((ad) => ad.id));
 
     for (const ad of HOUSE_COMPETITION_ADS) {
-      expect(ad.durationSeconds).toBe(AD_BREAK_SECONDS);
       expect(ad.sponsor).toBe('Fair Measure');
       expect(ad.label).toBe('Advertisement');
       expect(ad.theme).toBeTruthy();
       expect(ad.media?.type).toBe('video');
+      expect(adFollowsMedia(ad)).toBeTrue();
       if (ad.media?.type === 'video') {
         expect(ad.media.src).toContain('hero-loop.mp4');
         expect(ad.media.sound).toBeTrue();
+        expect(ad.media.loop).toBeFalse();
       }
     }
   });
 
   it('falls back when a creative has no usable duration', () => {
-    expect(adDurationSeconds({ ...HOUSE_COMPETITION_AD, durationSeconds: 0 })).toBe(30);
+    expect(adDurationSeconds({ ...HOUSE_COMPETITION_AD, durationSeconds: 0 })).toBe(
+      AD_BREAK_SECONDS,
+    );
     expect(adDurationSeconds({ ...HOUSE_COMPETITION_AD, durationSeconds: 12.2 })).toBe(12);
   });
 

@@ -3,7 +3,8 @@
  *
  * The break is a placeholder for a real advertiser. To swap the creatives,
  * edit `HOUSE_COMPETITION_ADS` below:
- * - `durationSeconds` is how long the break stays up if the visitor does not exit.
+ * - Video ads last for the clip length (no fixed timer). They play once.
+ * - `durationSeconds` is only for image / no-media creatives (fallback length).
  * - Visitors can leave early with Skip or Escape.
  * - `theme` picks accent colours over the video.
  * - `media` should be a video with sound (`assets/...`). Image creatives still work.
@@ -14,6 +15,7 @@
  * pass it in: `<fm-ad-break [creative]="ad" />`.
  */
 
+/** Fallback length for image / text creatives when `durationSeconds` is missing. */
 export const AD_BREAK_SECONDS = 30;
 
 export type AdHouseTheme = 'teal' | 'sky' | 'forest' | 'charcoal' | 'amber';
@@ -30,14 +32,17 @@ export interface AdVideoMedia {
   poster?: string;
   /** Play with sound when the browser allows. Defaults to true. */
   sound?: boolean;
-  /** Loop until the break ends. Defaults to true. */
+  /** Loop the clip. Defaults to false — the break ends when the advert ends. */
   loop?: boolean;
 }
 
 export interface AdCreative {
   id: string;
-  /** Seconds the break stays on screen if not exited early. */
-  durationSeconds: number;
+  /**
+   * Seconds the break stays up for image / no-media creatives.
+   * Video creatives ignore this and use the clip's real length.
+   */
+  durationSeconds?: number;
   /** Small label, usually "Advertisement". */
   label: string;
   sponsor: string;
@@ -64,7 +69,7 @@ function houseVideo(poster = HOUSE_POSTER): AdVideoMedia {
     src: HOUSE_VIDEO,
     poster,
     sound: true,
-    loop: true,
+    loop: false,
   };
 }
 
@@ -75,7 +80,6 @@ function houseVideo(poster = HOUSE_POSTER): AdVideoMedia {
 export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
   {
     id: 'fair-measure-open',
-    durationSeconds: AD_BREAK_SECONDS,
     label: 'Advertisement',
     sponsor: 'Fair Measure',
     theme: 'teal',
@@ -89,7 +93,6 @@ export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
   },
   {
     id: 'fair-measure-build',
-    durationSeconds: AD_BREAK_SECONDS,
     label: 'Advertisement',
     sponsor: 'Fair Measure',
     theme: 'sky',
@@ -103,7 +106,6 @@ export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
   },
   {
     id: 'fair-measure-live',
-    durationSeconds: AD_BREAK_SECONDS,
     label: 'Advertisement',
     sponsor: 'Fair Measure',
     theme: 'forest',
@@ -117,7 +119,6 @@ export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
   },
   {
     id: 'fair-measure-rules',
-    durationSeconds: AD_BREAK_SECONDS,
     label: 'Advertisement',
     sponsor: 'Fair Measure',
     theme: 'charcoal',
@@ -131,7 +132,6 @@ export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
   },
   {
     id: 'fair-measure-community',
-    durationSeconds: AD_BREAK_SECONDS,
     label: 'Advertisement',
     sponsor: 'Fair Measure',
     theme: 'amber',
@@ -164,11 +164,19 @@ export function resetCompetitionAdRotation(): void {
   nextHouseAdIndex = 0;
 }
 
-/** Usable duration. A missing or invalid value falls back to the house length. */
+/**
+ * Usable duration for image / text creatives.
+ * Video breaks use the clip length in the player instead.
+ */
 export function adDurationSeconds(creative: AdCreative): number {
   const value = Number(creative.durationSeconds);
   if (!Number.isFinite(value) || value < 1) return AD_BREAK_SECONDS;
   return Math.round(value);
+}
+
+/** True when the break should follow the video clip instead of a fixed timer. */
+export function adFollowsMedia(creative: AdCreative): boolean {
+  return creative.media?.type === 'video';
 }
 
 /** `90` → `1:30`. The clock never goes negative. */
