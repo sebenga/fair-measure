@@ -1,4 +1,5 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -10,9 +11,10 @@ import {
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { interval } from 'rxjs';
+import { Subscription, interval } from 'rxjs';
 import { take } from 'rxjs/operators';
 
 import {
@@ -20,6 +22,7 @@ import {
   adDurationSeconds,
   formatAdCountdown,
   type AdCreative,
+  type AdVideoMedia,
 } from '../core/ad-break';
 
 const RING = 94.2;
@@ -31,9 +34,8 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Full-screen pre-roll. The parent decides when it is on screen.
- * There is no skip control: the break ends only when the clock runs out.
- * Image and video creatives replace the house backdrop; the countdown stays.
+ * Full-screen pre-roll. Video plays with sound when the browser allows.
+ * Skip and Escape exit early; otherwise the countdown ends the break.
  */
 @Component({
   selector: 'fm-ad-break',
@@ -43,6 +45,7 @@ function prefersReducedMotion(): boolean {
     <section
       class="shell"
       [class.has-media]="!!media()"
+      [attr.data-theme]="creative().theme || 'teal'"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ad-title"
@@ -53,13 +56,13 @@ function prefersReducedMotion(): boolean {
         @if (media(); as item) {
           @if (item.type === 'video') {
             <video
+              #player
               [src]="item.src"
               [attr.poster]="item.poster || null"
+              [loop]="videoLoops(item)"
+              [muted]="videoMuted()"
               autoplay
-              muted
               playsinline
-              loop
-              [muted]="true"
               aria-hidden="true"
             ></video>
           } @else {
@@ -73,13 +76,18 @@ function prefersReducedMotion(): boolean {
 
       <header class="top">
         <span class="pill">{{ creative().label }}</span>
-        <span class="clock" aria-hidden="true">
-          <svg viewBox="0 0 36 36" focusable="false">
-            <circle class="track" cx="18" cy="18" r="15" />
-            <circle class="value" cx="18" cy="18" r="15" [style.strokeDashoffset]="ringOffset()" />
-          </svg>
-          <strong>{{ clock() }}</strong>
-        </span>
+        <div class="top-actions">
+          @if (needsUnmute()) {
+            <button type="button" class="sound" (click)="unmute()">Unmute</button>
+          }
+          <span class="clock" aria-hidden="true">
+            <svg viewBox="0 0 36 36" focusable="false">
+              <circle class="track" cx="18" cy="18" r="15" />
+              <circle class="value" cx="18" cy="18" r="15" [style.strokeDashoffset]="ringOffset()" />
+            </svg>
+            <strong>{{ clock() }}</strong>
+          </span>
+        </div>
       </header>
 
       <div class="copy">
@@ -106,7 +114,10 @@ function prefersReducedMotion(): boolean {
 
       <footer class="dock">
         <div class="meter" aria-hidden="true"><span [style.width.%]="percentLeft()"></span></div>
-        <p class="status">Competition opens in <strong>{{ clock() }}</strong></p>
+        <div class="dock-row">
+          <p class="status">Competition opens in <strong>{{ clock() }}</strong></p>
+          <button type="button" class="skip" (click)="skip()">Skip ad</button>
+        </div>
         @if (creative().href) {
           <a [href]="creative().href" target="_blank" rel="noopener noreferrer">{{
             creative().ctaLabel || 'Learn more'
@@ -150,6 +161,34 @@ function prefersReducedMotion(): boolean {
           linear-gradient(165deg, #07141c, #0c1c24 52%, #071018);
       }
 
+      .shell[data-theme='sky'] .bg {
+        background:
+          radial-gradient(circle at 18% 8%, rgb(56 189 248 / 36%), transparent 36%),
+          radial-gradient(circle at 92% 82%, rgb(37 99 235 / 34%), transparent 40%),
+          linear-gradient(165deg, #071525, #0b1f36 54%, #061018);
+      }
+
+      .shell[data-theme='forest'] .bg {
+        background:
+          radial-gradient(circle at 14% 6%, rgb(52 211 153 / 28%), transparent 34%),
+          radial-gradient(circle at 100% 86%, rgb(21 128 61 / 40%), transparent 40%),
+          linear-gradient(165deg, #071812, #0c2218 52%, #061018);
+      }
+
+      .shell[data-theme='charcoal'] .bg {
+        background:
+          radial-gradient(circle at 16% 4%, rgb(148 163 184 / 22%), transparent 34%),
+          radial-gradient(circle at 96% 88%, rgb(71 85 105 / 36%), transparent 42%),
+          linear-gradient(165deg, #0b1016, #121820 52%, #070b10);
+      }
+
+      .shell[data-theme='amber'] .bg {
+        background:
+          radial-gradient(circle at 12% 0%, rgb(251 191 36 / 28%), transparent 34%),
+          radial-gradient(circle at 100% 88%, rgb(180 83 9 / 34%), transparent 40%),
+          linear-gradient(165deg, #161006, #24180a 52%, #0f0b06);
+      }
+
       .bg img,
       .bg video {
         position: absolute;
@@ -189,6 +228,38 @@ function prefersReducedMotion(): boolean {
         animation-delay: -4s;
       }
 
+      .shell[data-theme='sky'] .orb.one {
+        background: radial-gradient(circle, rgb(56 189 248 / 55%), transparent 68%);
+      }
+
+      .shell[data-theme='sky'] .orb.two {
+        background: radial-gradient(circle, rgb(37 99 235 / 55%), transparent 68%);
+      }
+
+      .shell[data-theme='forest'] .orb.one {
+        background: radial-gradient(circle, rgb(52 211 153 / 50%), transparent 68%);
+      }
+
+      .shell[data-theme='forest'] .orb.two {
+        background: radial-gradient(circle, rgb(22 163 74 / 55%), transparent 68%);
+      }
+
+      .shell[data-theme='charcoal'] .orb.one {
+        background: radial-gradient(circle, rgb(148 163 184 / 42%), transparent 68%);
+      }
+
+      .shell[data-theme='charcoal'] .orb.two {
+        background: radial-gradient(circle, rgb(100 116 139 / 48%), transparent 68%);
+      }
+
+      .shell[data-theme='amber'] .orb.one {
+        background: radial-gradient(circle, rgb(251 191 36 / 48%), transparent 68%);
+      }
+
+      .shell[data-theme='amber'] .orb.two {
+        background: radial-gradient(circle, rgb(217 119 6 / 52%), transparent 68%);
+      }
+
       .top,
       .copy,
       .dock {
@@ -203,6 +274,34 @@ function prefersReducedMotion(): boolean {
         align-items: center;
         justify-content: space-between;
         gap: 12px;
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .sound,
+      .skip {
+        appearance: none;
+        border: 0;
+        cursor: pointer;
+        font: inherit;
+        font-weight: 800;
+      }
+
+      .sound {
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: rgb(255 255 255 / 16%);
+        color: #f8fafc;
+      }
+
+      .sound:focus-visible,
+      .skip:focus-visible {
+        outline: 2px solid #5eead4;
+        outline-offset: 2px;
       }
 
       .pill {
@@ -285,6 +384,26 @@ function prefersReducedMotion(): boolean {
         animation: glow 3.4s ease-in-out infinite;
       }
 
+      .shell[data-theme='sky'] .mark {
+        background: linear-gradient(135deg, #1d4ed8, #38bdf8);
+        box-shadow: 0 10px 24px rgb(37 99 235 / 28%);
+      }
+
+      .shell[data-theme='forest'] .mark {
+        background: linear-gradient(135deg, #166534, #34d399);
+        box-shadow: 0 10px 24px rgb(22 163 74 / 28%);
+      }
+
+      .shell[data-theme='charcoal'] .mark {
+        background: linear-gradient(135deg, #334155, #94a3b8);
+        box-shadow: 0 10px 24px rgb(71 85 105 / 28%);
+      }
+
+      .shell[data-theme='amber'] .mark {
+        background: linear-gradient(135deg, #b45309, #fbbf24);
+        box-shadow: 0 10px 24px rgb(180 83 9 / 28%);
+      }
+
       .mark span {
         width: 16px;
         height: 16px;
@@ -350,6 +469,25 @@ function prefersReducedMotion(): boolean {
         gap: 10px;
       }
 
+      .dock-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .skip {
+        flex: 0 0 auto;
+        padding: 10px 16px;
+        border-radius: 999px;
+        background: rgb(255 255 255 / 92%);
+        color: #0b1220;
+      }
+
+      .skip:hover {
+        background: #fff;
+      }
+
       .meter {
         height: 4px;
         overflow: hidden;
@@ -362,6 +500,54 @@ function prefersReducedMotion(): boolean {
         height: 100%;
         background: linear-gradient(90deg, #0f766e, #5eead4);
         transition: width 1s linear;
+      }
+
+      .shell[data-theme='sky'] .meter span {
+        background: linear-gradient(90deg, #1d4ed8, #7dd3fc);
+      }
+
+      .shell[data-theme='sky'] .clock .value {
+        stroke: #7dd3fc;
+      }
+
+      .shell[data-theme='forest'] .meter span {
+        background: linear-gradient(90deg, #166534, #6ee7b7);
+      }
+
+      .shell[data-theme='forest'] .clock .value {
+        stroke: #6ee7b7;
+      }
+
+      .shell[data-theme='charcoal'] .meter span {
+        background: linear-gradient(90deg, #475569, #cbd5e1);
+      }
+
+      .shell[data-theme='charcoal'] .clock .value {
+        stroke: #cbd5e1;
+      }
+
+      .shell[data-theme='amber'] .meter span {
+        background: linear-gradient(90deg, #b45309, #fcd34d);
+      }
+
+      .shell[data-theme='amber'] .clock .value {
+        stroke: #fcd34d;
+      }
+
+      .shell[data-theme='sky'] a {
+        color: #bae6fd;
+      }
+
+      .shell[data-theme='forest'] a {
+        color: #a7f3d0;
+      }
+
+      .shell[data-theme='charcoal'] a {
+        color: #e2e8f0;
+      }
+
+      .shell[data-theme='amber'] a {
+        color: #fde68a;
       }
 
       .status {
@@ -412,6 +598,8 @@ function prefersReducedMotion(): boolean {
       @media (forced-colors: active) {
         .pill,
         .clock,
+        .skip,
+        .sound,
         a {
           border: 1px solid CanvasText;
         }
@@ -453,9 +641,10 @@ function prefersReducedMotion(): boolean {
     '[class.is-reduced-motion]': 'reducedMotion',
   },
 })
-export class AdBreakComponent implements OnInit, OnDestroy {
+export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly player = viewChild('player', { read: ElementRef<HTMLVideoElement> });
 
   readonly creative = input<AdCreative>(HOUSE_COMPETITION_AD);
   readonly finished = output<void>();
@@ -464,6 +653,8 @@ export class AdBreakComponent implements OnInit, OnDestroy {
   readonly total = signal(AD_FALLBACK);
   readonly remaining = signal(AD_FALLBACK);
   readonly announcement = signal('');
+  readonly videoMuted = signal(false);
+  readonly needsUnmute = signal(false);
 
   readonly media = computed(() => this.creative().media ?? null);
   readonly clock = computed(() => formatAdCountdown(this.remaining()));
@@ -482,6 +673,7 @@ export class AdBreakComponent implements OnInit, OnDestroy {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
+      this.skip();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -516,14 +708,17 @@ export class AdBreakComponent implements OnInit, OnDestroy {
   private previousBodyOverflow = '';
   private previousHtmlOverflow = '';
   private ended = false;
+  private ticker: Subscription | null = null;
 
   ngOnInit(): void {
     const creative = this.creative();
     const total = adDurationSeconds(creative);
+    const wantsSound = this.wantsSound();
     this.total.set(total);
     this.remaining.set(total);
+    this.videoMuted.set(!wantsSound);
     this.announcement.set(
-      `Advertisement from ${creative.sponsor}. The competition opens in ${total} seconds and cannot be skipped.`,
+      `Advertisement from ${creative.sponsor}. Video with sound. Skip or press Escape to open the competition, or wait ${total} seconds.`,
     );
 
     const element = this.host.nativeElement;
@@ -533,9 +728,9 @@ export class AdBreakComponent implements OnInit, OnDestroy {
     document.body.style.overflow = 'hidden';
     document.documentElement.style.overflow = 'hidden';
     document.addEventListener('keydown', this.onKeyDown, true);
-    queueMicrotask(() => (element.querySelector('.shell') as HTMLElement | null)?.focus());
+    queueMicrotask(() => (element.querySelector('.skip') as HTMLElement | null)?.focus());
 
-    interval(1000)
+    this.ticker = interval(1000)
       .pipe(take(total), takeUntilDestroyed(this.destroyRef))
       .subscribe((tick) => {
         const left = total - tick - 1;
@@ -544,16 +739,99 @@ export class AdBreakComponent implements OnInit, OnDestroy {
       });
   }
 
+  ngAfterViewInit(): void {
+    void this.startVideo();
+  }
+
   ngOnDestroy(): void {
+    this.stopVideo();
+    this.ticker?.unsubscribe();
     document.removeEventListener('keydown', this.onKeyDown, true);
     document.body.style.overflow = this.previousBodyOverflow;
     document.documentElement.style.overflow = this.previousHtmlOverflow;
     this.host.nativeElement.remove();
   }
 
+  videoLoops(item: AdVideoMedia): boolean {
+    return item.loop !== false;
+  }
+
+  skip(): void {
+    this.finish();
+  }
+
+  unmute(): void {
+    const video = this.videoEl();
+    this.videoMuted.set(false);
+    this.needsUnmute.set(false);
+    if (!video) return;
+    video.muted = false;
+    video.volume = 1;
+    void video.play().catch(() => {
+      this.videoMuted.set(true);
+      this.needsUnmute.set(true);
+    });
+  }
+
+  private wantsSound(): boolean {
+    const media = this.creative().media;
+    return media?.type === 'video' ? media.sound !== false : false;
+  }
+
+  private videoEl(): HTMLVideoElement | null {
+    return this.player()?.nativeElement ?? null;
+  }
+
+  private async startVideo(): Promise<void> {
+    const video = this.videoEl();
+    if (!video) return;
+    const media = this.creative().media;
+    if (media?.type !== 'video') return;
+
+    video.loop = media.loop !== false;
+    video.playsInline = true;
+    const withSound = media.sound !== false;
+    video.muted = !withSound;
+    this.videoMuted.set(video.muted);
+
+    try {
+      await video.play();
+      if (withSound && video.muted) {
+        // Some browsers force mute even when autoplay starts.
+        video.muted = false;
+        this.videoMuted.set(false);
+        await video.play();
+      }
+      this.needsUnmute.set(false);
+    } catch {
+      if (!withSound) return;
+      // Autoplay with sound blocked — play muted and offer unmute.
+      video.muted = true;
+      this.videoMuted.set(true);
+      this.needsUnmute.set(true);
+      try {
+        await video.play();
+      } catch {
+        /* poster stays visible */
+      }
+    }
+  }
+
+  private stopVideo(): void {
+    const video = this.videoEl();
+    if (!video || typeof video.pause !== 'function') return;
+    video.pause();
+    try {
+      video.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+  }
+
   private finish(): void {
     if (this.ended) return;
     this.ended = true;
+    this.stopVideo();
     this.finished.emit();
   }
 }

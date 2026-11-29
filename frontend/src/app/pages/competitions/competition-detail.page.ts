@@ -15,7 +15,7 @@ import { AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon,
 
 import { forkJoin, of } from 'rxjs';
 
-import { AdBreakGate, competitionAdCreative } from '../../core/ad-break';
+import { AdBreakGate, HOUSE_COMPETITION_AD, competitionAdCreative } from '../../core/ad-break';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ReleasesService } from '../../core/releases.service';
@@ -332,7 +332,7 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
       }
     </ion-content>
     @for (opening of adOpenings(); track opening) {
-      <fm-ad-break [creative]="adCreative" (finished)="finishAdBreak()" />
+      <fm-ad-break [creative]="adCreative()" (finished)="finishAdBreak()" />
     }
   `,
   styles: [
@@ -610,7 +610,8 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   private readonly standings = viewChild(CompetitionStandingsComponent);
   private readonly adGate = new AdBreakGate();
 
-  readonly adCreative = competitionAdCreative();
+  /** Fair Measure house creative for this opening; refreshed when a new break starts. */
+  readonly adCreative = signal(HOUSE_COMPETITION_AD);
   /** One entry while the pre-roll for this opening is on screen. The id changes on each open. */
   readonly adOpenings = signal<readonly number[]>([]);
   readonly competition = signal<CompetitionDetail | null>(null);
@@ -1009,7 +1010,15 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   /** Public competitions play the pre-roll. A refresh of the same opening does not restart it. */
   private publishAd(): void {
     const competition = this.competition();
-    if (competition) this.adGate.consider(!competition.is_private);
+    if (!competition) {
+      this.syncAdOpenings();
+      return;
+    }
+    const wasShowing = this.adGate.show;
+    this.adGate.consider(!competition.is_private);
+    if (this.adGate.show && !wasShowing) {
+      this.adCreative.set(competitionAdCreative());
+    }
     this.syncAdOpenings();
   }
 

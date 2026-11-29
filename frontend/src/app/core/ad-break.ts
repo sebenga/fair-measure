@@ -1,20 +1,22 @@
 /**
  * Pre-roll shown when someone opens a public competition.
  *
- * The break is a placeholder for a real advertiser. To swap the creative,
- * edit `HOUSE_COMPETITION_AD` below:
- * - `durationSeconds` is how long the break stays up (it is not skippable).
- * - `media` turns the house layout into an image or a bundled video.
- *   Put the file in `frontend/src/assets/` and point `src` at `assets/...`.
+ * The break is a placeholder for a real advertiser. To swap the creatives,
+ * edit `HOUSE_COMPETITION_ADS` below:
+ * - `durationSeconds` is how long the break stays up if the visitor does not exit.
+ * - Visitors can leave early with Skip or Escape.
+ * - `theme` picks accent colours over the video.
+ * - `media` should be a video with sound (`assets/...`). Image creatives still work.
  * - `href` is the click-through. It opens in a new tab and does not dismiss
  *   the break.
  *
  * To drive this from the API later, return the same `AdCreative` shape and
- * pass it in: `<fm-ad-break [creative]="ad" />`. The component already renders
- * image and video creatives; this function is the only source the page reads.
+ * pass it in: `<fm-ad-break [creative]="ad" />`.
  */
 
 export const AD_BREAK_SECONDS = 30;
+
+export type AdHouseTheme = 'teal' | 'sky' | 'forest' | 'charcoal' | 'amber';
 
 export interface AdImageMedia {
   type: 'image';
@@ -26,11 +28,15 @@ export interface AdVideoMedia {
   type: 'video';
   src: string;
   poster?: string;
+  /** Play with sound when the browser allows. Defaults to true. */
+  sound?: boolean;
+  /** Loop until the break ends. Defaults to true. */
+  loop?: boolean;
 }
 
 export interface AdCreative {
   id: string;
-  /** Seconds the break stays on screen. Not skippable. */
+  /** Seconds the break stays on screen if not exited early. */
   durationSeconds: number;
   /** Small label, usually "Advertisement". */
   label: string;
@@ -41,26 +47,121 @@ export interface AdCreative {
   /** Click-through. Opens in a new tab and does not end the break. */
   href?: string;
   ctaLabel?: string;
+  /** Accent colour when rendering over house video. */
+  theme?: AdHouseTheme;
   media?: AdImageMedia | AdVideoMedia;
 }
 
-/** Branded Fair Measure house ad. Replace this object to run a real creative. */
-export const HOUSE_COMPETITION_AD: AdCreative = {
-  id: 'fair-measure-house',
-  durationSeconds: AD_BREAK_SECONDS,
-  label: 'Advertisement',
-  sponsor: 'Fair Measure',
-  title: 'Every point, counted in the open.',
-  message:
-    'Custom scoring, live results, league tables and a feed. Build any competition you can describe — then run it.',
-  highlights: ['Live results', 'League tables', 'Your own rules'],
-  href: 'https://fair-measure.com/',
-  ctaLabel: 'fair-measure.com',
-};
+const HOUSE_HREF = 'https://fair-measure.com/';
+const HOUSE_CTA = 'fair-measure.com';
+/** Bundled house spot with AAC audio — loops for the break length. */
+const HOUSE_VIDEO = 'assets/landing/hero-loop.mp4';
+const HOUSE_POSTER = 'assets/landing/hero.jpg';
 
-/** The creative played on public competition pages. */
+function houseVideo(poster = HOUSE_POSTER): AdVideoMedia {
+  return {
+    type: 'video',
+    src: HOUSE_VIDEO,
+    poster,
+    sound: true,
+    loop: true,
+  };
+}
+
+/**
+ * Rotating Fair Measure house ads. Each public competition open picks the next
+ * one. Swap `media.src` for a real advertiser spot when ready.
+ */
+export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
+  {
+    id: 'fair-measure-open',
+    durationSeconds: AD_BREAK_SECONDS,
+    label: 'Advertisement',
+    sponsor: 'Fair Measure',
+    theme: 'teal',
+    title: 'Every point, counted in the open.',
+    message:
+      'Custom scoring, live results, league tables and a feed. Build any competition you can describe — then run it.',
+    highlights: ['Live results', 'League tables', 'Your own rules'],
+    href: HOUSE_HREF,
+    ctaLabel: HOUSE_CTA,
+    media: houseVideo('assets/landing/hero.jpg'),
+  },
+  {
+    id: 'fair-measure-build',
+    durationSeconds: AD_BREAK_SECONDS,
+    label: 'Advertisement',
+    sponsor: 'Fair Measure',
+    theme: 'sky',
+    title: 'Build the league you already run.',
+    message:
+      'From school derbies to club cups — set the structure once, invite the people who matter, and keep every result in one place.',
+    highlights: ['Any format', 'Invite-only or public', 'Mobile ready'],
+    href: HOUSE_HREF,
+    ctaLabel: HOUSE_CTA,
+    media: houseVideo('assets/landing/moment-touchline.jpg'),
+  },
+  {
+    id: 'fair-measure-live',
+    durationSeconds: AD_BREAK_SECONDS,
+    label: 'Advertisement',
+    sponsor: 'Fair Measure',
+    theme: 'forest',
+    title: 'Standings that move with the match.',
+    message:
+      'Scores land. Tables shift. The feed catches up. Spectators and players see the same numbers at the same time.',
+    highlights: ['Live tables', 'Match feed', 'Shared truth'],
+    href: HOUSE_HREF,
+    ctaLabel: HOUSE_CTA,
+    media: houseVideo('assets/landing/moment-rugby.jpg'),
+  },
+  {
+    id: 'fair-measure-rules',
+    durationSeconds: AD_BREAK_SECONDS,
+    label: 'Advertisement',
+    sponsor: 'Fair Measure',
+    theme: 'charcoal',
+    title: 'Score your way. Keep it fair.',
+    message:
+      'Named milestones, custom categories, voting when you need it. Your rules stay visible so nobody argues the sheet.',
+    highlights: ['Custom points', 'Milestones', 'Clear audit'],
+    href: HOUSE_HREF,
+    ctaLabel: HOUSE_CTA,
+    media: houseVideo('assets/landing/moment-office.jpg'),
+  },
+  {
+    id: 'fair-measure-community',
+    durationSeconds: AD_BREAK_SECONDS,
+    label: 'Advertisement',
+    sponsor: 'Fair Measure',
+    theme: 'amber',
+    title: 'One home for every competition.',
+    message:
+      'Discover public leagues, follow the ones you care about, and bring sponsors into the room without losing the sport.',
+    highlights: ['Public comps', 'Sponsors', 'One brand'],
+    href: HOUSE_HREF,
+    ctaLabel: HOUSE_CTA,
+    media: houseVideo('assets/landing/moment-fans.jpg'),
+  },
+];
+
+/** Default house ad (first in the rotating pool). */
+export const HOUSE_COMPETITION_AD: AdCreative = HOUSE_COMPETITION_ADS[0];
+
+let nextHouseAdIndex = 0;
+
+/** The creative played on public competition pages — next Fair Measure placeholder in rotation. */
 export function competitionAdCreative(): AdCreative {
-  return HOUSE_COMPETITION_AD;
+  const pool = HOUSE_COMPETITION_ADS;
+  if (pool.length === 0) return HOUSE_COMPETITION_AD;
+  const creative = pool[nextHouseAdIndex % pool.length];
+  nextHouseAdIndex += 1;
+  return creative;
+}
+
+/** Test helper: put the rotator back on the first creative. */
+export function resetCompetitionAdRotation(): void {
+  nextHouseAdIndex = 0;
 }
 
 /** Usable duration. A missing or invalid value falls back to the house length. */

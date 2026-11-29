@@ -340,7 +340,8 @@ def test_kickoff_needs_both_team_sheets_of_eleven_and_officials(api, league, oth
     competition, fixture, sides = league
     detail = f"/api/v1/competitions/{competition.id}/fixtures/{fixture.id}"
     problems = api.get(detail).data["kickoff_problems"]
-    assert "Pick the match officials before kickoff." in problems
+    # Owner can stand in as referee; team sheets still block kickoff.
+    assert "Pick the match officials before kickoff." not in problems
     assert "Submit Home XI's team sheet before kickoff." in problems
     assert "Submit Away XI's team sheet before kickoff." in problems
     assert api.post(_url(fixture, "phase"), {"action": "kick_off"}, format="json").status_code == 400
@@ -352,7 +353,9 @@ def test_kickoff_needs_both_team_sheets_of_eleven_and_officials(api, league, oth
         role=FixtureReferee.Role.REFEREE,
         status=FixtureReferee.Status.INVITED,
     )
-    pending = api.get(detail).data["kickoff_problems"]
+    member_api = APIClient()
+    member_api.force_authenticate(user=other_user)
+    pending = member_api.get(detail).data["kickoff_problems"]
     assert "The appointed referee must accept before kickoff." in pending
     assert api.post(_url(fixture, "phase"), {"action": "kick_off"}, format="json").status_code == 400
 

@@ -1312,8 +1312,14 @@ export interface GenerateFixturesRequest {
   participant_ids?: string[];
   stage_id?: string | null;
   starts_on: string;
+  /** Random timing: last date a match day may fall on. */
+  ends_on?: string;
   weekdays?: number[];
   kickoff?: string;
+  /** Random timing: latest kick-off. Earliest is `kickoff`. */
+  kickoff_latest?: string;
+  /** Spread fixtures randomly inside the date and time window. */
+  randomise_times?: boolean;
   minutes_between_fixtures?: number;
   double_round?: boolean;
   location?: string;

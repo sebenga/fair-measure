@@ -342,12 +342,13 @@ const CREATE_STEPS: GuideStep[] = [
     stage: 'sport',
     body:
       'Start with what you are running. An official sport brings its official scoring, and Custom lets ' +
-      'you write your own. Just exploring? The demo card builds a whole league in one tap.',
+      'you write your own. Just exploring? Show demos when you want a one-tap sample league.',
     pose: 'point',
     route: CREATE_PAGE,
     target: 'fm-competition-create .presets',
     actions: [
       { say: 'Tap Sport to start at the beginning.', target: STAGE('sport') },
+      { say: 'Just exploring? Tap Show demos.', target: 'fm-competition-create .demo-request', point: true, optional: true },
       { say: 'This card builds a one-hour demo league for you.', target: 'fm-competition-create .demo-start', point: true, optional: true },
       { say: 'Or pick the sport you are running. Football here.', target: 'fm-competition-create button.preset', text: 'Football', optional: true },
       { say: 'Its official scoring shows underneath. Nothing to fill in.', target: 'fm-competition-create .inline-scoring', point: true, optional: true },
@@ -405,19 +406,34 @@ const CREATE_STEPS: GuideStep[] = [
   },
   {
     key: 'create-dates',
-    title: 'Dates and match days',
+    title: 'When it runs',
     stage: 'dates',
     body:
-      'Set when it starts and ends, and the usual match days. All of this is optional, and the ' +
-      'schedule you generate later uses these days.',
+      'Set when the competition starts and ends. Fixture days and kick-offs come on the next step. ' +
+      'Dates are optional if you are still deciding.',
     pose: 'point',
     route: CREATE_PAGE,
     target: 'fm-competition-create form',
     actions: [
       { say: 'Tap Dates.', target: STAGE('dates') },
       { say: 'Pick a start date, or leave it for now.', target: 'fm-competition-create ion-input[formcontrolname="starts_on"]', point: true, optional: true },
-      { say: 'Tap the usual match day. Saturday.', target: 'fm-competition-create .weekdays button.day', text: 'Sat', optional: true },
       { say: 'Kick-off times use this timezone.', target: 'fm-competition-create ion-select[formcontrolname="timezone"]', point: true, optional: true },
+    ],
+  },
+  {
+    key: 'create-fixtures',
+    title: 'Fixture settings',
+    stage: 'fixtures',
+    body:
+      'Plan match days and kick-offs now, or choose to do it later after you add teams in Setup.',
+    pose: 'point',
+    route: CREATE_PAGE,
+    target: 'fm-competition-create form',
+    actions: [
+      { say: 'Tap Fixtures.', target: STAGE('fixtures') },
+      { say: 'Do this later is fine if teams are not ready.', target: 'fm-competition-create button.format', text: 'Do this later', optional: true },
+      { say: 'Or set dates and times now.', target: 'fm-competition-create button.format', text: 'Set dates and times now', optional: true },
+      { say: 'Usual match day. Saturday.', target: 'fm-competition-create .weekdays button.day', text: 'Sat', optional: true },
     ],
   },
   {

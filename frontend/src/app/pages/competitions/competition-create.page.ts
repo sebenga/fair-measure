@@ -14,6 +14,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   AbstractControl,
   FormBuilder,
+  FormsModule,
   ReactiveFormsModule,
   ValidationErrors,
   Validators,
@@ -30,11 +31,15 @@ import type { CompetitionFormat, Preset, PresetKind } from '../../core/models';
 import { isPointsPreset } from '../../core/models';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
 import { DemoGuideService } from '../../core/demo-guide.service';
+import {
+  saveCreateFixturePlan,
+  type CreateFixturePlanMode,
+} from '../../core/fixture-plan';
 
 
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
-type StepKey = 'sport' | 'name' | 'format' | 'points' | 'dates' | 'visibility' | 'review';
+type StepKey = 'sport' | 'name' | 'format' | 'points' | 'dates' | 'fixtures' | 'visibility' | 'review';
 
 const STEPS: Array<{ key: StepKey; label: string }> = [
   { key: 'sport', label: 'Sport' },
@@ -42,6 +47,7 @@ const STEPS: Array<{ key: StepKey; label: string }> = [
   { key: 'format', label: 'Format' },
   { key: 'points', label: 'Points' },
   { key: 'dates', label: 'Dates' },
+  { key: 'fixtures', label: 'Fixtures' },
   { key: 'visibility', label: 'Visibility' },
   { key: 'review', label: 'Review' }];
 
@@ -197,6 +203,7 @@ function presetKind(preset: Preset): PresetKind {
   selector: 'fm-competition-create',
   standalone: true,
   imports: [BackHrefPipe, IonBackButton, 
+    FormsModule,
     ReactiveFormsModule,
     NgTemplateOutlet,
     IonHeader,
@@ -265,50 +272,59 @@ function presetKind(preset: Preset): PresetKind {
         @switch (step()) {
           @case ('sport') {
             @if (demoPreset(); as demo) {
-              <div class="demo-start fm-card">
-                <ion-icon name="play-circle-outline" aria-hidden="true" />
-                <div class="demo-copy">
-                  <strong>Just exploring? Start with a demo</strong>
-                  <p>
-                    One tap builds a {{ demo.family_label || demo.label }} league with 16 teams and
-                    a season scheduled automatically: results already in, a match live right now,
-                    a cup and scouting (Fantasy when that release is on). It deletes itself after an hour.
-                  </p>
-                </div>
-                <ion-button
-                  type="button"
-                  expand="block"
-                  [disabled]="saving()"
-                  (click)="createDemo()"
-                >
-                  @if (saving() && fillSample() && demoSeason() === 'live') {
-                    <ion-spinner name="crescent" />
-                  } @else {
-                    Create a {{ demo.family_label || demo.label }} demo
-                  }
-                </ion-button>
-                <div class="demo-finished">
-                  <p>
-                    <strong>Or see a season that has ended.</strong>
-                    Every match played and the final table in, so you can start the next season.
-                  </p>
+              @if (showDemoSection()) {
+                <div class="demo-start fm-card">
+                  <ion-icon name="play-circle-outline" aria-hidden="true" />
+                  <div class="demo-copy">
+                    <strong>Just exploring? Start with a demo</strong>
+                    <p>
+                      One tap builds a {{ demo.family_label || demo.label }} league with 16 teams and
+                      a season scheduled automatically: results already in, a match live right now,
+                      a cup and scouting (Fantasy when that release is on). It deletes itself after an hour.
+                    </p>
+                  </div>
                   <ion-button
                     type="button"
                     expand="block"
-                    fill="outline"
                     [disabled]="saving()"
-                    (click)="createDemo('finished')"
+                    (click)="createDemo()"
                   >
-                    @if (saving() && fillSample() && demoSeason() === 'finished') {
+                    @if (saving() && fillSample() && demoSeason() === 'live') {
                       <ion-spinner name="crescent" />
                     } @else {
-                      <ion-icon slot="start" name="calendar-outline" aria-hidden="true" />
-                      Finished season example
+                      Create a {{ demo.family_label || demo.label }} demo
                     }
                   </ion-button>
+                  <div class="demo-finished">
+                    <p>
+                      <strong>Or see a season that has ended.</strong>
+                      Every match played and the final table in, so you can start the next season.
+                    </p>
+                    <ion-button
+                      type="button"
+                      expand="block"
+                      fill="outline"
+                      [disabled]="saving()"
+                      (click)="createDemo('finished')"
+                    >
+                      @if (saving() && fillSample() && demoSeason() === 'finished') {
+                        <ion-spinner name="crescent" />
+                      } @else {
+                        <ion-icon slot="start" name="calendar-outline" aria-hidden="true" />
+                        Finished season example
+                      }
+                    </ion-button>
+                  </div>
+                  <button type="button" class="demo-hide" (click)="showDemoSection.set(false)">
+                    Hide demos
+                  </button>
                 </div>
-              </div>
-              <p class="hint or">Or set up your own competition:</p>
+                <p class="hint or">Or set up your own competition:</p>
+              } @else {
+                <button type="button" class="demo-request" (click)="showDemoSection.set(true)">
+                  Just exploring? Show demos
+                </button>
+              }
             }
             <h3 class="fm-section-title">What are you running?</h3>
             <p class="hint">
@@ -1149,7 +1165,7 @@ function presetKind(preset: Preset): PresetKind {
               @if (pointsTable()) {
                 Dates are optional. There is no fixture list and no match schedule.
               } @else {
-                Dates and match days are optional. Leave them blank if you are still deciding.
+                Competition dates are optional. Fixture days and kick-offs come on the next step.
               }
               Dates start from today, and a competition runs for at most a year.
             </p>
@@ -1204,25 +1220,126 @@ function presetKind(preset: Preset): PresetKind {
             @if (form.hasError('dateOrder')) {
               <p class="fm-form-error" role="alert">The end date is before the start date.</p>
             }
+          }
 
-            @if (!pointsTable()) {
-            <div class="weekdays">
-              <p class="label">Usual match days</p>
-              <div class="days">
-                @for (day of weekdays; track day.value) {
-                  <button
-                    type="button"
-                    class="day"
-                    [class.on]="isWeekdayOn(day.value)"
-                    (click)="toggleWeekday(day.value)"
-                  >
-                    {{ day.label }}
-                  </button>
-                }
-              </div>
+          @case ('fixtures') {
+            <h3 class="fm-section-title">Fixture settings</h3>
+            <p class="hint">
+              Plan how match days and kick-offs will work once teams are in. You can do this later in
+              Setup after you add entrants.
+            </p>
+
+            <div class="formats">
+              <button
+                type="button"
+                class="format"
+                [class.selected]="fixturePlan() === 'later'"
+                (click)="fixturePlan.set('later')"
+              >
+                <strong>Do this later</strong>
+                <p>Create the league first. Add teams in Setup, then generate or add fixtures there.</p>
+              </button>
+              <button
+                type="button"
+                class="format"
+                [class.selected]="fixturePlan() === 'generate'"
+                (click)="fixturePlan.set('generate')"
+              >
+                <strong>Set dates and times now</strong>
+                <p>Choose match days and a fixed kick-off. Setup will open on Fixtures with these ready.</p>
+              </button>
+              <button
+                type="button"
+                class="format"
+                [class.selected]="fixturePlan() === 'randomise'"
+                (click)="fixturePlan.set('randomise')"
+              >
+                <strong>Randomise dates and times</strong>
+                <p>Set a time window. Setup will open ready to randomise kick-offs inside your dates.</p>
+              </button>
             </div>
-            }
 
+            @if (fixturePlan() !== 'later') {
+              <div class="weekdays">
+                <p class="label">Usual match days</p>
+                <div class="days">
+                  @for (day of weekdays; track day.value) {
+                    <button
+                      type="button"
+                      class="day"
+                      [class.on]="isWeekdayOn(day.value)"
+                      (click)="toggleWeekday(day.value)"
+                    >
+                      {{ day.label }}
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <ion-list inset="true">
+                @if (fixturePlan() === 'generate') {
+                  <ion-item>
+                    <ion-input
+                      label="Kick-off time"
+                      labelPlacement="stacked"
+                      type="time"
+                      [(ngModel)]="fixtureKickoff"
+                      [ngModelOptions]="{ standalone: true }"
+                      name="fixtureKickoff"
+                    />
+                  </ion-item>
+                } @else {
+                  <ion-item>
+                    <ion-input
+                      label="Earliest kick-off"
+                      labelPlacement="stacked"
+                      type="time"
+                      [(ngModel)]="fixtureKickoff"
+                      [ngModelOptions]="{ standalone: true }"
+                      name="fixtureKickoff"
+                    />
+                  </ion-item>
+                  <ion-item>
+                    <ion-input
+                      label="Latest kick-off"
+                      labelPlacement="stacked"
+                      type="time"
+                      [(ngModel)]="fixtureKickoffLatest"
+                      [ngModelOptions]="{ standalone: true }"
+                      name="fixtureKickoffLatest"
+                    />
+                  </ion-item>
+                }
+                <ion-item>
+                  <ion-input
+                    label="Minutes between fixtures"
+                    labelPlacement="stacked"
+                    type="number"
+                    inputmode="numeric"
+                    [(ngModel)]="fixtureGapMinutes"
+                    [ngModelOptions]="{ standalone: true }"
+                    name="fixtureGap"
+                  />
+                </ion-item>
+                @if (form.controls.format.value === 'league' || form.controls.format.value === 'league_knockout') {
+                  <ion-item>
+                    <ion-checkbox
+                      labelPlacement="end"
+                      justify="start"
+                      [(ngModel)]="fixtureDoubleRound"
+                      [ngModelOptions]="{ standalone: true }"
+                      name="fixtureDouble"
+                    >
+                      Home and away (play each pairing twice)
+                    </ion-checkbox>
+                  </ion-item>
+                }
+              </ion-list>
+              <p class="hint">
+                After create, add at least two entrants in Setup, then generate or randomise the schedule
+                with these settings already filled in.
+              </p>
+            }
           }
 
           @case ('visibility') {
@@ -1411,6 +1528,12 @@ function presetKind(preset: Preset): PresetKind {
                   <dt>Dates</dt>
                   <dd>{{ datesLabel() }}</dd>
                 </div>
+                @if (!pointsTable()) {
+                  <div>
+                    <dt>Fixtures</dt>
+                    <dd>{{ fixturesLabel() }}</dd>
+                  </div>
+                }
                 <div>
                   <dt>Visibility</dt>
                   <dd>{{ visibilityLabel() }}</dd>
@@ -1703,6 +1826,14 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
 
   readonly pointsTable = computed(() => this.scoringBasis() === 'criteria');
   readonly fillSample = signal(false);
+  /** Demo card stays hidden until the visitor asks for it. */
+  readonly showDemoSection = signal(false);
+  /** Fixture prefs on create: later, fixed kick-off, or randomised window. */
+  readonly fixturePlan = signal<CreateFixturePlanMode>('later');
+  fixtureKickoff = '15:00';
+  fixtureKickoffLatest = '20:00';
+  fixtureGapMinutes = 0;
+  fixtureDoubleRound = false;
 
   /**
    * The sport the one-tap demo uses: the one picked if it is played as matches (so
@@ -2335,9 +2466,13 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
     this.form.controls.match_weekdays.setValue(next);
   }
 
-  /** Custom VS competitions get their own table-points step; everything else skips it. */
+  /** Custom VS gets Points; fixture settings only apply when there is a fixture list. */
   readonly visibleSteps = computed(() =>
-    STEPS.filter((item) => item.key !== 'points' || (this.isCustom() && !this.pointsTable())),
+    STEPS.filter((item) => {
+      if (item.key === 'points') return this.isCustom() && !this.pointsTable();
+      if (item.key === 'fixtures') return !this.pointsTable();
+      return true;
+    }),
   );
   readonly stepIndex = computed(() =>
     Math.max(0, this.visibleSteps().findIndex((item) => item.key === this.step())),
@@ -2366,6 +2501,21 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
     if (starts_on) return `From ${starts_on}`;
     if (ends_on) return `Until ${ends_on}`;
     return 'Not set yet';
+  }
+
+  fixturesLabel(): string {
+    const plan = this.fixturePlan();
+    if (plan === 'later') return 'Set up later in Setup';
+    const days = this.form.controls.match_weekdays.value;
+    const dayNames = this.weekdays
+      .filter((day) => days.includes(day.value))
+      .map((day) => day.label)
+      .join(', ');
+    const when = dayNames || 'match days not set';
+    if (plan === 'randomise') {
+      return `Randomise · ${when} · ${this.fixtureKickoff || '15:00'}–${this.fixtureKickoffLatest || '20:00'}`;
+    }
+    return `Fixed kick-off · ${when} · ${this.fixtureKickoff || '15:00'}`;
   }
 
   /** What stops this step from moving on, if anything. */
@@ -2482,6 +2632,15 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
     const raw = this.form.getRawValue();
     const preset = this.selectedPreset();
     const locked = this.scoringLocked();
+    if (!this.pointsTable()) {
+      saveCreateFixturePlan({
+        mode: this.fixturePlan(),
+        kickoff: this.fixtureKickoff || '15:00',
+        kickoff_latest: this.fixtureKickoffLatest || '20:00',
+        minutes_between_fixtures: Number(this.fixtureGapMinutes) || 0,
+        double_round: !!this.fixtureDoubleRound,
+      });
+    }
     if (!this.pointsTable() && raw.format !== 'freeform') {
       this.ensureMatchEventDrafts();
     }
@@ -2561,9 +2720,16 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
           const goSetup = () => {
             this.saving.set(false);
             this.progress.set('');
+            const openSchedule =
+              !this.pointsTable() &&
+              !this.fillSample() &&
+              this.fixturePlan() !== 'later';
             void this.navCtrl.navigateForward(`/tabs/competitions/${competition.id}/setup`, {
               replaceUrl: true,
-              queryParams: payIntent ? { pay: payIntent } : undefined,
+              queryParams: {
+                ...(payIntent ? { pay: payIntent } : {}),
+                ...(openSchedule ? { section: 'schedule' } : {}),
+              },
             });
           };
           if (!this.fillSample()) {

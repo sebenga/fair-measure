@@ -1,4 +1,4 @@
-"""Appointed referee control: live scoring is referee-only."""
+"""Appointed referee control: live scoring for referees and owner/admin stand-ins."""
 
 from __future__ import annotations
 
@@ -51,18 +51,19 @@ def _goal(api, fixture, side, player, category):
     )
 
 
-def test_admin_cannot_record_live_events_without_appointment(api, live_match):
+def test_owner_can_record_live_events_without_appointment(api, live_match):
     competition, fixture, side, player = live_match
     codes = {
         item["code"]: item["id"]
         for item in api.get(f"/api/v1/competitions/{competition.id}").data["scoring_categories"]
     }
-    # Owner is admin, but not an accepted referee.
-    blocked = _goal(api, fixture, side, player, codes["goal"])
-    assert blocked.status_code == 403
+    # Owner may stand in as referee without a separate appointment.
+    ok = _goal(api, fixture, side, player, codes["goal"])
+    assert ok.status_code == 201, ok.data
+    assert MatchAuditLog.objects.filter(fixture=fixture, action="event.recorded").exists()
 
 
-def test_accepted_referee_can_record_and_admin_cannot(api, live_match, user):
+def test_accepted_referee_and_owner_can_both_record(api, live_match, user):
     competition, fixture, side, player = live_match
     referee = User.objects.create_user(
         email="ref@example.com", password="s3cret-password", display_name="Ref"
@@ -80,8 +81,8 @@ def test_accepted_referee_can_record_and_admin_cannot(api, live_match, user):
         for item in api.get(f"/api/v1/competitions/{competition.id}").data["scoring_categories"]
     }
 
-    admin_blocked = _goal(api, fixture, side, player, codes["goal"])
-    assert admin_blocked.status_code == 403
+    owner_ok = _goal(api, fixture, side, player, codes["goal"])
+    assert owner_ok.status_code == 201, owner_ok.data
 
     ref_api = APIClient()
     ref_api.force_authenticate(user=referee)
@@ -148,3 +149,17 @@ def test_confirm_match_card_moves_to_confirmed(api, live_match, user):
     fixture.refresh_from_db()
     assert fixture.status == Fixture.Status.CONFIRMED
     assert fixture.confirmed_at is not None
+
+
+def test_owner_can_confirm_match_card_without_appointment(api, live_match):
+    competition, fixture, side, player = live_match
+    fixture.status = Fixture.Status.COMPLETED
+    fixture.save(update_fields=["status", "updated_at"])
+    confirmed = api.post(
+        f"/api/v1/competitions/{competition.id}/fixtures/{fixture.id}/confirm",
+        {"notes": "Owner stand-in"},
+        format="json",
+    )
+    assert confirmed.status_code == 200, confirmed.data
+    fixture.refresh_from_db()
+    assert fixture.status == Fixture.Status.CONFIRMED

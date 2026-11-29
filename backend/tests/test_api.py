@@ -1453,7 +1453,7 @@ def test_an_admin_can_appoint_another_admin_and_a_referee_scores_one_game(
     from apps.fixtures.officials import user_can_live_score
 
     assert user_can_live_score(fixture, other_user) is False
-    assert user_can_live_score(fixture, competition.owner) is False
+    assert user_can_live_score(fixture, competition.owner) is True
 
     from apps.competitions.models import RosterMember
 
@@ -1720,8 +1720,8 @@ def test_a_game_needs_a_time_limit_and_a_referee_before_kickoff(api, other_user)
     assert fixture.overtime_minutes == 30
 
     detail_url = f"/api/v1/competitions/{competition_id}/fixtures/{fixture.id}"
+    # Owner/admin may stand in as referee, so only team-sheet blockers remain for them.
     assert api.get(detail_url).data["kickoff_problems"] == [
-        "Pick the match officials before kickoff.",
         "Submit Home's team sheet before kickoff.",
         "Submit Away's team sheet before kickoff.",
     ]
@@ -1747,10 +1747,14 @@ def test_a_game_needs_a_time_limit_and_a_referee_before_kickoff(api, other_user)
     assert denied.status_code == 403
 
     assigned = api.post(f"{detail_url}/referees", {"user": str(other_user.id)}, format="json")
-    assert "The appointed referee must accept before kickoff." in assigned.data["kickoff_problems"]
+    assert assigned.status_code in {200, 201}
     from apps.fixtures.models import FixtureReferee
 
     appointment = FixtureReferee.objects.get(fixture=fixture, user=other_user)
+    # Non-admin members still need the appointed referee to accept.
+    assert "The appointed referee must accept before kickoff." in scorer.get(detail_url).data[
+        "kickoff_problems"
+    ]
     assert scorer.post(
         f"/api/v1/referees/appointments/{appointment.id}/respond",
         {"accept": True},

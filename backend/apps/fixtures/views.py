@@ -101,8 +101,10 @@ def _results_changed(fixture: Fixture) -> None:
     results_changed.send(sender=Fixture, competition=fixture.competition)
 
 
-def _assert_ready_for_kickoff(fixture: Fixture) -> None:
-    problems = fixture.kickoff_problems()
+def _assert_ready_for_kickoff(fixture: Fixture, user=None) -> None:
+    from .officials import kickoff_problems_for
+
+    problems = kickoff_problems_for(fixture, user)
     if problems:
         raise ValidationError(" ".join(problems))
 
@@ -330,6 +332,9 @@ class FixtureViewSet(viewsets.ModelViewSet):
             location=data.get("location", ""),
             stage=stage,
             cup_every_league_rounds=data.get("cup_every_league_rounds") or 0,
+            randomise_times=bool(data.get("randomise_times")),
+            ends_on=data.get("ends_on"),
+            kickoff_latest=data.get("kickoff_latest"),
         )
         if data.get("cups") is not None:
             from apps.competitions.cups import normalize_cup_names, persist_cup_names
@@ -444,7 +449,7 @@ class FixtureViewSet(viewsets.ModelViewSet):
                     )
 
         if new_status == Fixture.Status.LIVE and fixture.status == Fixture.Status.SCHEDULED:
-            _assert_ready_for_kickoff(fixture)
+            _assert_ready_for_kickoff(fixture, request.user)
         if new_status == Fixture.Status.COMPLETED and fixture.status == Fixture.Status.LIVE:
             from .phases import assert_can_complete
 
@@ -594,7 +599,7 @@ class FixtureViewSet(viewsets.ModelViewSet):
             fixture = Fixture.objects.select_for_update().get(pk=fixture.pk)
             target = phases.next_phase(fixture, action_name)
             if action_name == "kick_off":
-                _assert_ready_for_kickoff(fixture)
+                _assert_ready_for_kickoff(fixture, request.user)
             if target == phases.FULL_TIME:
                 _assert_can_finalise(fixture, request.user)
             fixture.phase = target
@@ -651,22 +656,17 @@ class FixtureViewSet(viewsets.ModelViewSet):
     )
     @action(detail=True, methods=["post"], url_path="confirm")
     def confirm(self, request: Request, **kwargs) -> Response:
-        from .counted import requires_match_card
         from .officials import accepted_referee, log_match_action
         from .phases import FULL_TIME, PENALTIES, shootout_winner
 
         fixture = self.get_object()
         referee = accepted_referee(fixture)
         is_ref = referee is not None and referee.user_id == request.user.id
-        # Confirm is the referee's digital signature — not an admin shortcut.
-        if requires_match_card(fixture.competition):
-            if not is_ref:
-                raise PermissionDenied(
-                    "Only the accepted referee can sign the match card."
-                )
-        elif not is_ref and not has_at_least(fixture.competition, request.user, Role.ADMIN):
+        is_admin = has_at_least(fixture.competition, request.user, Role.ADMIN)
+        # Referee signature preferred; owner/admin may stand in when needed.
+        if not is_ref and not is_admin:
             raise PermissionDenied(
-                "Only the accepted referee (or an admin stand-in) can sign the match card."
+                "Only the accepted referee or a competition owner/admin can sign the match card."
             )
         notes = str(request.data.get("notes") or "").strip()
         with transaction.atomic():
@@ -863,7 +863,7 @@ class ScoreEventViewSet(viewsets.ModelViewSet):
         before = _scores(fixture) if reason else {}
         went_live = fixture.status == Fixture.Status.SCHEDULED
         if went_live:
-            _assert_ready_for_kickoff(fixture)
+            _assert_ready_for_kickoff(fixture, self.request.user)
         with transaction.atomic():
             event = serializer.save(
                 fixture=fixture,
@@ -947,7 +947,7 @@ class ScoreEventViewSet(viewsets.ModelViewSet):
         before = _scores(fixture) if reason else {}
         went_live = fixture.status == Fixture.Status.SCHEDULED
         if fixture.status == Fixture.Status.SCHEDULED:
-            _assert_ready_for_kickoff(fixture)
+            _assert_ready_for_kickoff(fixture, request.user)
 
         serializer = BulkScoreEventSerializer(
             data=request.data, context=self.get_serializer_context()

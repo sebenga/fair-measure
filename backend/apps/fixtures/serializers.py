@@ -402,7 +402,11 @@ class FixtureDetailSerializer(FixtureListSerializer):
     def get_kickoff_problems(self, obj) -> list[str]:
         if obj.status != Fixture.Status.SCHEDULED:
             return []
-        return obj.kickoff_problems()
+        from .officials import kickoff_problems_for
+
+        request = self.context.get("request")
+        user = getattr(request, "user", None) if request is not None else None
+        return kickoff_problems_for(obj, user)
 
     def get_referees(self, obj) -> list[dict]:
         rows = obj.referees.all()
@@ -541,12 +545,26 @@ class GenerateFixturesSerializer(serializers.Serializer):
     )
     stage_id = serializers.UUIDField(required=False, allow_null=True)
     starts_on = serializers.DateField()
+    ends_on = serializers.DateField(
+        required=False,
+        allow_null=True,
+        help_text="Random timing: last date a match day may fall on. Defaults to a span based on rounds.",
+    )
     weekdays = serializers.ListField(
         child=serializers.IntegerField(min_value=0, max_value=6),
         required=False,
         help_text="0 is Monday. Defaults to the competition's match_weekdays.",
     )
     kickoff = serializers.TimeField(default=time(hour=15))
+    kickoff_latest = serializers.TimeField(
+        required=False,
+        allow_null=True,
+        help_text="Random timing: latest kick-off. Earliest is `kickoff`.",
+    )
+    randomise_times = serializers.BooleanField(
+        default=False,
+        help_text="Pick match days and kick-off times at random inside the date and time window.",
+    )
     minutes_between_fixtures = serializers.IntegerField(default=0, min_value=0, max_value=1440)
     double_round = serializers.BooleanField(
         default=False, help_text="Play every pairing twice, home and away."
@@ -562,6 +580,24 @@ class GenerateFixturesSerializer(serializers.Serializer):
         from apps.competitions.cups import normalize_cup_names
 
         return normalize_cup_names(value)
+
+    def validate(self, attrs: dict) -> dict:
+        starts = attrs.get("starts_on")
+        ends = attrs.get("ends_on")
+        if starts and ends and ends < starts:
+            raise serializers.ValidationError(
+                {"ends_on": "The last match day must be on or after the first."}
+            )
+        earliest = attrs.get("kickoff")
+        latest = attrs.get("kickoff_latest")
+        if earliest and latest:
+            earliest_m = earliest.hour * 60 + earliest.minute
+            latest_m = latest.hour * 60 + latest.minute
+            if latest_m < earliest_m:
+                raise serializers.ValidationError(
+                    {"kickoff_latest": "Latest kick-off must be on or after the earliest."}
+                )
+        return attrs
 
 
 class BulkScoreEventSerializer(serializers.Serializer):

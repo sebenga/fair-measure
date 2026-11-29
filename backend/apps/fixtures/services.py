@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -25,6 +26,10 @@ class ScheduleOptions:
     location: str = ""
     stage: Stage | None = None
     cup_every_league_rounds: int = 0
+    # When true, pick match days and kick-off times at random inside the window.
+    randomise_times: bool = False
+    ends_on: date | None = None
+    kickoff_latest: time | None = None
 
 
 Pairing = tuple[Participant, Participant]
@@ -106,6 +111,9 @@ def knockout_pairs(participants: list[Participant]) -> list[tuple[Participant, P
 def _slot_datetimes(options: ScheduleOptions, count: int) -> list[datetime]:
     """Produce `count` kickoff datetimes on the competition's allowed weekdays."""
 
+    if options.randomise_times:
+        return _random_slot_datetimes(options, count)
+
     weekdays = sorted(set(options.weekdays)) or list(range(7))
     tz = timezone.get_current_timezone()
     slots: list[datetime] = []
@@ -119,6 +127,62 @@ def _slot_datetimes(options: ScheduleOptions, count: int) -> list[datetime]:
             slots.append(timezone.make_aware(naive, tz))
         cursor += timedelta(days=1)
 
+    return slots
+
+
+def _random_slot_datetimes(options: ScheduleOptions, count: int) -> list[datetime]:
+    """Spread rounds across a date window with randomised kick-off times.
+
+    Days stay on allowed weekdays between `starts_on` and `ends_on`. Kick-off
+    times fall between `kickoff` and `kickoff_latest` (inclusive), snapped to
+    five-minute steps. Returned slots are sorted so rounds stay chronological.
+    """
+
+    if count <= 0:
+        return []
+
+    weekdays = sorted(set(options.weekdays)) or list(range(7))
+    tz = timezone.get_current_timezone()
+    end = options.ends_on or (options.starts_on + timedelta(days=max(14, count * 7)))
+    if end < options.starts_on:
+        end = options.starts_on
+
+    days: list[date] = []
+    cursor = options.starts_on
+    guard = 0
+    while cursor <= end and guard < 4000:
+        guard += 1
+        if cursor.weekday() in weekdays:
+            days.append(cursor)
+        cursor += timedelta(days=1)
+    if not days:
+        days = [options.starts_on]
+
+    latest = options.kickoff_latest or options.kickoff
+    start_minutes = options.kickoff.hour * 60 + options.kickoff.minute
+    end_minutes = latest.hour * 60 + latest.minute
+    if end_minutes < start_minutes:
+        end_minutes = start_minutes
+    # Five-minute grid so times stay readable on the fixtures list.
+    start_step = (start_minutes // 5) * 5
+    end_step = (end_minutes // 5) * 5
+    steps = list(range(start_step, end_step + 1, 5)) or [start_step]
+
+    pool = days[:]
+    random.shuffle(pool)
+    while len(pool) < count:
+        pool.extend(days)
+    random.shuffle(pool)
+    chosen_days = pool[:count]
+
+    slots: list[datetime] = []
+    for day in chosen_days:
+        minute_of_day = random.choice(steps)
+        kick = time(hour=minute_of_day // 60, minute=minute_of_day % 60)
+        naive = datetime.combine(day, kick)
+        slots.append(timezone.make_aware(naive, tz))
+
+    slots.sort()
     return slots
 
 

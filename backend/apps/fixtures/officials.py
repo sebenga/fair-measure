@@ -56,13 +56,15 @@ def live_official_for(fixture: Fixture, user) -> FixtureReferee | None:
 
 
 def user_can_live_score(fixture: Fixture, user) -> bool:
-    """Only the accepted referee (or a delegated live official) may score live."""
+    """Accepted referee/live official, or competition owner/admin stand-in."""
 
-    return live_official_for(fixture, user) is not None
+    if live_official_for(fixture, user) is not None:
+        return True
+    return has_at_least(fixture.competition, user, Role.ADMIN)
 
 
 def user_can_score_fixture(fixture: Fixture, user) -> bool:
-    """Live: appointed officials only. After full time: officials or admins (corrections)."""
+    """Live: officials or owner/admin. After full time: officials or admins (corrections)."""
 
     if fixture.status in LIVE_STATUSES or fixture.status == Fixture.Status.POSTPONED:
         return user_can_live_score(fixture, user)
@@ -73,13 +75,33 @@ def user_can_score_fixture(fixture: Fixture, user) -> bool:
     return has_at_least(fixture.competition, user, Role.ADMIN)
 
 
-def assert_can_live_score(fixture: Fixture, user) -> FixtureReferee:
+def assert_can_live_score(fixture: Fixture, user) -> FixtureReferee | None:
     official = live_official_for(fixture, user)
-    if official is None:
-        raise PermissionDenied(
-            "Only the appointed referee (or an official they delegated) can record live events."
-        )
-    return official
+    if official is not None:
+        return official
+    if has_at_least(fixture.competition, user, Role.ADMIN):
+        return None
+    raise PermissionDenied(
+        "Only the appointed referee, a delegated official, or a competition "
+        "owner/admin can record live events."
+    )
+
+
+_REFEREE_KICKOFF_PROBLEMS = frozenset(
+    {
+        "Pick the match officials before kickoff.",
+        "The appointed referee must accept before kickoff.",
+    }
+)
+
+
+def kickoff_problems_for(fixture: Fixture, user=None) -> list[str]:
+    """Kickoff blockers; owners/admins may start without an accepted referee."""
+
+    problems = fixture.kickoff_problems()
+    if user is not None and has_at_least(fixture.competition, user, Role.ADMIN):
+        return [problem for problem in problems if problem not in _REFEREE_KICKOFF_PROBLEMS]
+    return problems
 
 
 def assert_has_accepted_referee(fixture: Fixture) -> FixtureReferee:

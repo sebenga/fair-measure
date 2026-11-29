@@ -6,6 +6,7 @@ import { AlertController, IonButton, IonButtons, IonCheckbox, IonContent, IonHea
 import { ApiService } from '../../core/api.service';
 import { COMMERCIAL, randAmount } from '../../core/commercial';
 import { extractErrorMessage } from '../../core/error-message';
+import { takeCreateFixturePlan } from '../../core/fixture-plan';
 import { PaystackService } from '../../core/paystack.service';
 import type { CompetitionOfficial, Horse } from '../../core/results.models';
 import { ResultsService } from '../../core/results.service';
@@ -43,6 +44,7 @@ import { CommercialNoteComponent } from '../../shared/commercial-note.component'
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
 type Section = 'entrants' | 'scoring' | 'schedule' | 'officials' | 'scouting';
+type ScheduleMode = 'generate' | 'add' | 'randomise';
 
 @Component({
   selector: 'fm-competition-setup',
@@ -937,182 +939,340 @@ type Section = 'entrants' | 'scoring' | 'schedule' | 'officials' | 'scouting';
                 See the fixtures
               </ion-button>
             } @else if (!pointsTable()) {
-              <h3 class="fm-section-title">Generate fixtures</h3>
+              <h3 class="fm-section-title">Fixtures</h3>
               <p class="hint">
                 @if (competition()?.season_finished) {
-                  This season is finished. Generate a new season or a knockout here,
-                  or use the buttons on the competition page. Completed fixtures stay
-                  in the record.
+                  This season is finished. Build a new season or knockout here, or use the buttons
+                  on the competition page. Completed fixtures stay in the record.
                 } @else {
-                  This creates the whole schedule at once. Completed fixtures are never
-                  touched, so it is safe to re-run after adding an entrant.
+                  Create fixtures one by one, generate a full schedule with set dates and times, or
+                  randomise match days and kick-offs inside a window.
                 }
               </p>
 
               <ion-list inset="true">
                 <ion-item>
                   <ion-select
-                    label="Method"
+                    label="How to schedule"
                     labelPlacement="stacked"
                     interface="popover"
-                    [(ngModel)]="generate.method"
-                    name="method"
-                    [disabled]="!!competition()?.format && competition()!.format !== 'freeform'"
+                    [ngModel]="scheduleMode()"
+                    (ngModelChange)="scheduleMode.set($event)"
+                    name="scheduleMode"
                   >
-                    <ion-select-option value="round_robin">
-                      League — everyone plays everyone
+                    <ion-select-option value="generate">
+                      Generate schedule — set dates and times
                     </ion-select-option>
-                    <ion-select-option value="knockout">
-                      Knockout — single elimination
+                    <ion-select-option value="add">
+                      Add fixtures — pick teams, date and time
                     </ion-select-option>
-                    <ion-select-option value="league_knockout">
-                      League and knockout
+                    <ion-select-option value="randomise">
+                      Randomise schedule — random dates and times
                     </ion-select-option>
                   </ion-select>
                 </ion-item>
+              </ion-list>
 
-                @if (generate.method === 'league_knockout') {
+              @if (scheduleMode() === 'add') {
+                <h3 class="fm-section-title">Add a fixture</h3>
+                <p class="hint">
+                  Choose two entrants, a match date and a kick-off time. You can add as many as you need.
+                </p>
+                <ion-list inset="true">
+                  <ion-item>
+                    <ion-select
+                      label="Home"
+                      labelPlacement="stacked"
+                      interface="popover"
+                      [(ngModel)]="manual.homeId"
+                      name="manualHome"
+                    >
+                      @for (participant of participants(); track participant.id) {
+                        <ion-select-option [value]="participant.id">{{ participant.name }}</ion-select-option>
+                      }
+                    </ion-select>
+                  </ion-item>
+                  <ion-item>
+                    <ion-select
+                      label="Away"
+                      labelPlacement="stacked"
+                      interface="popover"
+                      [(ngModel)]="manual.awayId"
+                      name="manualAway"
+                    >
+                      @for (participant of participants(); track participant.id) {
+                        <ion-select-option [value]="participant.id">{{ participant.name }}</ion-select-option>
+                      }
+                    </ion-select>
+                  </ion-item>
                   <ion-item>
                     <ion-input
-                      label="Cup game after every"
+                      label="Match date"
+                      labelPlacement="stacked"
+                      type="date"
+                      [(ngModel)]="manual.matchDate"
+                      name="manualDate"
+                    />
+                  </ion-item>
+                  <ion-item>
+                    <ion-input
+                      label="Kick-off time"
+                      labelPlacement="stacked"
+                      type="time"
+                      [(ngModel)]="manual.kickoff"
+                      name="manualKickoff"
+                    />
+                  </ion-item>
+                  <ion-item>
+                    <ion-input
+                      label="Venue"
+                      labelPlacement="stacked"
+                      [(ngModel)]="manual.location"
+                      name="manualLocation"
+                      placeholder="Optional"
+                    />
+                  </ion-item>
+                  <ion-item>
+                    <ion-input
+                      label="Label"
+                      labelPlacement="stacked"
+                      [(ngModel)]="manual.label"
+                      name="manualLabel"
+                      placeholder="Optional — e.g. Round 1"
+                    />
+                  </ion-item>
+                </ion-list>
+
+                @if (error()) {
+                  <p class="fm-form-error" role="alert">{{ error() }}</p>
+                }
+
+                <ion-button
+                  expand="block"
+                  class="submit"
+                  [disabled]="participants().length < 2 || busy()"
+                  (click)="addManualFixture()"
+                >
+                  @if (busy()) {
+                    <ion-spinner name="crescent" />
+                  } @else {
+                    Add fixture
+                  }
+                </ion-button>
+                <ion-button expand="block" fill="outline" (click)="openFixtures()">
+                  See the fixtures
+                </ion-button>
+              } @else {
+                <h3 class="fm-section-title">
+                  {{ scheduleMode() === 'randomise' ? 'Randomise schedule' : 'Generate schedule' }}
+                </h3>
+                <p class="hint">
+                  @if (scheduleMode() === 'randomise') {
+                    Builds the full league or knockout, then places each round on a random match day
+                    and kick-off inside your date and time window.
+                  } @else {
+                    This creates the whole schedule at once with a fixed first match day and kick-off.
+                    Completed fixtures are never touched.
+                  }
+                </p>
+
+                <ion-list inset="true">
+                  <ion-item>
+                    <ion-select
+                      label="Method"
+                      labelPlacement="stacked"
+                      interface="popover"
+                      [(ngModel)]="generate.method"
+                      name="method"
+                      [disabled]="!!competition()?.format && competition()!.format !== 'freeform'"
+                    >
+                      <ion-select-option value="round_robin">
+                        League — everyone plays everyone
+                      </ion-select-option>
+                      <ion-select-option value="knockout">
+                        Knockout — single elimination
+                      </ion-select-option>
+                      <ion-select-option value="league_knockout">
+                        League and knockout
+                      </ion-select-option>
+                    </ion-select>
+                  </ion-item>
+
+                  @if (generate.method === 'league_knockout') {
+                    <ion-item>
+                      <ion-input
+                        label="Cup game after every"
+                        labelPlacement="stacked"
+                        type="number"
+                        inputmode="numeric"
+                        min="1"
+                        [(ngModel)]="generate.cup_every_league_rounds"
+                        name="cupEvery"
+                      />
+                    </ion-item>
+                    @for (name of cupNames(); track $index) {
+                      <ion-item>
+                        <ion-input
+                          label="Cup name"
+                          labelPlacement="stacked"
+                          [ngModel]="name"
+                          (ngModelChange)="setCupName($index, $event)"
+                          [name]="'cupName' + $index"
+                        />
+                        @if (cupNames().length > 1) {
+                          <ion-button slot="end" fill="clear" (click)="removeCupName($index)">Remove</ion-button>
+                        }
+                      </ion-item>
+                    }
+                    <ion-item button="true" (click)="addCupName()">
+                      <ion-label>Add another cup</ion-label>
+                    </ion-item>
+                    <ion-item>
+                      <ion-button slot="start" size="small" [disabled]="busy()" (click)="saveCups()">
+                        Save cups
+                      </ion-button>
+                    </ion-item>
+                    <p class="hint">
+                      Cups need unique names and run one at a time. Add or rename them here, then save.
+                      The next cup starts after the current one is finished.
+                    </p>
+                  }
+
+                  <ion-item>
+                    <ion-input
+                      [label]="scheduleMode() === 'randomise' ? 'From date' : 'First match day'"
+                      labelPlacement="stacked"
+                      type="date"
+                      [(ngModel)]="generate.starts_on"
+                      name="startsOn"
+                    />
+                  </ion-item>
+
+                  @if (scheduleMode() === 'randomise') {
+                    <ion-item>
+                      <ion-input
+                        label="To date"
+                        labelPlacement="stacked"
+                        type="date"
+                        [(ngModel)]="generate.ends_on"
+                        name="endsOn"
+                      />
+                    </ion-item>
+                    <ion-item>
+                      <ion-input
+                        label="Earliest kick-off"
+                        labelPlacement="stacked"
+                        type="time"
+                        [(ngModel)]="generate.kickoff"
+                        name="kickoff"
+                      />
+                    </ion-item>
+                    <ion-item>
+                      <ion-input
+                        label="Latest kick-off"
+                        labelPlacement="stacked"
+                        type="time"
+                        [(ngModel)]="generate.kickoff_latest"
+                        name="kickoffLatest"
+                      />
+                    </ion-item>
+                  } @else {
+                    <ion-item>
+                      <ion-input
+                        label="Kick-off time"
+                        labelPlacement="stacked"
+                        type="time"
+                        [(ngModel)]="generate.kickoff"
+                        name="kickoff"
+                      />
+                    </ion-item>
+                  }
+
+                  <ion-item>
+                    <ion-input
+                      label="Venue"
+                      labelPlacement="stacked"
+                      [(ngModel)]="generate.location"
+                      name="location"
+                      placeholder="Optional"
+                    />
+                  </ion-item>
+
+                  <ion-item>
+                    <ion-input
+                      label="Minutes between fixtures"
                       labelPlacement="stacked"
                       type="number"
                       inputmode="numeric"
-                      min="1"
-                      [(ngModel)]="generate.cup_every_league_rounds"
-                      name="cupEvery"
+                      [(ngModel)]="generate.minutes_between_fixtures"
+                      name="gap"
                     />
                   </ion-item>
-                  @for (name of cupNames(); track $index) {
+
+                  @if (generate.method === 'round_robin') {
                     <ion-item>
-                      <ion-input
-                        label="Cup name"
-                        labelPlacement="stacked"
-                        [ngModel]="name"
-                        (ngModelChange)="setCupName($index, $event)"
-                        [name]="'cupName' + $index"
-                      />
-                      @if (cupNames().length > 1) {
-                        <ion-button slot="end" fill="clear" (click)="removeCupName($index)">Remove</ion-button>
-                      }
+                      <ion-checkbox
+                        labelPlacement="end"
+                        justify="start"
+                        [(ngModel)]="generate.double_round"
+                        name="doubleRound"
+                      >
+                        Home and away (play each pairing twice)
+                      </ion-checkbox>
                     </ion-item>
                   }
-                  <ion-item button="true" (click)="addCupName()">
-                    <ion-label>Add another cup</ion-label>
-                  </ion-item>
-                  <ion-item>
-                    <ion-button slot="start" size="small" [disabled]="busy()" (click)="saveCups()">
-                      Save cups
-                    </ion-button>
-                  </ion-item>
-                  <p class="hint">
-                    Cups need unique names and run one at a time. Add or rename them here, then save.
-                    The next cup starts after the current one is finished.
-                  </p>
-                }
 
-                <ion-item>
-                  <ion-input
-                    label="First match day"
-                    labelPlacement="stacked"
-                    type="date"
-                    [(ngModel)]="generate.starts_on"
-                    name="startsOn"
-                  />
-                </ion-item>
-
-                <ion-item>
-                  <ion-input
-                    label="Kick-off time"
-                    labelPlacement="stacked"
-                    type="time"
-                    [(ngModel)]="generate.kickoff"
-                    name="kickoff"
-                  />
-                </ion-item>
-
-                <ion-item>
-                  <ion-input
-                    label="Venue"
-                    labelPlacement="stacked"
-                    [(ngModel)]="generate.location"
-                    name="location"
-                    placeholder="Optional"
-                  />
-                </ion-item>
-
-                <ion-item>
-                  <ion-input
-                    label="Minutes between fixtures"
-                    labelPlacement="stacked"
-                    type="number"
-                    inputmode="numeric"
-                    [(ngModel)]="generate.minutes_between_fixtures"
-                    name="gap"
-                  />
-                </ion-item>
-
-                @if (generate.method === 'round_robin') {
                   <ion-item>
                     <ion-checkbox
                       labelPlacement="end"
                       justify="start"
-                      [(ngModel)]="generate.double_round"
-                      name="doubleRound"
+                      [(ngModel)]="generate.replace_existing"
+                      name="replaceExisting"
                     >
-                      Home and away (play each pairing twice)
+                      Replace fixtures that have not been played
                     </ion-checkbox>
                   </ion-item>
-                }
+                </ion-list>
+                <p class="hint">
+                  After a late team joins and has a squad, tick “Replace fixtures that have not been played”
+                  so the schedule rebuilds for the full league. Finished matches stay on the table.
+                </p>
 
-                <ion-item>
-                  <ion-checkbox
-                    labelPlacement="end"
-                    justify="start"
-                    [(ngModel)]="generate.replace_existing"
-                    name="replaceExisting"
-                  >
-                    Replace fixtures that have not been played
-                  </ion-checkbox>
-                </ion-item>
-              </ion-list>
-              <p class="hint">
-                After a late team joins and has a squad, tick “Replace fixtures that have not been played”
-                so the schedule rebuilds for the full league. Finished matches stay on the table.
-              </p>
-
-              <div class="weekdays">
-                <p class="label">Match days</p>
-                <div class="days">
-                  @for (day of weekdays; track day.value) {
-                    <button
-                      type="button"
-                      class="day"
-                      [class.on]="selectedWeekdays().includes(day.value)"
-                      (click)="toggleWeekday(day.value)"
-                    >
-                      {{ day.label }}
-                    </button>
-                  }
+                <div class="weekdays">
+                  <p class="label">Match days</p>
+                  <div class="days">
+                    @for (day of weekdays; track day.value) {
+                      <button
+                        type="button"
+                        class="day"
+                        [class.on]="selectedWeekdays().includes(day.value)"
+                        (click)="toggleWeekday(day.value)"
+                      >
+                        {{ day.label }}
+                      </button>
+                    }
+                  </div>
                 </div>
-              </div>
 
-              @if (error()) {
-                <p class="fm-form-error" role="alert">{{ error() }}</p>
-              }
-
-              <ion-button
-                expand="block"
-                class="submit"
-                [disabled]="participants().length < 2 || busy()"
-                (click)="generateFixtures()"
-              >
-                @if (busy()) {
-                  <ion-spinner name="crescent" />
-                } @else {
-                  Generate schedule
+                @if (error()) {
+                  <p class="fm-form-error" role="alert">{{ error() }}</p>
                 }
-              </ion-button>
+
+                <ion-button
+                  expand="block"
+                  class="submit"
+                  [disabled]="participants().length < 2 || busy()"
+                  (click)="generateFixtures()"
+                >
+                  @if (busy()) {
+                    <ion-spinner name="crescent" />
+                  } @else if (scheduleMode() === 'randomise') {
+                    Randomise schedule
+                  } @else {
+                    Generate schedule
+                  }
+                </ion-button>
+              }
 
               @if (participants().length < 2) {
                 <ion-note class="footnote">
@@ -1779,10 +1939,14 @@ export class CompetitionSetupPage implements OnInit {
   newCategoryPoints = '1';
   newCategoryAffectsScore = true;
 
+  readonly scheduleMode = signal<ScheduleMode>('generate');
+
   generate = {
     method: 'round_robin' as GenerateFixturesRequest['method'],
     starts_on: new Date().toISOString().slice(0, 10),
+    ends_on: '',
     kickoff: '15:00',
+    kickoff_latest: '20:00',
     location: '',
     minutes_between_fixtures: 0,
     double_round: false,
@@ -1790,10 +1954,20 @@ export class CompetitionSetupPage implements OnInit {
     cup_every_league_rounds: 3,
   };
 
+  manual = {
+    homeId: '',
+    awayId: '',
+    matchDate: new Date().toISOString().slice(0, 10),
+    kickoff: '15:00',
+    location: '',
+    label: '',
+  };
+
   readonly cupNames = signal<string[]>(['Cup']);
 
   ngOnInit(): void {
     this.competitionId = this.route.snapshot.paramMap.get('id') ?? '';
+    this.applyCreateFixturePlan();
     this.paystack.refreshConfig();
     void this.paystack.config().then((config) => {
       this.paymentsEnabled.set(!!config.enabled);
@@ -1801,6 +1975,22 @@ export class CompetitionSetupPage implements OnInit {
       this.landingPrice.set(randAmount(config.landing_cents || COMMERCIAL.payments.landingCents));
     });
     this.load();
+    const section = this.route.snapshot.queryParamMap.get('section');
+    if (
+      section === 'schedule' ||
+      section === 'entrants' ||
+      section === 'scoring' ||
+      section === 'officials' ||
+      section === 'scouting'
+    ) {
+      this.section.set(section);
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { section: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
     const pay = this.route.snapshot.queryParamMap.get('pay');
     if (pay === 'private' || pay === 'landing' || pay === 'both') {
       void this.router.navigate([], {
@@ -1812,6 +2002,17 @@ export class CompetitionSetupPage implements OnInit {
       // Wait for the competition to load, then start the matching checkout(s).
       queueMicrotask(() => void this.startPendingPayments(pay));
     }
+  }
+
+  /** Prefill schedule controls from Create → Fixtures when the visitor planned ahead. */
+  private applyCreateFixturePlan(): void {
+    const plan = takeCreateFixturePlan();
+    if (!plan || plan.mode === 'later') return;
+    this.scheduleMode.set(plan.mode === 'randomise' ? 'randomise' : 'generate');
+    this.generate.kickoff = plan.kickoff || this.generate.kickoff;
+    this.generate.kickoff_latest = plan.kickoff_latest || this.generate.kickoff_latest;
+    this.generate.minutes_between_fixtures = plan.minutes_between_fixtures || 0;
+    this.generate.double_round = !!plan.double_round;
   }
 
   load(): void {
@@ -1833,6 +2034,18 @@ export class CompetitionSetupPage implements OnInit {
         }
         if (competition.starts_on) {
           this.generate.starts_on = competition.starts_on;
+          this.manual.matchDate = competition.starts_on;
+        }
+        if (!this.generate.ends_on) {
+          const end = new Date(`${this.generate.starts_on}T12:00:00`);
+          end.setDate(end.getDate() + 56);
+          this.generate.ends_on = end.toISOString().slice(0, 10);
+        }
+        if (!this.manual.homeId && competition.participants[0]) {
+          this.manual.homeId = competition.participants[0].id;
+        }
+        if (!this.manual.awayId && competition.participants[1]) {
+          this.manual.awayId = competition.participants[1].id;
         }
         if (competition.format === 'knockout') this.generate.method = 'knockout';
         if (competition.format === 'league_knockout') {
@@ -2984,22 +3197,91 @@ export class CompetitionSetupPage implements OnInit {
     });
   }
 
-  generateFixtures(): void {
+  addManualFixture(): void {
     if (this.busy()) return;
+    const homeId = this.manual.homeId;
+    const awayId = this.manual.awayId;
+    if (!homeId || !awayId) {
+      this.error.set('Choose home and away.');
+      return;
+    }
+    if (homeId === awayId) {
+      this.error.set('Home and away must be different.');
+      return;
+    }
+    if (!this.manual.matchDate || !this.manual.kickoff) {
+      this.error.set('Set a match date and kick-off time.');
+      return;
+    }
 
     this.busy.set(true);
     this.error.set(null);
+    const kickoff = this.manual.kickoff.length === 5 ? `${this.manual.kickoff}:00` : this.manual.kickoff;
+    const scheduledAt = new Date(`${this.manual.matchDate}T${kickoff}`).toISOString();
+
+    this.api
+      .createFixture(this.competitionId, {
+        scheduled_at: scheduledAt,
+        location: this.manual.location.trim(),
+        label: this.manual.label.trim(),
+        sides: [
+          { participant_id: homeId, position: 0, is_home: true },
+          { participant_id: awayId, position: 1, is_home: false },
+        ],
+      })
+      .subscribe({
+        next: async () => {
+          this.busy.set(false);
+          await this.toast('Fixture added.', 'success');
+          this.manual.label = '';
+        },
+        error: (err: unknown) => {
+          this.busy.set(false);
+          this.error.set(extractErrorMessage(err, 'Could not add that fixture.'));
+        },
+      });
+  }
+
+  generateFixtures(): void {
+    if (this.busy()) return;
+
+    const randomise = this.scheduleMode() === 'randomise';
+    if (randomise) {
+      if (!this.generate.ends_on) {
+        this.error.set('Set a to date for the random window.');
+        return;
+      }
+      if (this.generate.ends_on < this.generate.starts_on) {
+        this.error.set('The to date must be on or after the from date.');
+        return;
+      }
+    }
+
+    this.busy.set(true);
+    this.error.set(null);
+
+    const kickoff =
+      this.generate.kickoff.length === 5 ? `${this.generate.kickoff}:00` : this.generate.kickoff;
+    const latestRaw = this.generate.kickoff_latest || this.generate.kickoff;
+    const kickoffLatest = latestRaw.length === 5 ? `${latestRaw}:00` : latestRaw;
 
     this.api
       .generateFixtures(this.competitionId, {
         method: this.generate.method,
         starts_on: this.generate.starts_on,
-        kickoff: this.generate.kickoff,
+        kickoff,
         weekdays: this.selectedWeekdays(),
         location: this.generate.location,
         minutes_between_fixtures: Number(this.generate.minutes_between_fixtures) || 0,
         double_round: this.generate.double_round,
         replace_existing: this.generate.replace_existing,
+        ...(randomise
+          ? {
+              randomise_times: true,
+              ends_on: this.generate.ends_on,
+              kickoff_latest: kickoffLatest,
+            }
+          : {}),
         ...(this.generate.method === 'league_knockout'
           ? {
               cup_every_league_rounds: Number(this.generate.cup_every_league_rounds) || 3,
@@ -3010,14 +3292,24 @@ export class CompetitionSetupPage implements OnInit {
       .subscribe({
         next: async (fixtures) => {
           this.busy.set(false);
-          await this.toast(`Created ${fixtures.length} fixtures.`, 'success');
+          await this.toast(
+            randomise
+              ? `Randomised ${fixtures.length} fixtures.`
+              : `Created ${fixtures.length} fixtures.`,
+            'success',
+          );
           void this.router.navigate(['/tabs/competitions', this.competitionId], {
             queryParams: { tab: 'fixtures' },
           });
         },
         error: (err: unknown) => {
           this.busy.set(false);
-          this.error.set(extractErrorMessage(err, 'Could not generate the schedule.'));
+          this.error.set(
+            extractErrorMessage(
+              err,
+              randomise ? 'Could not randomise the schedule.' : 'Could not generate the schedule.',
+            ),
+          );
         },
       });
   }

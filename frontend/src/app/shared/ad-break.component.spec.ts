@@ -29,7 +29,7 @@ describe('AdBreakComponent', () => {
     return fixture.componentInstance;
   }
 
-  it('shows the 30 second house ad with no skip control', fakeAsync(() => {
+  it('shows a video house ad with sound controls and a skip button', fakeAsync(() => {
     setup();
     const root = fixture.nativeElement as HTMLElement;
     expect(document.body.contains(root)).toBeTrue();
@@ -38,8 +38,18 @@ describe('AdBreakComponent', () => {
     expect(root.textContent).toContain('Every point, counted in the open.');
     expect(root.textContent).toContain('0:30');
     expect(root.textContent).toContain('Competition opens in');
-    expect(root.querySelector('button')).toBeNull();
-    expect(root.querySelector('[data-ad-break]')?.getAttribute('role')).toBe('dialog');
+    expect(root.textContent).toContain('Skip ad');
+
+    const shell = root.querySelector('[data-ad-break]');
+    expect(shell?.getAttribute('role')).toBe('dialog');
+    expect(shell?.getAttribute('data-theme')).toBe('teal');
+
+    const video = root.querySelector('video') as HTMLVideoElement;
+    expect(video.getAttribute('src')).toContain('hero-loop.mp4');
+    expect(video.hasAttribute('playsinline')).toBeTrue();
+
+    const skip = root.querySelector('button.skip') as HTMLButtonElement;
+    expect(skip).toBeTruthy();
 
     const link = root.querySelector('a');
     expect(link?.getAttribute('href')).toBe('https://fair-measure.com/');
@@ -48,8 +58,26 @@ describe('AdBreakComponent', () => {
     discardPeriodicTasks();
   }));
 
-  it('counts down and then finishes, and a click-through does not finish it early', fakeAsync(() => {
-    const creative: AdCreative = { ...HOUSE_COMPETITION_AD, durationSeconds: 3, href: 'https://fair-measure.com/' };
+  it('exits early when Skip is pressed', fakeAsync(() => {
+    const creative: AdCreative = { ...HOUSE_COMPETITION_AD, durationSeconds: 8 };
+    const component = setup(creative);
+    let finished = 0;
+    component.finished.subscribe(() => {
+      finished += 1;
+    });
+
+    const skip = fixture.nativeElement.querySelector('button.skip') as HTMLButtonElement;
+    skip.click();
+    expect(finished).toBe(1);
+    discardPeriodicTasks();
+  }));
+
+  it('exits early on Escape and still counts down if left alone', fakeAsync(() => {
+    const creative: AdCreative = {
+      ...HOUSE_COMPETITION_AD,
+      durationSeconds: 3,
+      href: 'https://fair-measure.com/',
+    };
     const component = setup(creative);
     let finished = 0;
     component.finished.subscribe(() => {
@@ -63,7 +91,21 @@ describe('AdBreakComponent', () => {
     expect(finished).toBe(0);
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    expect(finished).toBe(0);
+    expect(finished).toBe(1);
+    discardPeriodicTasks();
+  }));
+
+  it('counts down and then finishes when not skipped', fakeAsync(() => {
+    const creative: AdCreative = {
+      ...HOUSE_COMPETITION_AD,
+      durationSeconds: 3,
+      media: undefined,
+    };
+    const component = setup(creative);
+    let finished = 0;
+    component.finished.subscribe(() => {
+      finished += 1;
+    });
 
     tick(1000);
     fixture.detectChanges();
@@ -88,21 +130,26 @@ describe('AdBreakComponent', () => {
     expect(image.alt).toBe('Sponsor board');
     expect(fixture.nativeElement.querySelector('.mark')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('0:05');
+    expect(fixture.nativeElement.querySelector('button.skip')).toBeTruthy();
     discardPeriodicTasks();
   }));
 
-  it('renders a muted looping video creative', fakeAsync(() => {
+  it('renders a video creative with sound enabled by default', fakeAsync(() => {
     const creative: AdCreative = {
       ...HOUSE_COMPETITION_AD,
       durationSeconds: 4,
-      media: { type: 'video', src: 'assets/landing/hero.jpg', poster: 'assets/landing/hero.jpg' },
+      media: {
+        type: 'video',
+        src: 'assets/landing/hero-loop.mp4',
+        poster: 'assets/landing/hero.jpg',
+        sound: true,
+        loop: true,
+      },
     };
     setup(creative);
     const video = fixture.nativeElement.querySelector('video') as HTMLVideoElement;
-    expect(video.getAttribute('src')).toContain('hero.jpg');
-    expect(video.muted).toBeTrue();
+    expect(video.getAttribute('src')).toContain('hero-loop.mp4');
     expect(video.autoplay).toBeTrue();
-    expect(video.loop).toBeTrue();
     expect(video.hasAttribute('playsinline')).toBeTrue();
     expect(video.getAttribute('poster')).toContain('hero.jpg');
     discardPeriodicTasks();
@@ -121,7 +168,7 @@ describe('AdBreakComponent', () => {
         return false;
       },
     } as MediaQueryList);
-    setup({ ...HOUSE_COMPETITION_AD, durationSeconds: 2 });
+    setup({ ...HOUSE_COMPETITION_AD, durationSeconds: 2, media: undefined });
     expect(fixture.nativeElement.classList.contains('is-reduced-motion')).toBeTrue();
     discardPeriodicTasks();
   }));

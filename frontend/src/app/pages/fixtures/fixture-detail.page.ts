@@ -391,8 +391,8 @@ interface Celebration {
 
           <h3 class="fm-section-title">Officials</h3>
           <p class="hint">
-            Pick the match officials before kickoff. Only the accepted referee (or a delegated official) can
-            run the live match. Admins file corrections after full time.
+            Pick the match officials before kickoff when you have them. The accepted referee, a delegated
+            official, or a competition owner/admin can run the live match and sign the match card.
           </p>
           @if (canScore()) {
             <ion-button size="small" fill="outline" (click)="pairWatch()">
@@ -537,28 +537,74 @@ interface Celebration {
             <div class="fm-empty compact">
               <p>No scoring categories are configured for this competition yet.</p>
             </div>
-          } @else if (scoredOnPitch() && !awardedScoreCategories().length) {
+          } @else if (usesLineupScoring()) {
             <div class="fm-empty compact">
               <p>Tap a player on the line-up to record a goal, own goal, card or substitution.</p>
               <ion-button size="small" fill="outline" (click)="selectTab('lineups')">Open line-ups</ion-button>
             </div>
+            @if (awardedScoreCategories().length) {
+              <p class="hint">Team awards (no player).</p>
+              <div class="fm-team-columns" [class.many]="fx.sides.length > 2">
+                @for (side of fx.sides; track side.id) {
+                  <div class="fm-card scorer">
+                    <span class="fm-team-head">{{ side.participant.short_name || side.participant.name }}</span>
+                    <div class="player">
+                      <span class="name">Team</span>
+                      <dl class="sheet">
+                        @for (category of awardedScoreCategories(); track category.id) {
+                          @if (confirmOnRecord(category)) {
+                            <div class="step tap" [class.hot]="scoreCount(side, category) > 0" [class.card]="isCard(category)">
+                              <button
+                                type="button"
+                                [disabled]="saving() || kickoffBlocked()"
+                                [attr.aria-label]="'Record ' + category.name + ' for ' + (side.participant.short_name || side.participant.name)"
+                                (click)="confirmRecord(side, category, '', side.participant.short_name || side.participant.name)"
+                              >
+                                <strong>{{ scoreCount(side, category) }}</strong>
+                                <span>{{ category.name }}@if (countsForOtherSide(category)) { · other side }</span>
+                              </button>
+                            </div>
+                          } @else {
+                            <div class="step" [class.hot]="scoreCount(side, category) > 0" [class.card]="isCard(category)">
+                              <button
+                                type="button"
+                                [disabled]="saving() || kickoffBlocked() || scoreCount(side, category) === 0"
+                                [attr.aria-label]="'Remove one ' + category.name + ' from ' + (side.participant.short_name || side.participant.name)"
+                                (click)="adjustScore(side, category, '', -1)"
+                              >−</button>
+                              <strong>{{ scoreCount(side, category) }}</strong>
+                              <span>{{ category.name }}@if (countsForOtherSide(category)) { · other side }</span>
+                              <button
+                                type="button"
+                                [disabled]="saving() || kickoffBlocked()"
+                                [attr.aria-label]="'Add one ' + category.name + ' for ' + (side.participant.short_name || side.participant.name)"
+                                (click)="adjustScore(side, category, '', 1)"
+                              >+</button>
+                            </div>
+                          }
+                        }
+                      </dl>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
           } @else {
             <p class="hint">
               @if (recordsMatchEvents()) {
-                Tap a goal or card to confirm it. The match clock stamps the minute. Player ratings are on the Raters tab.
+                Tap a goal or card to confirm it. The match clock stamps the minute.
               } @else {
-                Tap a goal or card on the player to confirm it. Player stats are recorded on the Raters tab.
+                Adjust the team score below. Player stats are on the Raters tab.
               }
             </p>
             <div class="fm-team-columns" [class.many]="fx.sides.length > 2">
-            @for (side of fx.sides; track side.id) {
-              <div class="fm-card scorer">
-                <span class="fm-team-head">{{ side.participant.short_name || side.participant.name }}</span>
-                @if (awardedScoreCategories().length || !rosterFor(side).length) {
+              @for (side of fx.sides; track side.id) {
+                <div class="fm-card scorer">
+                  <span class="fm-team-head">{{ side.participant.short_name || side.participant.name }}</span>
                   <div class="player">
                     <span class="name">Team</span>
                     <dl class="sheet">
-                      @for (category of rosterFor(side).length ? awardedScoreCategories() : scoreCategories(); track category.id) {
+                      @for (category of scoreCategories(); track category.id) {
                         @if (confirmOnRecord(category)) {
                           <div class="step tap" [class.hot]="scoreCount(side, category) > 0" [class.card]="isCard(category)">
                             <button
@@ -592,53 +638,8 @@ interface Celebration {
                       }
                     </dl>
                   </div>
-                }
-                @for (member of scoredOnPitch() ? [] : rosterFor(side); track member.id) {
-                  <div class="player">
-                    <span class="name">
-                      @if (member.number !== null) {
-                        <span class="num">{{ member.number }}</span>
-                      }
-                      {{ member.name }}
-                    </span>
-                    <dl class="sheet">
-                      @for (category of playerScoreCategories(); track category.id) {
-                        @if (confirmOnRecord(category)) {
-                          <div class="step tap" [class.hot]="scoreCount(side, category, member.id) > 0" [class.card]="isCard(category)">
-                            <button
-                              type="button"
-                              [disabled]="saving() || kickoffBlocked()"
-                              [attr.aria-label]="'Record ' + category.name + ' for ' + member.name"
-                              (click)="confirmRecord(side, category, member.id, member.name)"
-                            >
-                              <strong>{{ scoreCount(side, category, member.id) }}</strong>
-                              <span>{{ category.name }}@if (countsForOtherSide(category)) { · other side }</span>
-                            </button>
-                          </div>
-                        } @else {
-                          <div class="step" [class.hot]="scoreCount(side, category, member.id) > 0" [class.card]="isCard(category)">
-                            <button
-                              type="button"
-                              [disabled]="saving() || kickoffBlocked() || scoreCount(side, category, member.id) === 0"
-                              [attr.aria-label]="'Remove one ' + category.name + ' from ' + member.name"
-                              (click)="adjustScore(side, category, member.id, -1)"
-                            >−</button>
-                            <strong>{{ scoreCount(side, category, member.id) }}</strong>
-                            <span>{{ category.name }}@if (countsForOtherSide(category)) { · other side }</span>
-                            <button
-                              type="button"
-                              [disabled]="saving() || kickoffBlocked()"
-                              [attr.aria-label]="'Add one ' + category.name + ' for ' + member.name"
-                              (click)="adjustScore(side, category, member.id, 1)"
-                            >+</button>
-                          </div>
-                        }
-                      }
-                    </dl>
-                  </div>
-                }
-              </div>
-            }
+                </div>
+              }
             </div>
           }
         }
@@ -855,7 +856,7 @@ export class FixtureDetailPage implements OnInit, OnDestroy {
     return { regulation, overtime: Number.isFinite(overtime) && overtime > 0 ? overtime : 0 };
   }
 
-  /** A scheduled game cannot start until it has a time limit and a referee. */
+  /** Scheduled kickoff is blocked until time limit (and referee, unless you are owner/admin). */
   kickoffBlocked(): boolean {
     const fixture = this.fixture();
     return fixture?.status === 'scheduled' && (fixture.kickoff_problems?.length ?? 0) > 0;
@@ -1420,6 +1421,14 @@ export class FixtureDetailPage implements OnInit, OnDestroy {
         return PITCH_CONTRIBUTIONS.some((option) => option.code === code || option.name === name);
       })
     );
+  }
+
+  /** Prefer line-ups over the per-player score sheets whenever a roster exists. */
+  usesLineupScoring(): boolean {
+    if (this.scoredOnPitch()) return true;
+    const fixture = this.fixture();
+    if (!fixture) return false;
+    return fixture.sides.some((side) => this.rosterFor(side).length > 0);
   }
 
   isCard(category: ScoringCategory): boolean {
