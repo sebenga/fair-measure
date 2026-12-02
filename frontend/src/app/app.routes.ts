@@ -26,7 +26,11 @@ export const routes: Routes = [
     path: 'legal',
     loadComponent: () => import('./pages/legal/legal.page').then((m) => m.LegalPage),
   },
-  { path: 'terms', redirectTo: 'legal', pathMatch: 'full' },
+  {
+    // Public: visitors can read the terms before creating an account.
+    path: 'terms',
+    loadComponent: () => import('./pages/legal/terms.page').then((m) => m.TermsPage),
+  },
   { path: 'privacy', redirectTo: 'legal', pathMatch: 'full' },
 
   {
