@@ -190,6 +190,20 @@ export interface RosterMember extends AvailabilityInfo {
 }
 
 /** An invitation to join a competition; nothing changes until the person accepts. */
+export type PilotSuggestionKind = 'functionality' | 'scaleup';
+
+export type PilotSuggestionStatus = 'new' | 'reviewed' | 'planned' | 'done';
+
+export interface PilotSuggestion {
+  id: string;
+  kind: PilotSuggestionKind;
+  title: string;
+  body: string;
+  status: PilotSuggestionStatus;
+  user: UserSummary;
+  created_at: string;
+}
+
 export interface CompetitionInvite {
   id: string;
   competition: string;

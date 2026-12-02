@@ -156,6 +156,11 @@ type DashTile = {
             </div>
             @if (releases.platformAdmin()) {
               <fm-feature-switch feature="games" label="Games" icon="trophy-outline" />
+              <fm-feature-switch
+                feature="pilot"
+                label="Pilot suggestions"
+                icon="bulb-outline"
+              />
             }
           </section>
 
@@ -438,6 +443,15 @@ export class ProfilePage implements OnInit {
         link: '/tabs/commercial',
       },
     ];
+    if (this.releases.isOpen('pilot')) {
+      rows.push({
+        id: 'pilot',
+        label: 'Pilot suggestions',
+        hint: 'Improvements and scale-up ideas',
+        icon: 'bulb-outline',
+        link: '/tabs/pilot',
+      });
+    }
     if (this.releases.isOpen('partnerships')) {
       rows.push({
         id: 'partnerships',

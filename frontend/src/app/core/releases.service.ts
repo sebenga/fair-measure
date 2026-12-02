@@ -6,7 +6,14 @@ import { Observable, firstValueFrom, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
 
-export type FeatureKey = 'games' | 'scouting' | 'fantasy' | 'discover' | 'partnerships' | 'horses';
+export type FeatureKey =
+  | 'games'
+  | 'scouting'
+  | 'fantasy'
+  | 'discover'
+  | 'pilot'
+  | 'partnerships'
+  | 'horses';
 
 export interface ReleaseState {
   features: Partial<Record<FeatureKey, boolean>>;
@@ -67,6 +74,7 @@ const OPTIMISTIC: Record<FeatureKey, boolean> = {
   scouting: true,
   fantasy: true,
   discover: true,
+  pilot: false,
   partnerships: true,
   horses: false,
 };

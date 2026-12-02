@@ -35,6 +35,15 @@ FEATURES: list[dict] = [
         "default": True,
     },
     {
+        "key": "pilot",
+        "label": "Pilot suggestions",
+        "description": (
+            "Tab next to Discover where members suggest product improvements "
+            "and scale-up ideas during the pilot."
+        ),
+        "default": False,
+    },
+    {
         "key": "partnerships",
         "label": "Partnerships",
         "description": "The corporate and government partnerships page.",

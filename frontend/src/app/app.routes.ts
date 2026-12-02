@@ -110,6 +110,11 @@ export const routes: Routes = [
           import('./pages/discover/discover.page').then((m) => m.DiscoverPage),
       },
       {
+        path: 'pilot',
+        canActivate: [authGuard, featureGuard('pilot')],
+        loadComponent: () => import('./pages/pilot/pilot.page').then((m) => m.PilotPage),
+      },
+      {
         path: 'partnerships',
         canActivate: [featureGuard('partnerships')],
         loadComponent: () =>

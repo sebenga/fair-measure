@@ -63,11 +63,9 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             @if (sponsor.body) {
               <p>{{ sponsor.body }}</p>
             }
-            @if (sponsor.cta_label) {
-              <button type="button" [tabindex]="i === index() ? 0 : -1" (click)="choose(sponsor)">
-                {{ sponsor.cta_label }} →
-              </button>
-            }
+            <button type="button" [tabindex]="i === index() ? 0 : -1" (click)="choose(sponsor)">
+              {{ sponsor.cta_label || 'Find out more' }} →
+            </button>
           </div>
         </article>
       }
@@ -128,6 +126,7 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
       opacity: 0;
       visibility: hidden;
       background: linear-gradient(135deg, var(--tint), #0b1220);
+      cursor: pointer;
       transition:
         opacity 0.9s ease,
         visibility 0s linear 0.9s;
@@ -421,9 +420,16 @@ export class SponsorShowcaseComponent {
   onPointerUp(event: PointerEvent): void {
     const count = this.sponsors().length;
     const distance = event.clientX - this.startX;
-    if (count < 2 || Math.abs(distance) < SWIPE_PX) return;
-    this.swipedAt = Date.now();
-    this.show((this.index() + (distance < 0 ? 1 : -1) + count) % count);
+    if (count > 1 && Math.abs(distance) >= SWIPE_PX) {
+      this.swipedAt = Date.now();
+      this.show((this.index() + (distance < 0 ? 1 : -1) + count) % count);
+      return;
+    }
+    // Tap the photo or copy (not a control) opens the current slide.
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, textarea, select')) return;
+    const sponsor = this.sponsors()[this.index()];
+    if (sponsor) this.choose(sponsor);
   }
 
   /** A swipe can end on the slide's button; that must not open it. */

@@ -46,6 +46,8 @@ import type {
   UploadTarget,
   MarketingEnquiry,
   MarketingPlacement,
+  PilotSuggestion,
+  PilotSuggestionKind,
   AiEventSuggestion,
   BillingConfig,
   VisibilityCheckout,
@@ -960,5 +962,17 @@ export class ApiService {
 
   sendEnquiry(body: MarketingEnquiry) {
     return this.http.post<{ ok: boolean }>(`${this.base}/marketing/enquiries`, body);
+  }
+
+  listMyPilotSuggestions() {
+    return this.http.get<PilotSuggestion[]>(`${this.base}/pilot/suggestions`);
+  }
+
+  createPilotSuggestion(body: { kind: PilotSuggestionKind; title: string; body: string }) {
+    return this.http.post<PilotSuggestion>(`${this.base}/pilot/suggestions`, body);
+  }
+
+  listPilotSuggestionsAdmin() {
+    return this.http.get<PilotSuggestion[]>(`${this.base}/pilot/admin/suggestions`);
   }
 }

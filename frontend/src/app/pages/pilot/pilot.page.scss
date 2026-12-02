@@ -1,0 +1,101 @@
+.form,
+.mine,
+.admin {
+  margin: 16px 16px 0;
+}
+
+.form h2 {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+}
+
+.hint {
+  margin: 0 0 12px;
+  color: var(--ion-color-medium);
+  line-height: 1.45;
+}
+
+.hint.empty {
+  margin: 0 16px 24px;
+}
+
+.kinds {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.kinds button {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--fm-line, #e2e8f0);
+  border-radius: 14px;
+  background: var(--fm-surface, #fff);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kinds button.on {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--fm-accent, #0f766e) 12%, #fff);
+  box-shadow: inset 0 0 0 1px var(--fm-accent, #0f766e);
+}
+
+.kinds ion-icon {
+  margin-top: 2px;
+  font-size: 1.25rem;
+  color: var(--fm-accent, #0f766e);
+}
+
+.kinds strong {
+  display: block;
+}
+
+.kinds small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ion-color-medium);
+  font-size: 0.8rem;
+}
+
+.action {
+  margin: 8px 0 4px;
+}
+
+.footnote {
+  display: block;
+  margin: 0 4px 8px;
+  color: var(--ion-color-medium);
+  font-size: 0.8rem;
+}
+
+.kind {
+  margin: 0 0 2px !important;
+  color: var(--fm-accent, #0f766e) !important;
+  font-size: 0.72rem !important;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.when {
+  margin-top: 6px !important;
+  font-size: 0.75rem !important;
+}
+
+.center {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.admin {
+  margin-bottom: 32px;
+}

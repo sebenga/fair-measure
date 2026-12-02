@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -61,3 +62,35 @@ class Enquiry(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.organisation} · {self.audience}"
+
+
+class PilotSuggestion(BaseModel):
+    """Pilot feedback: product improvements and scale-up ideas from members."""
+
+    class Kind(models.TextChoices):
+        FUNCTIONALITY = "functionality", _("Functionality")
+        SCALEUP = "scaleup", _("Scale-up")
+
+    class Status(models.TextChoices):
+        NEW = "new", _("New")
+        REVIEWED = "reviewed", _("Reviewed")
+        PLANNED = "planned", _("Planned")
+        DONE = "done", _("Done")
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="pilot_suggestions",
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    title = models.CharField(max_length=160)
+    body = models.TextField()
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.NEW, db_index=True
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.title} ({self.kind})"

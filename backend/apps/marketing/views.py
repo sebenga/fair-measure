@@ -2,13 +2,20 @@ from __future__ import annotations
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Placement
-from .serializers import EnquiryWriteSerializer, PlacementSerializer
+from apps.releases.views import IsPlatformAdmin
+
+from .models import PilotSuggestion, Placement
+from .serializers import (
+    EnquiryWriteSerializer,
+    PilotSuggestionSerializer,
+    PilotSuggestionWriteSerializer,
+    PlacementSerializer,
+)
 
 
 class PlacementListView(APIView):
@@ -35,3 +42,30 @@ class EnquiryCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response({"ok": True}, status=status.HTTP_201_CREATED)
+
+
+class PilotSuggestionListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(tags=["Pilot"], summary="My pilot suggestions")
+    def get(self, request: Request) -> Response:
+        rows = PilotSuggestion.objects.filter(user=request.user).select_related("user")
+        return Response(PilotSuggestionSerializer(rows, many=True).data)
+
+    @extend_schema(tags=["Pilot"], summary="Submit a pilot suggestion")
+    def post(self, request: Request) -> Response:
+        serializer = PilotSuggestionWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        suggestion = serializer.save(user=request.user)
+        return Response(
+            PilotSuggestionSerializer(suggestion).data, status=status.HTTP_201_CREATED
+        )
+
+
+class PilotSuggestionAdminListView(APIView):
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    @extend_schema(tags=["Pilot"], summary="All pilot suggestions (platform admin)")
+    def get(self, request: Request) -> Response:
+        rows = PilotSuggestion.objects.select_related("user").all()[:200]
+        return Response(PilotSuggestionSerializer(rows, many=True).data)

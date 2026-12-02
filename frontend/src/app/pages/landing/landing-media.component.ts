@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -14,6 +15,7 @@ import { IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { pauseOutline, playOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
 
+import { AuthService } from '../../core/auth.service';
 import type { MarketingPlacement } from '../../core/models';
 import { SponsorShowcaseComponent } from './sponsor-showcase.component';
 
@@ -45,9 +47,14 @@ const MEDIA = 'assets/landing';
     } @else {
       <img class="media" [src]="poster" alt="" width="1280" height="720" />
     }
-    <div class="shade" aria-hidden="true"></div>
+    <button
+      type="button"
+      class="shade"
+      [attr.aria-label]="auth.isAuthenticated() ? 'Open my leagues' : 'Sign in'"
+      (click)="engage.emit()"
+    ></button>
     @if (motion()) {
-      <div class="controls">
+      <div class="controls" (click)="$event.stopPropagation()">
         <button type="button" (click)="toggleSound()" [attr.aria-pressed]="!muted()">
           <ion-icon [name]="muted() ? 'volume-mute-outline' : 'volume-high-outline'" aria-hidden="true" />
           {{ muted() ? 'Sound on' : 'Sound off' }}
@@ -81,9 +88,15 @@ const MEDIA = 'assets/landing';
     .shade {
       position: absolute;
       inset: 0;
+      z-index: 1;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: inherit;
       background:
         linear-gradient(0deg, rgb(4 10 22 / 72%) 0%, transparent 50%),
         linear-gradient(135deg, rgb(13 104 97 / 90%) 0%, rgb(13 104 97 / 62%) 45%, rgb(14 165 233 / 30%) 100%);
+      cursor: pointer;
     }
     .controls {
       position: absolute;
@@ -120,6 +133,8 @@ const MEDIA = 'assets/landing';
   `,
 })
 export class HeroMediaComponent {
+  readonly auth = inject(AuthService);
+  readonly engage = output<void>();
   readonly poster = `${MEDIA}/hero.jpg`;
   readonly clipSrc = `${MEDIA}/hero-loop.mp4`;
   readonly muted = signal(true);
@@ -228,7 +243,17 @@ const FADE_EVERY_MS = 4500;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @for (story of stories(); track story.title; let s = $index) {
-      <figure (mouseenter)="hovered.set(s)" (mouseleave)="hovered.set(-1)">
+      <figure
+        class="story"
+        role="link"
+        tabindex="0"
+        [attr.aria-label]="story.title + '. Open sign in'"
+        (mouseenter)="hovered.set(s)"
+        (mouseleave)="hovered.set(-1)"
+        (click)="engage.emit(story)"
+        (keydown.enter)="engage.emit(story)"
+        (keydown.space)="$event.preventDefault(); engage.emit(story)"
+      >
         @if (playing() === story.video && story.video) {
           <video
             [src]="story.video"
@@ -236,6 +261,7 @@ const FADE_EVERY_MS = 4500;
             controls
             autoplay
             playsinline
+            (click)="$event.stopPropagation()"
             (ended)="playing.set(null)"
           ></video>
         } @else {
@@ -261,7 +287,7 @@ const FADE_EVERY_MS = 4500;
             }
           </div>
           @if (story.video) {
-            <button type="button" class="play" (click)="playing.set(story.video!)">
+            <button type="button" class="play" (click)="$event.stopPropagation(); playing.set(story.video!)">
               <ion-icon name="play-outline" aria-hidden="true" />
               Play with sound
             </button>
@@ -282,7 +308,7 @@ const FADE_EVERY_MS = 4500;
       gap: 12px;
       margin-top: 12px;
     }
-    figure {
+    figure.story {
       position: relative;
       display: grid;
       align-content: start;
@@ -291,6 +317,11 @@ const FADE_EVERY_MS = 4500;
       border-radius: 18px;
       background: var(--fm-surface, #fff);
       box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
+      cursor: pointer;
+    }
+    figure.story:focus-visible {
+      outline: 2px solid var(--fm-accent, #0f766e);
+      outline-offset: 3px;
     }
     .frames {
       position: relative;
@@ -402,6 +433,7 @@ export class StoryTilesComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly stories = input.required<Story[]>();
+  readonly engage = output<Story>();
   readonly playing = signal<string | null>(null);
   readonly hovered = signal(-1);
   /** One shared clock; each card's position is staggered so they do not change in step. */
@@ -450,7 +482,12 @@ interface Moment {
       Score from the touchline, post the full-time photo, rate the players and argue about it in
       the feed — with your team, your office or the whole town.
     </p>
-    <fm-sponsor-showcase class="grid" label="Match day photos" [sponsors]="slides" />
+    <fm-sponsor-showcase
+      class="grid"
+      label="Match day photos"
+      [sponsors]="slides"
+      (open)="engage.emit()"
+    />
   `,
   styles: `
     :host {
@@ -480,6 +517,7 @@ interface Moment {
   `,
 })
 export class LandingMomentsComponent {
+  readonly engage = output<void>();
   readonly moments: Moment[] = [
     {
       image: `${MEDIA}/moment-fans.jpg`,
@@ -520,7 +558,7 @@ export class LandingMomentsComponent {
     name: moment.title,
     tagline: moment.tag,
     body: moment.body,
-    cta_label: '',
+    cta_label: 'Sign in to join in',
     cta_url: '',
     logo_url: '',
     image_url: moment.image,

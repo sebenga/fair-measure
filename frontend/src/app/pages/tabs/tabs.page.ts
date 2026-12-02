@@ -36,6 +36,12 @@ import {
               <ion-label>Discover</ion-label>
             </ion-tab-button>
           }
+          @if (releases.isOpen('pilot')) {
+            <ion-tab-button tab="pilot" href="/tabs/pilot">
+              <ion-icon name="bulb-outline" aria-hidden="true" />
+              <ion-label>Pilot</ion-label>
+            </ion-tab-button>
+          }
           @if (releases.isOpen('scouting')) {
             <ion-tab-button tab="scouting" href="/tabs/scouting">
               <ion-icon name="ribbon-outline" aria-hidden="true" />

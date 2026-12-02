@@ -85,7 +85,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
         />
 
         <section class="hero" id="top">
-          <fm-hero-media />
+          <fm-hero-media (engage)="promptLogin()" />
           <div class="hero-copy">
             <h1>Build any competition you can describe — then run it.</h1>
             <p>
@@ -102,14 +102,14 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             </div>
           </div>
           @if (liveCount() > 0) {
-            <p class="live-pill">
+            <button type="button" class="live-pill" (click)="scrollTo('public')">
               <span></span>
               {{ liveCount() }} competition{{ liveCount() === 1 ? '' : 's' }} live right now
-            </p>
+            </button>
           }
         </section>
 
-        <fm-landing-moments />
+        <fm-landing-moments (engage)="promptLogin()" />
 
         <section class="try-demos" id="try">
           <div class="section-head">
@@ -123,7 +123,15 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             points board where you score everyone together. Each demo deletes itself after an hour.
           </p>
           <div class="demo-grid">
-            <article class="demo-card soccer" id="demo-soccer" [class.spot]="demoSpot() === 'soccer'">
+            <article
+              class="demo-card soccer"
+              id="demo-soccer"
+              [class.spot]="demoSpot() === 'soccer'"
+              role="button"
+              tabindex="0"
+              (click)="startDemo('soccer')"
+              (keydown.enter)="startDemo('soccer')"
+            >
               <p class="demo-kind">Soccer</p>
               <h3>Football league demo</h3>
               <p>
@@ -134,7 +142,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                 type="button"
                 class="primary"
                 [disabled]="demoBusy() !== null"
-                (click)="startDemo('soccer')"
+                (click)="$event.stopPropagation(); startDemo('soccer')"
               >
                 @if (demoBusy() === 'soccer') {
                   <ion-spinner name="crescent" />
@@ -144,7 +152,15 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                 }
               </button>
             </article>
-            <article class="demo-card custom" id="demo-custom" [class.spot]="demoSpot() === 'custom'">
+            <article
+              class="demo-card custom"
+              id="demo-custom"
+              [class.spot]="demoSpot() === 'custom'"
+              role="button"
+              tabindex="0"
+              (click)="startDemo('custom')"
+              (keydown.enter)="startDemo('custom')"
+            >
               <p class="demo-kind">Custom VS</p>
               <h3>Your-rules VS demo</h3>
               <p>
@@ -155,7 +171,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                 type="button"
                 class="primary"
                 [disabled]="demoBusy() !== null"
-                (click)="startDemo('custom')"
+                (click)="$event.stopPropagation(); startDemo('custom')"
               >
                 @if (demoBusy() === 'custom') {
                   <ion-spinner name="crescent" />
@@ -169,6 +185,10 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
               class="demo-card points"
               id="demo-custom_points"
               [class.spot]="demoSpot() === 'custom_points'"
+              role="button"
+              tabindex="0"
+              (click)="startDemo('custom_points')"
+              (keydown.enter)="startDemo('custom_points')"
             >
               <p class="demo-kind">Custom points</p>
               <h3>Individual points demo</h3>
@@ -180,7 +200,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                 type="button"
                 class="primary"
                 [disabled]="demoBusy() !== null"
-                (click)="startDemo('custom_points')"
+                (click)="$event.stopPropagation(); startDemo('custom_points')"
               >
                 @if (demoBusy() === 'custom_points') {
                   <ion-spinner name="crescent" />
@@ -205,7 +225,13 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
           } @else {
             <div class="board">
               <div class="cards">
-                <article class="comp demo-comp soccer">
+                <article
+                  class="comp demo-comp soccer"
+                  role="button"
+                  tabindex="0"
+                  (click)="startDemo('soccer')"
+                  (keydown.enter)="startDemo('soccer')"
+                >
                   <div class="stripe" [style.background]="stripe(0)"></div>
                   <p class="meta">Soccer · one-hour demo</p>
                   <h3>Football league demo</h3>
@@ -218,7 +244,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                       type="button"
                       class="text"
                       [disabled]="demoBusy() !== null"
-                      (click)="startDemo('soccer')"
+                      (click)="$event.stopPropagation(); startDemo('soccer')"
                     >
                       @if (demoBusy() === 'soccer') {
                         Building…
@@ -228,7 +254,13 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                     </button>
                   </div>
                 </article>
-                <article class="comp demo-comp custom">
+                <article
+                  class="comp demo-comp custom"
+                  role="button"
+                  tabindex="0"
+                  (click)="startDemo('custom')"
+                  (keydown.enter)="startDemo('custom')"
+                >
                   <div class="stripe" [style.background]="stripe(1)"></div>
                   <p class="meta">Custom VS · one-hour demo</p>
                   <h3>Your-rules VS demo</h3>
@@ -241,7 +273,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                       type="button"
                       class="text"
                       [disabled]="demoBusy() !== null"
-                      (click)="startDemo('custom')"
+                      (click)="$event.stopPropagation(); startDemo('custom')"
                     >
                       @if (demoBusy() === 'custom') {
                         Building…
@@ -251,7 +283,13 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                     </button>
                   </div>
                 </article>
-                <article class="comp demo-comp points">
+                <article
+                  class="comp demo-comp points"
+                  role="button"
+                  tabindex="0"
+                  (click)="startDemo('custom_points')"
+                  (keydown.enter)="startDemo('custom_points')"
+                >
                   <div class="stripe" [style.background]="stripe(2)"></div>
                   <p class="meta">Custom points · one-hour demo</p>
                   <h3>Individual points demo</h3>
@@ -264,7 +302,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                       type="button"
                       class="text"
                       [disabled]="demoBusy() !== null"
-                      (click)="startDemo('custom_points')"
+                      (click)="$event.stopPropagation(); startDemo('custom_points')"
                     >
                       @if (demoBusy() === 'custom_points') {
                         Building…
@@ -275,7 +313,13 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                   </div>
                 </article>
                 @for (competition of competitions(); track competition.id; let i = $index) {
-                    <article class="comp">
+                    <article
+                      class="comp"
+                      role="button"
+                      tabindex="0"
+                      (click)="openCompetition(competition.id)"
+                      (keydown.enter)="openCompetition(competition.id)"
+                    >
                       <div class="stripe" [style.background]="stripe(i + 3)"></div>
                       <p class="meta">
                         {{ competition.sport || 'Multi-sport' }} ·
@@ -292,7 +336,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                         <button
                           type="button"
                           class="text"
-                          (click)="openCompetition(competition.id)"
+                          (click)="$event.stopPropagation(); openCompetition(competition.id)"
                         >
                           View →
                         </button>
@@ -310,9 +354,11 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                     <ol>
                       @for (row of table(); track row.participant.id) {
                         <li>
-                          <span>{{ row.position }}</span>
-                          <strong>{{ row.participant.name }}</strong>
-                          <em>{{ row.points }} pts</em>
+                          <button type="button" class="table-row" (click)="openLeadCompetition()">
+                            <span>{{ row.position }}</span>
+                            <strong>{{ row.participant.name }}</strong>
+                            <em>{{ row.points }} pts</em>
+                          </button>
                         </li>
                       }
                     </ol>
@@ -364,7 +410,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             Reserved commercial space for companies: staff competitions, naming rights, kit and
             live boards. Slots are managed in admin so a campaign can go live without a release.
           </p>
-          <fm-story-tiles [stories]="corporateStories" />
+          <fm-story-tiles [stories]="corporateStories" (engage)="promptLogin()" />
           <fm-sponsor-showcase
             class="offers"
             label="Corporate offers"
@@ -380,7 +426,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             Public-sector competitions stay readable without an account. Departments and
             federations get a named programme on this page and a route to partner.
           </p>
-          <fm-story-tiles [stories]="governmentStories" />
+          <fm-story-tiles [stories]="governmentStories" (engage)="promptLogin()" />
           <fm-sponsor-showcase
             class="offers"
             label="Government offers"
@@ -406,7 +452,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
               A live preview of public updates — scores, tables and the conversation — without
               creating an account.
             </p>
-            <div class="phone" aria-hidden="true">
+            <button type="button" class="phone" (click)="promptLogin()" aria-label="Sign in to open the feed">
               <div class="phone-bar">Fair Measure</div>
               <article class="feed-item photo">
                 <img src="assets/landing/moment-rugby.jpg" alt="" loading="lazy" width="900" height="675" />
@@ -427,7 +473,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                   <p>Results, ratings and tables will land here as leagues go live.</p>
                 </article>
               }
-            </div>
+            </button>
           </div>
 
           <div class="updates">
@@ -550,6 +596,27 @@ export class LandingPage {
 
   go(path: string): void {
     void this.router.navigateByUrl(path, { replaceUrl: path === '/login' || path === '/register' });
+  }
+
+  /** Decorative images and teasers: sign in, or go to leagues when already signed in. */
+  promptLogin(next = '/tabs/competitions'): void {
+    if (this.auth.isAuthenticated()) {
+      void this.router.navigateByUrl(next);
+      return;
+    }
+    void this.router.navigate(['/login'], {
+      queryParams: { next },
+      replaceUrl: true,
+    });
+  }
+
+  openLeadCompetition(): void {
+    const lead = this.competitions()[0];
+    if (lead) {
+      this.openCompetition(lead.id);
+      return;
+    }
+    this.promptLogin();
   }
 
   startCompetition(): void {

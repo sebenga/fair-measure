@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
@@ -13,6 +14,7 @@ import {
 } from 'ionicons/icons';
 
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 
 type Audience = 'corporate' | 'government';
 
@@ -53,7 +55,9 @@ const INTERESTS: Record<Audience, string[]> = {
   template: `
     <div class="panel">
       <aside class="pitch">
-        <img src="assets/landing/gov-programme.jpg" alt="" loading="lazy" decoding="async" />
+        <button type="button" class="pitch-media" (click)="goLogin()" aria-label="Sign in">
+          <img src="assets/landing/gov-programme.jpg" alt="" loading="lazy" decoding="async" />
+        </button>
         <div class="pitch-copy">
           <p class="eyebrow">Partnerships</p>
           <h2>Put your name where the community plays</h2>
@@ -189,12 +193,20 @@ const INTERESTS: Record<Audience, string[]> = {
       color: #fff;
       background: #0b1220;
     }
-    .pitch > img {
+    .pitch-media {
       position: absolute;
       inset: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .pitch-media img {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      display: block;
     }
     .pitch::after {
       content: '';
@@ -451,6 +463,8 @@ const INTERESTS: Record<Audience, string[]> = {
 })
 export class LandingEnquiryComponent {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
 
   readonly perks = PERKS;
   readonly interests = INTERESTS;
@@ -534,5 +548,16 @@ export class LandingEnquiryComponent {
   reset(): void {
     this.sent.set(false);
     this.error.set(null);
+  }
+
+  goLogin(): void {
+    if (this.auth.isAuthenticated()) {
+      void this.router.navigateByUrl('/tabs/competitions');
+      return;
+    }
+    void this.router.navigate(['/login'], {
+      queryParams: { next: '/tabs/competitions' },
+      replaceUrl: true,
+    });
   }
 }
