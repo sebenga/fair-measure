@@ -30,6 +30,11 @@ ion-content::part(scroll) {
   color: var(--ink);
 }
 
+/* Keep the last sections clear of the bottom tab bar when Home is inside tabs. */
+:host-context(ion-tabs) .landing {
+  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+}
+
 .nav,
 .auth,
 .hero-actions,

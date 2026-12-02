@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, RedirectCommand, Router } from '@angular/router';
+import { CanActivateFn, Router } from '@angular/router';
 
 import { AuthService } from './auth.service';
 
@@ -28,13 +28,11 @@ export const landingGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
 
-  // Opening the app goes straight to the leagues; the home button asks for the landing page.
+  if (!auth.isAuthenticated()) {
+    return true;
+  }
+  // Opening the app goes to leagues. An explicit ask for landing uses Home inside tabs
+  // so the bottom bar stays visible and highlighted.
   const asked = router.getCurrentNavigation()?.extras.state?.['landing'] === true;
-  return auth.isAuthenticated() && !asked ? router.createUrlTree(['/tabs/competitions']) : true;
-};
-
-/** The Home tab: tab buttons can only open routes inside the tabs, so this one forwards. */
-export const homeTabGuard: CanActivateFn = () => {
-  const router = inject(Router);
-  return new RedirectCommand(router.parseUrl('/'), { state: LANDING_STATE });
+  return router.createUrlTree([asked ? '/tabs/home' : '/tabs/competitions']);
 };
