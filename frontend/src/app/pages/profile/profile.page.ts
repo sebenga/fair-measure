@@ -247,7 +247,7 @@ type DashTile = {
                   hint="Shown on your dashboard, posts and teams."
                   icon="person-circle-outline"
                   [url]="form.controls.avatar_url.value"
-                  [disabled]="saving() || photoBusy()"
+                  [disabled]="saving() || photoBusy() === 'avatar_url'"
                   (changed)="setPhoto('avatar_url', $event)"
                 />
                 <fm-image-upload-field
@@ -256,7 +256,7 @@ type DashTile = {
                   icon="image-outline"
                   [url]="form.controls.cover_url.value"
                   [wide]="true"
-                  [disabled]="saving() || photoBusy()"
+                  [disabled]="saving() || photoBusy() === 'cover_url'"
                   (changed)="setPhoto('cover_url', $event)"
                 />
               </div>
@@ -507,7 +507,7 @@ export class ProfilePage implements OnInit {
     return rows;
   });
 
-  readonly photoBusy = signal(false);
+  readonly photoBusy = signal<'avatar_url' | 'cover_url' | null>(null);
 
   readonly form = this.fb.nonNullable.group({
     display_name: ['', [Validators.required, Validators.maxLength(120)]],
@@ -561,16 +561,17 @@ export class ProfilePage implements OnInit {
   }
 
   setPhoto(field: 'avatar_url' | 'cover_url', url: string): void {
+    if (this.photoBusy()) return;
     this.form.patchValue({ [field]: url });
-    this.photoBusy.set(true);
+    this.photoBusy.set(field);
     this.auth.updateProfile({ [field]: url }).subscribe({
       next: async () => {
-        this.photoBusy.set(false);
+        this.photoBusy.set(null);
         this.form.markAsPristine();
         await this.toast(url ? 'Photo updated.' : 'Photo removed.', 'success');
       },
       error: async (err: unknown) => {
-        this.photoBusy.set(false);
+        this.photoBusy.set(null);
         await this.toast(extractErrorMessage(err, 'Could not save that photo.'), 'danger');
       },
     });

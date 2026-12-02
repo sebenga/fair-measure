@@ -132,7 +132,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                 icon="trophy-outline"
                 [url]="comp.logo_url"
                 [competitionId]="competitionId"
-                [disabled]="busy()"
+                [disabled]="lookBusy() === 'logo_url'"
                 (changed)="setLook('logo_url', $event)"
               />
               <fm-image-upload-field
@@ -142,7 +142,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                 [url]="comp.banner_url"
                 [wide]="true"
                 [competitionId]="competitionId"
-                [disabled]="busy()"
+                [disabled]="lookBusy() === 'banner_url'"
                 (changed)="setLook('banner_url', $event)"
               />
             </div>
@@ -1695,6 +1695,8 @@ export class CompetitionSetupPage implements OnInit {
   readonly lossBonusPoints = signal('1');
   readonly loading = signal(true);
   readonly busy = signal(false);
+  /** Which competition photo is currently saving — keeps the other field usable. */
+  readonly lookBusy = signal<'logo_url' | 'banner_url' | null>(null);
   readonly error = signal<string | null>(null);
   readonly section = signal<Section>('look');
   readonly leagueScouts = signal<LeagueScout[]>([]);
@@ -2533,16 +2535,21 @@ export class CompetitionSetupPage implements OnInit {
   }
 
   setLook(field: 'logo_url' | 'banner_url', url: string): void {
-    if (this.busy()) return;
-    this.busy.set(true);
+    if (this.lookBusy()) return;
+    const previous = this.competition();
+    if (previous) {
+      this.competition.set({ ...previous, [field]: url });
+    }
+    this.lookBusy.set(field);
     this.api.updateCompetition(this.competitionId, { [field]: url }).subscribe({
       next: async (updated) => {
         this.competition.set(updated);
-        this.busy.set(false);
+        this.lookBusy.set(null);
         await this.toast(url ? 'Photo updated.' : 'Photo removed.', 'success');
       },
       error: async (err: unknown) => {
-        this.busy.set(false);
+        if (previous) this.competition.set(previous);
+        this.lookBusy.set(null);
         await this.toast(extractErrorMessage(err, 'Could not save that photo.'), 'danger');
       },
     });

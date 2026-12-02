@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  ViewChild,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { IonIcon, IonSpinner } from '@ionic/angular/standalone';
 
 import { extractErrorMessage } from '../core/error-message';
@@ -11,9 +21,12 @@ import { UploadService } from '../core/upload.service';
   imports: [IonIcon, IonSpinner],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="field" [class.wide]="wide()" [class.has-image]="!!url()">
-      <div class="preview" [style.background-image]="url() ? 'url(' + url() + ')' : null">
-        @if (!url()) {
+    <div class="field" [class.wide]="wide()" [class.has-image]="!!displayUrl()">
+      <div
+        class="preview"
+        [style.background-image]="displayUrl() ? 'url(' + displayUrl() + ')' : null"
+      >
+        @if (!displayUrl()) {
           <ion-icon [name]="icon()" aria-hidden="true" />
         }
       </div>
@@ -23,22 +36,31 @@ import { UploadService } from '../core/upload.service';
           <small>{{ hint() }}</small>
         }
         <div class="actions">
-          <label class="btn">
+          <button
+            type="button"
+            class="btn"
+            [disabled]="busy() || disabled()"
+            (click)="openPicker()"
+          >
             @if (busy()) {
               <ion-spinner name="crescent" />
               Uploading…
             } @else {
-              {{ url() ? 'Replace photo' : 'Upload photo' }}
+              {{ displayUrl() ? 'Replace photo' : 'Upload photo' }}
             }
-            <input
-              type="file"
-              accept="image/*"
-              [disabled]="busy() || disabled()"
-              (change)="pick($event)"
-              hidden
-            />
-          </label>
-          @if (url() && !busy() && !disabled()) {
+          </button>
+          <!-- Keep the file input always enabled: disabling it after one pick
+               breaks the next open on Safari / iOS until a full refresh. -->
+          <input
+            #fileInput
+            type="file"
+            accept="image/*"
+            tabindex="-1"
+            aria-hidden="true"
+            class="file"
+            (change)="pick($event)"
+          />
+          @if (displayUrl() && !busy() && !disabled()) {
             <button type="button" class="clear" (click)="clear()">Remove</button>
           }
         </div>
@@ -93,10 +115,22 @@ import { UploadService } from '../core/upload.service';
       line-height: 1.35;
     }
     .actions {
+      position: relative;
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       margin-top: 4px;
+    }
+    .file {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
     }
     .btn {
       display: inline-flex;
@@ -104,14 +138,16 @@ import { UploadService } from '../core/upload.service';
       gap: 6px;
       min-height: 34px;
       padding: 0 12px;
+      border: 0;
       border-radius: 999px;
       background: var(--fm-gradient, linear-gradient(135deg, #0f766e, #0ea5e9));
       color: #fff;
+      font: inherit;
       font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
     }
-    .btn:has(input:disabled) {
+    .btn:disabled {
       opacity: 0.65;
       cursor: wait;
     }
@@ -137,6 +173,8 @@ import { UploadService } from '../core/upload.service';
 export class ImageUploadFieldComponent {
   private readonly uploads = inject(UploadService);
 
+  @ViewChild('fileInput') private fileInput?: ElementRef<HTMLInputElement>;
+
   readonly label = input.required<string>();
   readonly hint = input('');
   readonly icon = input('image-outline');
@@ -148,6 +186,19 @@ export class ImageUploadFieldComponent {
 
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  /** Keeps the preview current while the parent persists the URL. */
+  private readonly localUrl = signal<string | null>(null);
+
+  readonly displayUrl = computed(() => this.localUrl() ?? this.url() ?? '');
+
+  openPicker(): void {
+    if (this.busy() || this.disabled()) return;
+    this.error.set(null);
+    const input = this.fileInput?.nativeElement;
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }
 
   pick(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -168,6 +219,7 @@ export class ImageUploadFieldComponent {
           this.error.set('Upload finished but no image URL came back.');
           return;
         }
+        this.localUrl.set(next);
         this.changed.emit(next);
       },
       error: (err: unknown) => {
@@ -179,6 +231,7 @@ export class ImageUploadFieldComponent {
 
   clear(): void {
     this.error.set(null);
+    this.localUrl.set('');
     this.changed.emit('');
   }
 }
