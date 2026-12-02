@@ -38,8 +38,10 @@ class SignedUpload:
 def get_s3_client():
     if not settings.STORAGE_ACCESS_KEY_ID or not settings.STORAGE_SECRET_ACCESS_KEY:
         raise ValidationError(
-            "Object storage is not configured. Set STORAGE_ACCESS_KEY_ID and "
-            "STORAGE_SECRET_ACCESS_KEY."
+            "Object storage is not configured on this server. Set "
+            "STORAGE_ACCESS_KEY_ID and STORAGE_SECRET_ACCESS_KEY (or the older "
+            "STORAGE_KEY / STORAGE_SECRET aliases), plus STORAGE_ENDPOINT_URL "
+            "and STORAGE_PUBLIC_BASE_URL for Cloudflare R2 or S3."
         )
 
     return boto3.client(

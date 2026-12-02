@@ -57,6 +57,10 @@ urlpatterns = [
 
 if settings.DEBUG:
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
+
+# Local/object-storage stand-in: serve uploaded files even when DEBUG is off
+# (Coolify with LOCAL_MEDIA_UPLOADS + a persistent volume).
+if settings.DEBUG or getattr(settings, "LOCAL_MEDIA_UPLOADS", False):
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
 handler404 = "apps.core.spa.not_found"

@@ -264,23 +264,28 @@ CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 
 # --- Object storage ---------------------------------------------------------
+# Canonical names used by media uploads: STORAGE_ACCESS_KEY_ID,
+# STORAGE_SECRET_ACCESS_KEY, STORAGE_ENDPOINT_URL.
+# Older AI-camera / blueprint names (STORAGE_KEY, STORAGE_SECRET,
+# STORAGE_ENDPOINT) are accepted as fallbacks so Coolify/Render env that
+# was filled under those keys still works.
 
 STORAGE_PROVIDER = env("STORAGE_PROVIDER", "r2")  # r2 | s3
 STORAGE_BUCKET = env("STORAGE_BUCKET", "fair-measure-media")
 STORAGE_REGION = env("STORAGE_REGION", "auto")
-STORAGE_ACCESS_KEY_ID = env("STORAGE_ACCESS_KEY_ID")
-STORAGE_SECRET_ACCESS_KEY = env("STORAGE_SECRET_ACCESS_KEY")
-STORAGE_ENDPOINT_URL = env("STORAGE_ENDPOINT_URL")
+STORAGE_ACCESS_KEY_ID = env("STORAGE_ACCESS_KEY_ID") or env("STORAGE_KEY")
+STORAGE_SECRET_ACCESS_KEY = env("STORAGE_SECRET_ACCESS_KEY") or env("STORAGE_SECRET")
+STORAGE_ENDPOINT_URL = env("STORAGE_ENDPOINT_URL") or env("STORAGE_ENDPOINT")
 STORAGE_PUBLIC_BASE_URL = env("STORAGE_PUBLIC_BASE_URL")
 STORAGE_UPLOAD_URL_TTL_SECONDS = env_int("STORAGE_UPLOAD_URL_TTL_SECONDS", 900)
 MAX_UPLOAD_BYTES = env_int("MAX_UPLOAD_BYTES", 512 * 1024 * 1024)
 
-# Development stand-in for R2/S3 and the video provider: the browser PUTs bytes to
-# this API with a signed, short-lived URL and Django serves them from MEDIA_ROOT.
-# Never enable this in production; it streams uploads through the web process.
+# Stand-in for R2/S3: the browser PUTs bytes to this API and Django serves them
+# from MEDIA_ROOT. Fine for local/dev, and for a single Coolify host with a
+# persistent volume. Prefer Cloudflare R2 / S3 when you scale out.
 LOCAL_MEDIA_UPLOADS = env_bool("LOCAL_MEDIA_UPLOADS", False)
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "mediafiles"
+MEDIA_ROOT = Path(env("MEDIA_ROOT", str(BASE_DIR / "mediafiles")))
 PUBLIC_API_ORIGIN = env("PUBLIC_API_ORIGIN", "http://localhost:8000")
 # Where the app is served; QR codes on player profiles open the rate screen here.
 PUBLIC_APP_ORIGIN = env("PUBLIC_APP_ORIGIN", "http://localhost:8100")
@@ -346,10 +351,10 @@ AI_VISION_PROVIDER = env("AI_VISION_PROVIDER", "stub")
 AI_VISION_ENDPOINT = env("AI_VISION_ENDPOINT")
 AI_API_KEY = env("AI_API_KEY")
 RAW_VIDEO_RETENTION_DAYS = env_int("RAW_VIDEO_RETENTION_DAYS", 30)
-STORAGE_BUCKET = env("STORAGE_BUCKET")
-STORAGE_ENDPOINT = env("STORAGE_ENDPOINT")
-STORAGE_KEY = env("STORAGE_KEY")
-STORAGE_SECRET = env("STORAGE_SECRET")
+# Keep the short aliases in sync for any AI-camera code that still reads them.
+STORAGE_ENDPOINT = STORAGE_ENDPOINT_URL
+STORAGE_KEY = STORAGE_ACCESS_KEY_ID
+STORAGE_SECRET = STORAGE_SECRET_ACCESS_KEY
 
 # Angular ships hashed JS. Styles stay 'unsafe-inline' because Ionic sets
 # element styles. {{CSP_NONCE}} is replaced when we serve index.html.
