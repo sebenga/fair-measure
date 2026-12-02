@@ -3,7 +3,8 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
+from django.views.static import serve as serve_media
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularRedocView,
@@ -58,9 +59,17 @@ urlpatterns = [
 if settings.DEBUG:
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
 
-# Local/object-storage stand-in: serve uploaded files even when DEBUG is off
-# (Coolify with LOCAL_MEDIA_UPLOADS + a persistent volume).
-if settings.DEBUG or getattr(settings, "LOCAL_MEDIA_UPLOADS", False):
+# django.conf.urls.static.static() is a no-op when DEBUG is False, so local
+# media on Coolify must register the serve view explicitly.
+if getattr(settings, "LOCAL_MEDIA_UPLOADS", False):
+    urlpatterns += [
+        re_path(
+            r"^media/(?P<path>.*)$",
+            serve_media,
+            {"document_root": settings.MEDIA_ROOT},
+        ),
+    ]
+elif settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
 handler404 = "apps.core.spa.not_found"
