@@ -44,6 +44,7 @@ class UserSerializer(serializers.ModelSerializer):
             "email",
             "display_name",
             "avatar_url",
+            "cover_url",
             "bio",
             *PERSONAL_FIELDS,
             "email_verified",

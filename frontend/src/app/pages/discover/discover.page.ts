@@ -334,6 +334,8 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
                     [title]="league.name"
                     [body]="(league.sport || 'League') + ' · ' + league.participant_count + ' entrants'"
                     action="Open"
+                    [logo]="league.logo_url || ''"
+                    [image]="league.banner_url || ''"
                     icon="people-outline"
                     (open)="open(league)"
                   />

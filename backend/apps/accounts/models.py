@@ -45,6 +45,8 @@ class User(UUIDModel, AbstractBaseUser, PermissionsMixin):
     email = models.EmailField(_("email address"), unique=True, db_index=True)
     display_name = models.CharField(max_length=120, blank=True)
     avatar_url = models.URLField(blank=True)
+    # Wide photo behind the profile header.
+    cover_url = models.URLField(blank=True)
     bio = models.TextField(blank=True)
 
     # Optional personal details. A profile is usable with every one of these empty.

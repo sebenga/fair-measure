@@ -39,22 +39,24 @@ import {
   votingVisibility,
 } from '../../core/models';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
-
-
+import { ImageUploadFieldComponent } from '../../shared/image-upload-field.component';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
-type Section = 'entrants' | 'scoring' | 'schedule' | 'officials' | 'scouting';
+type Section = 'look' | 'entrants' | 'scoring' | 'schedule' | 'officials' | 'scouting';
 type ScheduleMode = 'generate' | 'add' | 'randomise';
 
 @Component({
   selector: 'fm-competition-setup',
   standalone: true,
-  imports: [BackHrefPipe, IonBackButton, 
+  imports: [
+    BackHrefPipe,
+    IonBackButton,
     FormsModule,
     IonHeader,
     IonToolbar,
     IonTitle,
-    IonButtons, IonContent,
+    IonButtons,
+    IonContent,
     IonSegment,
     IonSegmentButton,
     IonLabel,
@@ -71,7 +73,9 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
     IonSearchbar,
     IonSpinner,
     IonToggle,
-    CommercialNoteComponent],
+    CommercialNoteComponent,
+    ImageUploadFieldComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header>
@@ -87,7 +91,8 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
         </ion-buttons>
       </ion-toolbar>
       <ion-toolbar>
-        <ion-segment [value]="section()" (ionChange)="setSection($any($event).detail.value)">
+        <ion-segment [value]="section()" [scrollable]="true" (ionChange)="setSection($any($event).detail.value)">
+          <ion-segment-button value="look"><ion-label>Look</ion-label></ion-segment-button>
           <ion-segment-button value="entrants"><ion-label>Entrants</ion-label></ion-segment-button>
           <ion-segment-button value="scoring"><ion-label>Scoring</ion-label></ion-segment-button>
           @if (!pointsTable()) {
@@ -113,7 +118,63 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
             Open competition
           </ion-button>
         </div>
+        @if (canManage() && (section() === 'look' || section() === 'entrants')) {
+          <section class="branding">
+            <h3 class="fm-section-title">Competition photos</h3>
+            <p class="hint">
+              Upload a logo and a wide background picture for this competition. They show on the
+              league pages and cards.
+            </p>
+            <div class="photo-fields">
+              <fm-image-upload-field
+                label="Profile / logo picture"
+                hint="Square mark for lists, cards and the header."
+                icon="trophy-outline"
+                [url]="comp.logo_url"
+                [competitionId]="competitionId"
+                [disabled]="busy()"
+                (changed)="setLook('logo_url', $event)"
+              />
+              <fm-image-upload-field
+                label="Background picture"
+                hint="Wide banner behind the competition."
+                icon="image-outline"
+                [url]="comp.banner_url"
+                [wide]="true"
+                [competitionId]="competitionId"
+                [disabled]="busy()"
+                (changed)="setLook('banner_url', $event)"
+              />
+            </div>
+          </section>
+        }
         @switch (section()) {
+          @case ('look') {
+            @if (!canManage()) {
+              <section class="branding">
+                <h3 class="fm-section-title">Competition photos</h3>
+                <p class="hint">Only a competition owner or admin can change these photos.</p>
+                <div class="photo-preview-row">
+                  <div class="photo-preview">
+                    <span>Logo</span>
+                    @if (comp.logo_url) {
+                      <img [src]="comp.logo_url" alt="" />
+                    } @else {
+                      <em>Not set</em>
+                    }
+                  </div>
+                  <div class="photo-preview wide">
+                    <span>Background</span>
+                    @if (comp.banner_url) {
+                      <img [src]="comp.banner_url" alt="" />
+                    } @else {
+                      <em>Not set</em>
+                    }
+                  </div>
+                </div>
+              </section>
+            }
+          }
           @case ('entrants') {
             <h3 class="fm-section-title">Entrants ({{ participants().length }})</h3>
 
@@ -1607,7 +1668,7 @@ export class CompetitionSetupPage implements OnInit {
   private readonly alerts = inject(AlertController);
   private readonly toasts = inject(ToastController);
 
-  private competitionId = '';
+  competitionId = '';
 
   readonly paymentsEnabled = signal(false);
   readonly privatePrice = signal(randAmount(COMMERCIAL.payments.privateCents));
@@ -1635,7 +1696,7 @@ export class CompetitionSetupPage implements OnInit {
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
-  readonly section = signal<Section>('entrants');
+  readonly section = signal<Section>('look');
   readonly leagueScouts = signal<LeagueScout[]>([]);
   scoutEmail = '';
   readonly selectedWeekdays = signal<number[]>([5]);
@@ -2069,6 +2130,7 @@ export class CompetitionSetupPage implements OnInit {
   setSection(value: string | undefined): void {
     if (value === 'schedule' && this.pointsTable()) return;
     if (
+      value === 'look' ||
       value === 'entrants' ||
       value === 'scoring' ||
       value === 'schedule' ||
@@ -2468,6 +2530,22 @@ export class CompetitionSetupPage implements OnInit {
   canManage(): boolean {
     const role = this.competition()?.my_role;
     return role === 'owner' || role === 'admin';
+  }
+
+  setLook(field: 'logo_url' | 'banner_url', url: string): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.api.updateCompetition(this.competitionId, { [field]: url }).subscribe({
+      next: async (updated) => {
+        this.competition.set(updated);
+        this.busy.set(false);
+        await this.toast(url ? 'Photo updated.' : 'Photo removed.', 'success');
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        await this.toast(extractErrorMessage(err, 'Could not save that photo.'), 'danger');
+      },
+    });
   }
 
   isOwner(): boolean {

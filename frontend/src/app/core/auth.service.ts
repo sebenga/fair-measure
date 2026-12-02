@@ -82,6 +82,7 @@ export class AuthService {
         | 'display_name'
         | 'bio'
         | 'avatar_url'
+        | 'cover_url'
         | 'given_name'
         | 'family_name'
         | 'date_of_birth'

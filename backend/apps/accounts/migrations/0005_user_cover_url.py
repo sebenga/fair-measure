@@ -1,0 +1,16 @@
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    dependencies = [
+        ("accounts", "0004_identitydocument"),
+    ]
+
+    operations = [
+        migrations.AddField(
+            model_name="user",
+            name="cover_url",
+            field=models.URLField(blank=True),
+        ),
+    ]

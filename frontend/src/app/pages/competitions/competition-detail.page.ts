@@ -32,9 +32,8 @@ import { CompetitionStandingsComponent } from './tabs/competition-standings.comp
 import { AdBreakComponent } from '../../shared/ad-break.component';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
 import { LiveStripComponent } from '../../shared/live-strip.component';
+import { PageHeroComponent } from '../../shared/page-hero.component';
 import { MatchCentreComponent } from './match-centre.component';
-
-
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
 type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
@@ -42,10 +41,13 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
 @Component({
   selector: 'fm-competition-detail',
   standalone: true,
-  imports: [BackHrefPipe, IonBackButton, 
+  imports: [
+    BackHrefPipe,
+    IonBackButton,
     IonHeader,
     IonToolbar,
-    IonButtons, IonButton,
+    IonButtons,
+    IonButton,
     IonIcon,
     IonContent,
     IonSegment,
@@ -62,7 +64,9 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
     AdBreakComponent,
     CommercialNoteComponent,
     LiveStripComponent,
-    MatchCentreComponent],
+    MatchCentreComponent,
+    PageHeroComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header [attr.inert]="adOpenings().length ? '' : null">
@@ -71,6 +75,9 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
           <ion-back-button [defaultHref]="(auth.isAuthenticated() ? '/tabs/competitions' : '/') | backHref" />
         </ion-buttons>
         <div class="title-cluster" slot="start">
+          @if (competition()?.logo_url; as logo) {
+            <img class="comp-logo" [src]="logo" alt="" />
+          }
           <span class="name">{{ competition()?.name ?? 'Competition' }}</span>
           @if (hasLiveMatch()) {
             <span class="fm-live" title="A match is live">Live</span>
@@ -153,6 +160,14 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
           <ion-button fill="clear" (click)="load()">Try again</ion-button>
         </div>
       } @else if (competition(); as comp) {
+        @if (comp.banner_url) {
+          <fm-page-hero
+            [compact]="true"
+            [image]="comp.banner_url"
+            [title]="comp.name"
+            [subtitle]="comp.sport || comp.description || ''"
+          />
+        }
         <fm-match-centre [competition]="comp" />
         @if (demoExpiryLabel(); as expiry) {
           <div class="pick-banner demo-bar">
@@ -348,6 +363,15 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
         min-width: 0;
         max-width: min(52vw, 240px);
         padding-inline-end: 6px;
+      }
+
+      .title-cluster .comp-logo {
+        flex: 0 0 auto;
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        object-fit: cover;
+        background: var(--ion-color-step-100, #eceff3);
       }
 
       .title-cluster .name {

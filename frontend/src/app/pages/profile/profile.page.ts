@@ -39,6 +39,7 @@ import { PushService } from '../../core/push.service';
 import { RealtimeService } from '../../core/realtime.service';
 import { ProfileTalentComponent } from './profile-talent.component';
 import { FeatureSwitchComponent } from '../../shared/feature-switch.component';
+import { ImageUploadFieldComponent } from '../../shared/image-upload-field.component';
 import { LegalFooterComponent } from '../../shared/legal-footer.component';
 
 type DashTile = {
@@ -60,6 +61,7 @@ type DashTile = {
   standalone: true,
   imports: [
     FeatureSwitchComponent,
+    ImageUploadFieldComponent,
     LegalFooterComponent,
     ReactiveFormsModule,
     RouterLink,
@@ -97,7 +99,11 @@ type DashTile = {
 
       @if (auth.user(); as user) {
         <div class="dash">
-          <header class="identity">
+          <header
+            class="identity"
+            [class.has-cover]="!!user.cover_url"
+            [style.--cover]="user.cover_url ? 'url(' + user.cover_url + ')' : null"
+          >
             <ion-avatar>
               @if (user.avatar_url) {
                 <img [src]="user.avatar_url" [alt]="user.display_name" />
@@ -234,6 +240,27 @@ type DashTile = {
             <fm-profile-talent />
 
             <form id="account-details" [formGroup]="form" (ngSubmit)="save()">
+              <h3 class="fm-section-title">Photos</h3>
+              <div class="photo-fields">
+                <fm-image-upload-field
+                  label="Profile picture"
+                  hint="Shown on your dashboard, posts and teams."
+                  icon="person-circle-outline"
+                  [url]="form.controls.avatar_url.value"
+                  [disabled]="saving() || photoBusy()"
+                  (changed)="setPhoto('avatar_url', $event)"
+                />
+                <fm-image-upload-field
+                  label="Background picture"
+                  hint="Wide photo behind your profile header."
+                  icon="image-outline"
+                  [url]="form.controls.cover_url.value"
+                  [wide]="true"
+                  [disabled]="saving() || photoBusy()"
+                  (changed)="setPhoto('cover_url', $event)"
+                />
+              </div>
+
               <h3 class="fm-section-title">Display</h3>
               <ion-list inset="true">
                 <ion-item>
@@ -253,15 +280,6 @@ type DashTile = {
                     rows="2"
                     maxlength="500"
                     placeholder="A line about you"
-                  />
-                </ion-item>
-                <ion-item>
-                  <ion-input
-                    label="Avatar URL"
-                    labelPlacement="stacked"
-                    formControlName="avatar_url"
-                    inputmode="url"
-                    placeholder="https://…"
                   />
                 </ion-item>
               </ion-list>
@@ -489,10 +507,13 @@ export class ProfilePage implements OnInit {
     return rows;
   });
 
+  readonly photoBusy = signal(false);
+
   readonly form = this.fb.nonNullable.group({
     display_name: ['', [Validators.required, Validators.maxLength(120)]],
     bio: [''],
     avatar_url: [''],
+    cover_url: [''],
     given_name: [''],
     family_name: [''],
     date_of_birth: [''],
@@ -537,6 +558,22 @@ export class ProfilePage implements OnInit {
 
   scrollToAccount(): void {
     document.getElementById('account-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  setPhoto(field: 'avatar_url' | 'cover_url', url: string): void {
+    this.form.patchValue({ [field]: url });
+    this.photoBusy.set(true);
+    this.auth.updateProfile({ [field]: url }).subscribe({
+      next: async () => {
+        this.photoBusy.set(false);
+        this.form.markAsPristine();
+        await this.toast(url ? 'Photo updated.' : 'Photo removed.', 'success');
+      },
+      error: async (err: unknown) => {
+        this.photoBusy.set(false);
+        await this.toast(extractErrorMessage(err, 'Could not save that photo.'), 'danger');
+      },
+    });
   }
 
   save(): void {
@@ -633,6 +670,7 @@ export class ProfilePage implements OnInit {
     display_name: string;
     bio: string;
     avatar_url: string;
+    cover_url?: string;
     given_name?: string;
     family_name?: string;
     date_of_birth?: string | null;
@@ -645,6 +683,7 @@ export class ProfilePage implements OnInit {
       display_name: user.display_name,
       bio: user.bio ?? '',
       avatar_url: user.avatar_url ?? '',
+      cover_url: user.cover_url ?? '',
       given_name: user.given_name ?? '',
       family_name: user.family_name ?? '',
       date_of_birth: user.date_of_birth ?? '',

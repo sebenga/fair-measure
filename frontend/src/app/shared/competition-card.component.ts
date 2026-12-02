@@ -28,10 +28,14 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
   template: `
     <div
       class="card"
+      [class.has-banner]="!!competition().banner_url"
       [attr.data-size]="size()"
       [attr.data-promo]="promo()?.kind || null"
       [attr.data-shortcuts]="shortcuts() ? '' : null"
     >
+      @if (competition().banner_url; as banner) {
+        <img class="banner-bg" [src]="banner" alt="" loading="lazy" decoding="async" />
+      }
       <button type="button" class="card-main" (click)="open.emit()">
         <div class="crest" [style.background]="crestColour()">
           @if (competition().logo_url) {
@@ -146,6 +150,9 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
       }
 
       .card {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
         display: flex;
         flex-wrap: wrap;
         transition:
@@ -161,7 +168,82 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
         box-shadow: var(--fm-shadow);
       }
 
+      .banner-bg {
+        position: absolute;
+        inset: 0;
+        z-index: -2;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.6s ease;
+      }
+
+      .card.has-banner::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(
+          105deg,
+          rgb(4 10 22 / 88%) 0%,
+          rgb(4 10 22 / 62%) 48%,
+          rgb(4 10 22 / 38%) 100%
+        );
+        pointer-events: none;
+      }
+
+      .card.has-banner {
+        color: #fff;
+        background: #0b1220;
+        min-height: 132px;
+      }
+
+      .card.has-banner .title-row h2,
+      .card.has-banner .meta,
+      .card.has-banner .chevron {
+        color: #fff;
+      }
+
+      .card.has-banner .meta {
+        color: rgb(255 255 255 / 82%);
+      }
+
+      .card.has-banner .title-row ion-icon {
+        color: rgb(255 255 255 / 78%);
+      }
+
+      .card.has-banner .crest {
+        box-shadow: 0 0 0 2px rgb(255 255 255 / 35%);
+      }
+
+      .card.has-banner .shortcuts button {
+        border-color: rgb(255 255 255 / 28%);
+        background: rgb(255 255 255 / 14%);
+        color: #fff;
+      }
+
+      .card.has-banner .live-game {
+        background: rgb(255 255 255 / 12%);
+        border-color: rgb(255 255 255 / 28%);
+        color: #fff;
+      }
+
+      .card.has-banner .live-game ion-icon {
+        color: rgb(255 255 255 / 75%);
+      }
+
+      .card.has-banner .promo {
+        background: rgb(255 255 255 / 14%);
+        color: #fff;
+      }
+
+      .card.has-banner .promo span {
+        color: rgb(255 255 255 / 72%);
+      }
+
       .card-main {
+        position: relative;
+        z-index: 1;
         display: flex;
         align-items: center;
         gap: 14px;
@@ -187,6 +269,10 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
 
         .card:hover .chevron {
           transform: translateX(3px);
+        }
+
+        .card.has-banner:hover .banner-bg {
+          transform: scale(1.04);
         }
       }
 
@@ -321,6 +407,8 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
       }
 
       .shortcuts {
+        position: relative;
+        z-index: 1;
         flex: 1 1 100%;
         display: flex;
         flex-wrap: wrap;
@@ -342,6 +430,8 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
       }
 
       .live-row {
+        position: relative;
+        z-index: 1;
         flex: 1 1 100%;
         display: grid;
         gap: 6px;
@@ -402,6 +492,8 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
       }
 
       .promo {
+        position: relative;
+        z-index: 1;
         flex: 1 1 100%;
         display: flex;
         align-items: baseline;

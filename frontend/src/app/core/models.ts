@@ -55,6 +55,7 @@ export interface User {
   email: string;
   display_name: string;
   avatar_url: string;
+  cover_url?: string;
   bio: string;
   given_name: string;
   family_name: string;
