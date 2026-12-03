@@ -62,12 +62,25 @@ const HOUSE_CTA = 'fair-measure.com';
 /** Bundled house spot with AAC audio — loops for the break length. */
 const HOUSE_VIDEO = 'assets/landing/hero-loop.mp4';
 const HOUSE_POSTER = 'assets/landing/hero.jpg';
+/** Home scene with family audio — used only on Kids boards. */
+const FAMILY_VIDEO = 'assets/landing/family-loop.mp4';
+const FAMILY_POSTER = 'assets/landing/family-poster.jpg';
 
 function houseVideo(poster = HOUSE_POSTER): AdVideoMedia {
   return {
     type: 'video',
     src: HOUSE_VIDEO,
     poster,
+    sound: true,
+    loop: false,
+  };
+}
+
+function familyVideo(): AdVideoMedia {
+  return {
+    type: 'video',
+    src: FAMILY_VIDEO,
+    poster: FAMILY_POSTER,
     sound: true,
     loop: false,
   };
@@ -150,6 +163,124 @@ export const HOUSE_COMPETITION_AD: AdCreative = HOUSE_COMPETITION_ADS[0];
 
 let nextHouseAdIndex = 0;
 
+/** Age bands for Kids house ads — matches `kids_ad_bands` from the API. */
+export type KidsAdBand = 'early' | 'middle' | 'teen' | 'general';
+
+const KIDS_BAND_ORDER: readonly KidsAdBand[] = ['early', 'middle', 'teen'];
+
+/**
+ * Kids house ads by age band. A public family board picks a band at random among
+ * those present on the board, then rotates within that band's pool.
+ */
+export const HOUSE_KIDS_ADS: Readonly<Record<KidsAdBand, readonly AdCreative[]>> = {
+  early: [
+    {
+      id: 'kids-early-grow',
+      label: 'Advertisement',
+      sponsor: 'Fair Measure Kids',
+      theme: 'forest',
+      title: 'Little steps, counted kindly.',
+      message:
+        'Fair Measure Kids turns everyday effort into stars — make the bed, share a story, grow at your own pace.',
+      highlights: ['Own pace', 'Kind rewards', 'Family board'],
+      href: HOUSE_HREF,
+      ctaLabel: HOUSE_CTA,
+      media: familyVideo(),
+    },
+    {
+      id: 'kids-early-outdoor',
+      label: 'Advertisement',
+      sponsor: 'Fair Measure Kids',
+      theme: 'amber',
+      title: 'Sunshine, stories and small wins.',
+      message:
+        'Tick outdoor play and reading together. Points become rewards parents approve — never a race between siblings.',
+      highlights: ['Play outside', 'Read together', 'Parent approve'],
+      href: HOUSE_HREF,
+      ctaLabel: HOUSE_CTA,
+      media: familyVideo(),
+    },
+  ],
+  middle: [
+    {
+      id: 'kids-middle-balance',
+      label: 'Advertisement',
+      sponsor: 'Fair Measure Kids',
+      theme: 'teal',
+      title: 'Chores, school and character — your own wheel.',
+      message:
+        'Fair Measure Kids shows how each child grows across chores, education, sport and character. One wheel, no rankings.',
+      highlights: ['Growth wheel', 'Weekly goals', 'Badges'],
+      href: HOUSE_HREF,
+      ctaLabel: HOUSE_CTA,
+      media: familyVideo(),
+    },
+    {
+      id: 'kids-middle-effort',
+      label: 'Advertisement',
+      sponsor: 'Fair Measure Kids',
+      theme: 'sky',
+      title: 'Effort that adds up at home.',
+      message:
+        'Homework done, practice finished, kindness noticed. Tick measures, earn points, redeem rewards your family chose.',
+      highlights: ['Tasks', 'Points', 'Rewards shop'],
+      href: HOUSE_HREF,
+      ctaLabel: HOUSE_CTA,
+      media: familyVideo(),
+    },
+  ],
+  teen: [
+    {
+      id: 'kids-teen-own-pace',
+      label: 'Advertisement',
+      sponsor: 'Fair Measure Kids',
+      theme: 'charcoal',
+      title: 'Your goals. Your level. Your rewards.',
+      message:
+        'Fair Measure Kids keeps teens moving toward their own next level — exams, practice, character — without ranking siblings.',
+      highlights: ['Levels', 'Exam bands', 'Own next step'],
+      href: HOUSE_HREF,
+      ctaLabel: HOUSE_CTA,
+      media: familyVideo(),
+    },
+    {
+      id: 'kids-teen-character',
+      label: 'Advertisement',
+      sponsor: 'Fair Measure Kids',
+      theme: 'teal',
+      title: 'Character counts as much as marks.',
+      message:
+        'Ubuntu moments, honesty and respect earn points alongside school and sport. Spend them on rewards the family trusts.',
+      highlights: ['Character', 'School', 'Trusted rewards'],
+      href: HOUSE_HREF,
+      ctaLabel: HOUSE_CTA,
+      media: familyVideo(),
+    },
+  ],
+  general: [
+    {
+      id: 'kids-general-family',
+      label: 'Advertisement',
+      sponsor: 'Fair Measure Kids',
+      theme: 'forest',
+      title: 'A family board for growth, not a league table.',
+      message:
+        'Children tick measures, parents approve, points become rewards. Every child grows on their own wheel.',
+      highlights: ['Private by default', 'PIN child mode', 'Growth first'],
+      href: HOUSE_HREF,
+      ctaLabel: HOUSE_CTA,
+      media: familyVideo(),
+    },
+  ],
+};
+
+const nextKidsAdIndexByBand: Record<KidsAdBand, number> = {
+  early: 0,
+  middle: 0,
+  teen: 0,
+  general: 0,
+};
+
 /** The creative played on public competition pages — next Fair Measure placeholder in rotation. */
 export function competitionAdCreative(): AdCreative {
   const pool = HOUSE_COMPETITION_ADS;
@@ -159,9 +290,31 @@ export function competitionAdCreative(): AdCreative {
   return creative;
 }
 
+/**
+ * Creative for a public Kids board. Picks one of the age bands present at random,
+ * then the next creative in that band's pool. With no usable bands, uses `general`.
+ */
+export function kidsCompetitionAdCreative(
+  bands: readonly string[],
+  random: () => number = Math.random,
+): AdCreative {
+  const present = KIDS_BAND_ORDER.filter((band) => bands.includes(band));
+  const band: KidsAdBand =
+    present.length > 0 ? present[Math.floor(random() * present.length) % present.length] : 'general';
+  const pool = HOUSE_KIDS_ADS[band];
+  if (!pool.length) return HOUSE_KIDS_ADS.general[0];
+  const index = nextKidsAdIndexByBand[band] % pool.length;
+  nextKidsAdIndexByBand[band] = index + 1;
+  return pool[index];
+}
+
 /** Test helper: put the rotator back on the first creative. */
 export function resetCompetitionAdRotation(): void {
   nextHouseAdIndex = 0;
+  nextKidsAdIndexByBand.early = 0;
+  nextKidsAdIndexByBand.middle = 0;
+  nextKidsAdIndexByBand.teen = 0;
+  nextKidsAdIndexByBand.general = 0;
 }
 
 /**

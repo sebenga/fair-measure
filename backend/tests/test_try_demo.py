@@ -57,6 +57,16 @@ def test_try_demo_rejects_unknown_kinds(api):
     assert bad.status_code == 400
 
 
+def test_try_kids_demo_family_board(api):
+    started = api.post("/api/v1/demos/try", {"kind": "kids"}, format="json")
+    assert started.status_code == 201, started.data
+    assert started.data["kind"] == "kids"
+    competition = Competition.objects.get(pk=started.data["competition_id"])
+    assert competition.is_private is True
+    assert competition.settings_json.get("preset") == "kids"
+    assert competition.participants.count() >= 2
+
+
 def test_try_custom_points_demo_scores_everyone_on_one_board(api):
     started = api.post("/api/v1/demos/try", {"kind": "custom_points"}, format="json")
     assert started.status_code == 201, started.data

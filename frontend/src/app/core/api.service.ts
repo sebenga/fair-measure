@@ -568,11 +568,11 @@ export class ApiService {
     }>(`${this.base}/competitions/${competitionId}/advance`, {});
   }
 
-  /** One-tap landing demos: soccer, custom VS, or custom points — live for one hour. */
-  tryDemo(kind: 'soccer' | 'custom' | 'custom_points') {
+  /** One-tap landing demos: soccer, custom VS, custom points, or Kids — live for one hour. */
+  tryDemo(kind: 'soccer' | 'custom' | 'custom_points' | 'kids') {
     return this.http.post<{
       active: boolean;
-      kind: 'soccer' | 'custom' | 'custom_points';
+      kind: 'soccer' | 'custom' | 'custom_points' | 'kids';
       competition_id: string;
       expires_at?: string;
       teams: number;
@@ -974,5 +974,270 @@ export class ApiService {
 
   listPilotSuggestionsAdmin() {
     return this.http.get<PilotSuggestion[]>(`${this.base}/pilot/admin/suggestions`);
+  }
+
+  // —— Fair Measure Kids ——
+  kidsFamily(competitionId: string) {
+    return this.http.get<import('./kids.models').KidsFamily>(
+      `${this.base}/kids/competitions/${competitionId}/family`,
+    );
+  }
+
+  kidsBootstrap(competitionId: string) {
+    return this.http.post<{ ok: boolean }>(
+      `${this.base}/kids/competitions/${competitionId}/bootstrap`,
+      {},
+    );
+  }
+
+  kidsChildren(competitionId: string) {
+    return this.http.get<import('./kids.models').KidsChild[]>(
+      `${this.base}/kids/competitions/${competitionId}/children`,
+    );
+  }
+
+  kidsCreateChild(
+    competitionId: string,
+    body: {
+      name: string;
+      age?: number | null;
+      grade?: string;
+      pin?: string;
+      weekly_goal?: Record<string, unknown>;
+    },
+  ) {
+    return this.http.post<import('./kids.models').KidsChild>(
+      `${this.base}/kids/competitions/${competitionId}/children`,
+      body,
+    );
+  }
+
+  kidsUpdateChild(
+    competitionId: string,
+    childId: string,
+    body: Partial<{
+      name: string;
+      age: number | null;
+      grade: string;
+      weekly_goal: Record<string, unknown>;
+    }>,
+  ) {
+    return this.http.patch<import('./kids.models').KidsChild>(
+      `${this.base}/kids/competitions/${competitionId}/children/${childId}`,
+      body,
+    );
+  }
+
+  kidsDeleteChild(competitionId: string, childId: string) {
+    return this.http.delete(`${this.base}/kids/competitions/${competitionId}/children/${childId}`);
+  }
+
+  kidsSetPin(competitionId: string, childId: string, pin: string) {
+    return this.http.post<{ ok: boolean; has_pin: boolean }>(
+      `${this.base}/kids/competitions/${competitionId}/children/${childId}/pin`,
+      { pin },
+    );
+  }
+
+  kidsUnlock(competitionId: string, childId: string, pin: string) {
+    return this.http.post<{
+      child_token: string;
+      child: import('./kids.models').KidsChild;
+      dashboard: import('./kids.models').KidsDashboard;
+    }>(`${this.base}/kids/competitions/${competitionId}/children/${childId}/unlock`, { pin });
+  }
+
+  kidsMeasures(competitionId: string, archived = false) {
+    return this.http.get<import('./kids.models').KidsMeasure[]>(
+      `${this.base}/kids/competitions/${competitionId}/measures`,
+      { params: toParams({ archived: archived ? '1' : undefined }) },
+    );
+  }
+
+  kidsCreateMeasure(
+    competitionId: string,
+    body: {
+      name: string;
+      points: number | string;
+      measure_category?: string;
+      frequency?: string;
+      description?: string;
+    },
+  ) {
+    return this.http.post<import('./kids.models').KidsMeasure>(
+      `${this.base}/kids/competitions/${competitionId}/measures`,
+      body,
+    );
+  }
+
+  kidsUpdateMeasure(
+    competitionId: string,
+    measureId: string,
+    body: Record<string, unknown>,
+  ) {
+    return this.http.patch<import('./kids.models').KidsMeasure>(
+      `${this.base}/kids/competitions/${competitionId}/measures/${measureId}`,
+      body,
+    );
+  }
+
+  kidsCopyMeasure(competitionId: string, measureId: string) {
+    return this.http.post<import('./kids.models').KidsMeasure>(
+      `${this.base}/kids/competitions/${competitionId}/measures/${measureId}/copy`,
+      {},
+    );
+  }
+
+  kidsArchiveMeasure(competitionId: string, measureId: string, archived = true) {
+    return this.http.post<import('./kids.models').KidsMeasure>(
+      `${this.base}/kids/competitions/${competitionId}/measures/${measureId}/archive`,
+      { archived },
+    );
+  }
+
+  kidsToday(competitionId: string, opts: { childId?: string; childToken?: string }) {
+    const headers: Record<string, string> = {};
+    if (opts.childToken) headers['X-Child-Token'] = opts.childToken;
+    return this.http.get<{
+      child: import('./kids.models').KidsChild;
+      tasks: import('./kids.models').KidsTask[];
+    }>(`${this.base}/kids/competitions/${competitionId}/today`, {
+      params: toParams({ child_id: opts.childId }),
+      headers,
+    });
+  }
+
+  kidsTick(
+    competitionId: string,
+    body: {
+      category_id: string;
+      note?: string;
+      child_token?: string;
+      child_id?: string;
+    },
+  ) {
+    const headers: Record<string, string> = {};
+    if (body.child_token) headers['X-Child-Token'] = body.child_token;
+    return this.http.post<import('./kids.models').KidsTick>(
+      `${this.base}/kids/competitions/${competitionId}/ticks`,
+      body,
+      { headers },
+    );
+  }
+
+  kidsApprovals(competitionId: string) {
+    return this.http.get<{
+      ticks: import('./kids.models').KidsTick[];
+      redemptions: import('./kids.models').KidsRedemption[];
+    }>(`${this.base}/kids/competitions/${competitionId}/approvals`);
+  }
+
+  kidsApproveTick(competitionId: string, tickId: string) {
+    return this.http.post<{
+      tick: import('./kids.models').KidsTick;
+      awarded: string;
+      celebrate: import('./kids.models').KidsCelebrate;
+    }>(`${this.base}/kids/competitions/${competitionId}/ticks/${tickId}/approve`, {});
+  }
+
+  kidsRejectTick(competitionId: string, tickId: string) {
+    return this.http.post<import('./kids.models').KidsTick>(
+      `${this.base}/kids/competitions/${competitionId}/ticks/${tickId}/reject`,
+      {},
+    );
+  }
+
+  kidsRewards(competitionId: string, activeOnly = true) {
+    return this.http.get<import('./kids.models').KidsReward[]>(
+      `${this.base}/kids/competitions/${competitionId}/rewards`,
+      { params: toParams({ active: activeOnly ? '1' : '0' }) },
+    );
+  }
+
+  kidsCreateReward(
+    competitionId: string,
+    body: {
+      name: string;
+      cost: number | string;
+      kind?: string;
+      description?: string;
+    },
+  ) {
+    return this.http.post<import('./kids.models').KidsReward>(
+      `${this.base}/kids/competitions/${competitionId}/rewards`,
+      body,
+    );
+  }
+
+  kidsUpdateReward(competitionId: string, rewardId: string, body: Record<string, unknown>) {
+    return this.http.patch<import('./kids.models').KidsReward>(
+      `${this.base}/kids/competitions/${competitionId}/rewards/${rewardId}`,
+      body,
+    );
+  }
+
+  kidsRedeem(
+    competitionId: string,
+    body: {
+      reward_id: string;
+      note?: string;
+      child_token?: string;
+      child_id?: string;
+    },
+  ) {
+    const headers: Record<string, string> = {};
+    if (body.child_token) headers['X-Child-Token'] = body.child_token;
+    return this.http.post<import('./kids.models').KidsRedemption>(
+      `${this.base}/kids/competitions/${competitionId}/redeem`,
+      body,
+      { headers },
+    );
+  }
+
+  kidsApproveRedemption(competitionId: string, redemptionId: string) {
+    return this.http.post<import('./kids.models').KidsRedemption>(
+      `${this.base}/kids/competitions/${competitionId}/redemptions/${redemptionId}/approve`,
+      {},
+    );
+  }
+
+  kidsDenyRedemption(competitionId: string, redemptionId: string) {
+    return this.http.post<import('./kids.models').KidsRedemption>(
+      `${this.base}/kids/competitions/${competitionId}/redemptions/${redemptionId}/deny`,
+      {},
+    );
+  }
+
+  kidsDashboard(competitionId: string, childId: string) {
+    return this.http.get<import('./kids.models').KidsDashboard>(
+      `${this.base}/kids/competitions/${competitionId}/children/${childId}/dashboard`,
+    );
+  }
+
+  kidsWeeklyReport(competitionId: string, childId?: string) {
+    return this.http.get<import('./kids.models').KidsWeeklyReport>(
+      `${this.base}/kids/competitions/${competitionId}/weekly-report`,
+      { params: toParams({ child_id: childId }) },
+    );
+  }
+
+  kidsExamBands(competitionId: string) {
+    return this.http.get<import('./kids.models').KidsExamBand[]>(
+      `${this.base}/kids/competitions/${competitionId}/exam-bands`,
+    );
+  }
+
+  kidsExamScore(
+    competitionId: string,
+    body: { child_id: string; percent: number | string; subject?: string },
+  ) {
+    return this.http.post<{
+      band: string;
+      band_points: string;
+      improvement_bonus: string;
+      awarded: string;
+      event_id: string;
+      celebrate: import('./kids.models').KidsCelebrate;
+    }>(`${this.base}/kids/competitions/${competitionId}/exam-score`, body);
   }
 }

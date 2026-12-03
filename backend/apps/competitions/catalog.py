@@ -1037,4 +1037,56 @@ CATALOG: dict[str, dict] = {
         tiebreakers=["score_for"],
         table_mode="points",
     ),
+    "kids": _sport(
+        label="Fair Measure Kids",
+        icon="happy-outline",
+        sport="kids",
+        kind="home",
+        contest_type="accumulation",
+        participant_type="individual",
+        formats_allowed=["league"],
+        locked=False,
+        lock_when_started=False,
+        description=(
+            "A family points board that rewards effort and growth. Children tick "
+            "measures; parents approve and award points that can be swapped for "
+            "rewards. No public leaderboards — guardians only."
+        ),
+        win_condition="highest_total",
+        accumulation_ranking="highest_first",
+        score_types=[
+            # Chores
+            {"key": "make-bed", "label": "Make your bed", "value": 2, "affects_score": True, "description": "Chores · daily", "category": "chores", "frequency": "daily"},
+            {"key": "shop-errand", "label": "Shop or spaza errand", "value": 5, "affects_score": True, "description": "Chores · each time", "category": "chores", "frequency": "each"},
+            {"key": "wash-dishes", "label": "Wash the dishes", "value": 3, "affects_score": True, "description": "Chores · each time", "category": "chores", "frequency": "each"},
+            {"key": "clean-room", "label": "Clean your room", "value": 4, "affects_score": True, "description": "Chores · weekly", "category": "chores", "frequency": "weekly"},
+            {"key": "take-rubbish", "label": "Take out the rubbish", "value": 2, "affects_score": True, "description": "Chores · each time", "category": "chores", "frequency": "each"},
+            {"key": "help-cooking", "label": "Help with cooking", "value": 4, "affects_score": True, "description": "Chores · each time", "category": "chores", "frequency": "each"},
+            {"key": "feed-dog", "label": "Feed the dog", "value": 2, "affects_score": True, "description": "Chores · daily", "category": "chores", "frequency": "daily"},
+            {"key": "fold-washing", "label": "Fold washing", "value": 3, "affects_score": True, "description": "Chores · each time", "category": "chores", "frequency": "each"},
+            # Education
+            {"key": "homework-done", "label": "Homework done", "value": 5, "affects_score": True, "description": "Education · daily", "category": "education", "frequency": "daily"},
+            {"key": "reading-20", "label": "Reading for 20 minutes", "value": 4, "affects_score": True, "description": "Education · daily", "category": "education", "frequency": "daily"},
+            {"key": "studying-test", "label": "Studying for a test", "value": 5, "affects_score": True, "description": "Education · each time", "category": "education", "frequency": "each"},
+            {"key": "test-passed", "label": "Test passed", "value": 10, "affects_score": True, "description": "Education · each time", "category": "education", "frequency": "each"},
+            {"key": "school-project", "label": "School project handed in", "value": 15, "affects_score": True, "description": "Education · each time", "category": "education", "frequency": "each"},
+            {"key": "teacher-note", "label": "Good note from the teacher", "value": 10, "affects_score": True, "description": "Education · each time", "category": "education", "frequency": "each"},
+            # Sport
+            {"key": "practice", "label": "Practice", "value": 4, "affects_score": True, "description": "Sport · each time", "category": "sport", "frequency": "each"},
+            {"key": "play-match", "label": "Playing a match", "value": 6, "affects_score": True, "description": "Sport · each time", "category": "sport", "frequency": "each"},
+            {"key": "choir", "label": "Choir", "value": 4, "affects_score": True, "description": "Sport · each time", "category": "sport", "frequency": "each"},
+            {"key": "chess", "label": "Chess", "value": 4, "affects_score": True, "description": "Sport · each time", "category": "sport", "frequency": "each"},
+            {"key": "drama-art", "label": "Drama or art", "value": 4, "affects_score": True, "description": "Sport · each time", "category": "sport", "frequency": "each"},
+            {"key": "personal-best", "label": "Personal best", "value": 12, "affects_score": True, "description": "Sport · each time", "category": "sport", "frequency": "each"},
+            # Character
+            {"key": "kindness", "label": "Kindness", "value": 5, "affects_score": True, "description": "Character · each time", "category": "character", "frequency": "each"},
+            {"key": "respect", "label": "Respect", "value": 5, "affects_score": True, "description": "Character · each time", "category": "character", "frequency": "each"},
+            {"key": "honesty", "label": "Honesty", "value": 5, "affects_score": True, "description": "Character · each time", "category": "character", "frequency": "each"},
+            {"key": "ubuntu-moment", "label": "Ubuntu moment", "value": 8, "affects_score": True, "description": "Helping someone without being asked · each time", "category": "character", "frequency": "each"},
+        ],
+        match_structure=[],
+        league_points={"win": 0, "draw": 0, "loss": 0},
+        tiebreakers=["score_for", "recent"],
+        table_mode="points",
+    ),
 }

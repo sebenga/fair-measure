@@ -35,7 +35,7 @@ import {
   saveCreateFixturePlan,
   type CreateFixturePlanMode,
 } from '../../core/fixture-plan';
-
+import { ReleasesService } from '../../core/releases.service';
 
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
@@ -1613,6 +1613,7 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
   private readonly navCtrl = inject(NavController);
   private readonly alerts = inject(AlertController);
   private readonly scouting = inject(ScoutingService);
+  private readonly releases = inject(ReleasesService);
 
   readonly paymentsEnabled = signal(false);
   readonly privatePrice = signal(randAmount(COMMERCIAL.payments.privateCents));
@@ -1693,7 +1694,11 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
   readonly error = signal<string | null>(null);
 
   readonly everydayPresets = computed(() =>
-    this.presets().filter((preset) => presetKind(preset) !== 'sport'),
+    this.presets().filter((preset) => {
+      if (presetKind(preset) === 'sport') return false;
+      if (preset.key === 'kids' && !this.releases.isOpen('kids')) return false;
+      return true;
+    }),
   );
 
   readonly sportPresets = computed(() =>
@@ -2022,6 +2027,12 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
       this.form.controls.match_weekdays.setValue([]);
     } else {
       this.ensureCompatibleFormat();
+    }
+    if (key === 'kids') {
+      this.setPrivate(true);
+      if (!this.form.controls.name.value?.trim()) {
+        this.form.controls.name.setValue('Our family');
+      }
     }
   }
 
@@ -2683,11 +2694,12 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
             }
           : {}),
         // When Paystack is on, create public/hidden first; Setup starts checkout from intent.
-        is_private: this.paymentsEnabled() ? false : raw.is_private,
+        // Kids defaults to private on the form, but a public family board is allowed.
+        is_private: this.paymentsEnabled() && preset !== 'kids' ? false : raw.is_private,
         show_on_landing: this.paymentsEnabled()
           ? false
           : !raw.is_private && raw.show_on_landing,
-        open_to_scouts: this.scoutable(),
+        open_to_scouts: preset === 'kids' ? false : this.scoutable(),
         starts_on: raw.starts_on || null,
         ends_on: raw.ends_on || null,
         timezone: raw.timezone,
@@ -2706,6 +2718,12 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
           const goSetup = () => {
             this.saving.set(false);
             this.progress.set('');
+            if (preset === 'kids') {
+              void this.navCtrl.navigateForward(`/tabs/competitions/${competition.id}/kids`, {
+                replaceUrl: true,
+              });
+              return;
+            }
             const openSchedule =
               !this.pointsTable() &&
               !this.fillSample() &&

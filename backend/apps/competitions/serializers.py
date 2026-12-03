@@ -1394,6 +1394,12 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
     season_finished = serializers.SerializerMethodField(
         help_text="True when every remaining fixture is finished and a new season can be scheduled."
     )
+    kids_ad_bands = serializers.SerializerMethodField(
+        help_text=(
+            "Age bands of children on a Kids board (early/middle/teen). "
+            "Empty when not a Kids board or no usable ages. Used to pick a Kids house ad."
+        )
+    )
 
     class Meta(CompetitionListSerializer.Meta):
         fields = [
@@ -1401,6 +1407,7 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
             "can_post",
             "scouting_eligible",
             "season_finished",
+            "kids_ad_bands",
             "timezone",
             "match_weekdays",
             "settings_json",
@@ -1428,15 +1435,22 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
 
         return season_is_finished(obj)
 
+    def get_kids_ad_bands(self, obj: Competition) -> list[str]:
+        from apps.kids.services import kids_ad_bands
+
+        return kids_ad_bands(obj)
+
 
 MAX_DAYS_AHEAD = 365
 
 
 def released_preset(value: str, request) -> str:
-    from apps.releases.services import sport_is_live
+    from apps.releases.services import feature_is_live, sport_is_live
 
     if value and not sport_is_live(value):
         raise serializers.ValidationError("This sport is not open yet.")
+    if value == "kids" and not feature_is_live("kids"):
+        raise serializers.ValidationError("Fair Measure Kids is not open yet.")
     return value
 
 
@@ -1614,6 +1628,14 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         # VisibilityPayment when keys are configured. Turning off stays free.
         from apps.billing.services import has_paid, payments_enabled
 
+        preset_key = attrs.get("preset") or (
+            (self.initial_data or {}).get("preset") if not self.instance else None
+        )
+        if self.instance is None and preset_key == "kids" and "is_private" not in (self.initial_data or {}):
+            # Family boards default private; a public board is an explicit choice.
+            attrs["is_private"] = True
+            attrs["show_on_landing"] = False
+
         if payments_enabled():
             was_private = bool(getattr(self.instance, "is_private", False)) if self.instance else False
             was_landing = (
@@ -1621,8 +1643,11 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
             )
             if self.instance is None:
                 # Create first, then pay from Setup — avoid orphan Paystack rows.
-                attrs["is_private"] = False
-                attrs["show_on_landing"] = False
+                # Kids keep the form's privacy (default private) so a family is not
+                # published before a guardian chooses to open it.
+                if preset_key != "kids":
+                    attrs["is_private"] = False
+                    attrs["show_on_landing"] = False
             else:
                 if attrs.get("is_private") and not was_private:
                     if not has_paid(self.instance, "private"):

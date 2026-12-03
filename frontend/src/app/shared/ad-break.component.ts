@@ -28,6 +28,9 @@ import {
 
 const RING = 94.2;
 
+/** Ignore Skip / Escape briefly so the Discover tap that opened the page cannot dismiss the break. */
+export const AD_SKIP_ARM_MS = 600;
+
 function prefersReducedMotion(): boolean {
   if (typeof window.matchMedia !== 'function') return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -126,7 +129,9 @@ function prefersReducedMotion(): boolean {
               Competition opens in <strong>{{ clock() }}</strong>
             }
           </p>
-          <button type="button" class="skip" (click)="skip()">Skip ad</button>
+          <button type="button" class="skip" [disabled]="!skipArmed()" (click)="skip()">
+            Skip ad
+          </button>
         </div>
         @if (creative().href) {
           <a [href]="creative().href" target="_blank" rel="noopener noreferrer">{{
@@ -299,6 +304,11 @@ function prefersReducedMotion(): boolean {
         cursor: pointer;
         font: inherit;
         font-weight: 800;
+      }
+
+      .skip:disabled {
+        cursor: default;
+        opacity: 0.45;
       }
 
       .sound {
@@ -666,6 +676,7 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly announcement = signal('');
   readonly videoMuted = signal(false);
   readonly needsUnmute = signal(false);
+  readonly skipArmed = signal(false);
 
   readonly media = computed(() => this.creative().media ?? null);
   readonly followsMedia = computed(() => adFollowsMedia(this.creative()));
@@ -689,7 +700,7 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      this.skip();
+      if (this.skipArmed()) this.skip();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -725,6 +736,7 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
   private previousHtmlOverflow = '';
   private ended = false;
   private ticker: Subscription | null = null;
+  private armTimer = 0;
 
   ngOnInit(): void {
     const creative = this.creative();
@@ -738,7 +750,10 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
     document.body.style.overflow = 'hidden';
     document.documentElement.style.overflow = 'hidden';
     document.addEventListener('keydown', this.onKeyDown, true);
-    queueMicrotask(() => (element.querySelector('.skip') as HTMLElement | null)?.focus());
+    this.armTimer = window.setTimeout(() => {
+      this.skipArmed.set(true);
+      (element.querySelector('.skip') as HTMLElement | null)?.focus();
+    }, AD_SKIP_ARM_MS);
 
     if (adFollowsMedia(creative)) {
       this.announcement.set(
@@ -759,6 +774,7 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    window.clearTimeout(this.armTimer);
     this.stopVideo();
     this.ticker?.unsubscribe();
     document.removeEventListener('keydown', this.onKeyDown, true);
@@ -798,6 +814,7 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   skip(): void {
+    if (!this.skipArmed()) return;
     this.finish();
   }
 

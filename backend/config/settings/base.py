@@ -7,6 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
+from corsheaders.defaults import default_headers
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = BASE_DIR.parent
@@ -73,6 +74,7 @@ INSTALLED_APPS = [
     "apps.releases",
     "apps.ai_camera",
     "apps.billing",
+    "apps.kids",
 ]
 
 MIDDLEWARE = [
@@ -261,6 +263,9 @@ CORS_ALLOWED_ORIGINS = env_list(
     "CORS_ALLOWED_ORIGINS", "http://localhost:8100,http://localhost:4200"
 )
 CORS_ALLOW_CREDENTIALS = True
+# The Kids child view sends its PIN session in this header; without it a browser on
+# another origin (the dev server, a native shell) is refused at the preflight.
+CORS_ALLOW_HEADERS = (*default_headers, "x-child-token")
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 
 # --- Object storage ---------------------------------------------------------

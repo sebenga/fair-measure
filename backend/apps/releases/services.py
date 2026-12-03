@@ -55,6 +55,15 @@ FEATURES: list[dict] = [
         "description": "The My horses page. Equestrian entries can still look horses up.",
         "default": False,
     },
+    {
+        "key": "kids",
+        "label": "Fair Measure Kids",
+        "description": (
+            "Family points boards that reward effort and growth: measures, "
+            "approvals, rewards, levels and weekly reports."
+        ),
+        "default": True,
+    },
 ]
 FEATURE_DEFAULTS = {row["key"]: row["default"] for row in FEATURES}
 

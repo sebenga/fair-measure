@@ -3,10 +3,12 @@ import {
   AdBreakGate,
   HOUSE_COMPETITION_AD,
   HOUSE_COMPETITION_ADS,
+  HOUSE_KIDS_ADS,
   adDurationSeconds,
   adFollowsMedia,
   competitionAdCreative,
   formatAdCountdown,
+  kidsCompetitionAdCreative,
   resetCompetitionAdRotation,
 } from './ad-break';
 
@@ -58,6 +60,65 @@ describe('competition ad creative', () => {
     expect(formatAdCountdown(0)).toBe('0:00');
     expect(formatAdCountdown(75)).toBe('1:15');
     expect(formatAdCountdown(-4)).toBe('0:00');
+  });
+});
+
+describe('kidsCompetitionAdCreative', () => {
+  beforeEach(() => {
+    resetCompetitionAdRotation();
+  });
+
+  it('uses the general pool when no usable ages are on the board', () => {
+    const creative = kidsCompetitionAdCreative([]);
+    expect(HOUSE_KIDS_ADS.general.map((ad) => ad.id)).toContain(creative.id);
+    expect(creative.sponsor).toBe('Fair Measure Kids');
+    expect(adFollowsMedia(creative)).toBeTrue();
+    if (creative.media?.type === 'video') {
+      expect(creative.media.src).toContain('family-loop.mp4');
+      expect(creative.media.poster).toContain('family-poster.jpg');
+      expect(creative.media.sound).toBeTrue();
+    }
+  });
+
+  it('plays the family clip on every kids band', () => {
+    for (const pool of Object.values(HOUSE_KIDS_ADS)) {
+      for (const ad of pool) {
+        expect(ad.media?.type).toBe('video');
+        if (ad.media?.type === 'video') {
+          expect(ad.media.src).toContain('family-loop.mp4');
+          expect(ad.media.sound).toBeTrue();
+        }
+      }
+    }
+  });
+
+  it('stays inside a single present band', () => {
+    const earlyIds = new Set(HOUSE_KIDS_ADS.early.map((ad) => ad.id));
+    for (let i = 0; i < 6; i += 1) {
+      expect(earlyIds.has(kidsCompetitionAdCreative(['early']).id)).toBeTrue();
+    }
+  });
+
+  it('picks at random among the bands present on the board', () => {
+    const middleIds = new Set(HOUSE_KIDS_ADS.middle.map((ad) => ad.id));
+    const teenIds = new Set(HOUSE_KIDS_ADS.teen.map((ad) => ad.id));
+    // random() → 0.9 maps onto the second of [middle, teen].
+    const creative = kidsCompetitionAdCreative(['middle', 'teen'], () => 0.9);
+    expect(teenIds.has(creative.id)).toBeTrue();
+    expect(middleIds.has(creative.id)).toBeFalse();
+  });
+
+  it('ignores unknown band keys and falls back to general', () => {
+    const creative = kidsCompetitionAdCreative(['unknown', 'also-bad']);
+    expect(HOUSE_KIDS_ADS.general.map((ad) => ad.id)).toContain(creative.id);
+  });
+
+  it('rotates within a band so the same opening sequence is not sticky', () => {
+    const first = kidsCompetitionAdCreative(['early'], () => 0);
+    const second = kidsCompetitionAdCreative(['early'], () => 0);
+    expect(first.id).not.toBe(second.id);
+    expect(HOUSE_KIDS_ADS.early.map((ad) => ad.id)).toContain(first.id);
+    expect(HOUSE_KIDS_ADS.early.map((ad) => ad.id)).toContain(second.id);
   });
 });
 

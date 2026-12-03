@@ -14,6 +14,7 @@ import { catchError, forkJoin, interval, of } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import type { CompetitionDetail, Fixture, FixtureHighlight, Paginated, StandingsResponse } from '../../core/models';
+import { kidsHidesRanking } from '../../core/models';
 import { RealtimeService } from '../../core/realtime.service';
 
 interface TickerItem {
@@ -342,7 +343,8 @@ export class MatchCentreComponent implements OnInit {
       });
     }
     const top = this.leader();
-    if (top) {
+    // A family board never names a child as leading the others.
+    if (top && !kidsHidesRanking(this.competition())) {
       items.push({ key: 'top', tag: 'TOP', text: `${top.name} lead the table on ${top.points} pts` });
     }
     for (const fixture of this.recent()) {

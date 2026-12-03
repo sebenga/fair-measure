@@ -1,0 +1,264 @@
+// The family board uses the app's own cards, tokens and type, so it reads as part of
+// Fair Measure rather than a separate product.
+
+// A phone-width column, centred on a wide screen.
+ion-content {
+  --padding-start: max(0px, calc((100% - 640px) / 2));
+  --padding-end: max(0px, calc((100% - 640px) / 2));
+}
+
+.centered {
+  display: grid;
+  place-items: center;
+  min-height: 50vh;
+}
+
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ion-color-warning);
+  color: var(--ion-color-warning-contrast);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 14px 20px 0;
+  color: var(--ion-color-medium);
+  font-size: 0.88rem;
+  line-height: 1.4;
+
+  ion-icon {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    font-size: 1.1rem;
+    color: var(--fm-accent);
+  }
+}
+
+button.fm-card.nudge {
+  margin-top: 14px;
+  margin-bottom: 0;
+
+  > ion-icon:first-child {
+    color: var(--ion-color-warning-shade);
+  }
+
+  > ion-icon:last-child {
+    color: var(--ion-color-medium);
+  }
+}
+
+// Always one child after another, never side by side: two totals in a row read as a
+// scoreboard, which is what a family board is meant to avoid.
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 8px;
+}
+
+.child-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 16px 16px;
+
+  ion-button {
+    flex: 1 1 150px;
+    margin: 0;
+  }
+}
+
+ion-list[inset='true'] {
+  margin-top: 0;
+}
+
+.submit {
+  margin: 0 16px 8px;
+}
+
+.rows {
+  list-style: none;
+  padding: 4px 0;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+
+  li + li {
+    border-top: 1px solid var(--fm-line);
+  }
+}
+
+.icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 1.3rem;
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 15%, transparent);
+}
+
+.text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  color: var(--fm-ink);
+
+  strong {
+    font-size: 0.98rem;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    color: var(--ion-color-medium);
+    font-size: 0.82rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+.acts {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+.quiet {
+  color: var(--ion-color-medium);
+  font-size: 0.9rem;
+  box-shadow: none;
+  background: var(--fm-chip-bg);
+}
+
+.footnote {
+  margin: 0 20px 14px;
+  color: var(--ion-color-medium);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.bands {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 16px 10px;
+  padding: 0;
+
+  li {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--fm-chip-bg);
+    color: var(--fm-ink);
+    font-size: 0.76rem;
+    font-weight: 600;
+  }
+}
+
+.week {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 4px;
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    strong {
+      display: block;
+      font-size: 1.05rem;
+      color: var(--fm-ink);
+    }
+
+    small {
+      color: var(--ion-color-medium);
+      font-size: 0.8rem;
+    }
+  }
+}
+
+.avatar {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--fm-gradient);
+  color: #fff;
+  font-weight: 800;
+}
+
+.goal {
+  display: grid;
+  gap: 6px;
+
+  .bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--fm-chip-bg);
+    overflow: hidden;
+  }
+
+  .bar span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--fm-gradient);
+    transition: width 0.5s ease-out;
+  }
+
+  small {
+    color: var(--ion-color-medium);
+    font-size: 0.8rem;
+  }
+}
+
+.tips {
+  list-style: none;
+  margin: 0;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  border-radius: 12px;
+  background: var(--fm-chip-selected);
+  color: var(--fm-ink);
+  font-size: 0.86rem;
+  line-height: 1.4;
+
+  li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  ion-icon {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    color: var(--fm-accent);
+  }
+}

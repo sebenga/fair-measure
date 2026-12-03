@@ -59,6 +59,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             Fair Measure
           </button>
           <nav>
+            <button type="button" (click)="scrollTo('kids')">Kids</button>
             <button type="button" (click)="scrollTo('try')">Try demos</button>
             <button type="button" (click)="scrollTo('public')">Competitions</button>
             <button type="button" (click)="scrollTo('corporate')">Corporate</button>
@@ -90,7 +91,8 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             <h1>Build any competition you can describe — then run it.</h1>
             <p>
               Custom scoring, live results, league tables and a feed to share every moment.
-              Browse public competitions below — no account needed to look around.
+              Families can run Fair Measure Kids: chores, school and character measures, with
+              rewards instead of a ranking table.
             </p>
             <div class="hero-actions">
               <button type="button" class="primary" (click)="startCompetition()">
@@ -111,6 +113,62 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
 
         <fm-landing-moments (engage)="promptLogin()" />
 
+        <section class="family-offer" id="kids">
+          <div class="family-visual">
+            @if (familyMotion()) {
+              <video
+                #familyClip
+                [poster]="familyPoster"
+                [muted]="!familySound()"
+                loop
+                autoplay
+                playsinline
+                preload="auto"
+                aria-label="A family at the kitchen table working through measures together"
+              >
+                <source [src]="familyClipSrc" type="video/mp4" />
+              </video>
+              <button type="button" class="family-sound" (click)="toggleFamilySound(familyClip)">
+                {{ familySound() ? 'Sound off' : 'Sound on' }}
+              </button>
+            } @else {
+              <img [src]="familyPoster" alt="A family at the kitchen table working through measures together" />
+            }
+          </div>
+          <div class="family-copy">
+            <p class="eyebrow">Available now</p>
+            <h2>Fair Measure Kids</h2>
+            <p>
+              A family competition built from measures — chores, school, sport and character.
+              Children tick what they did, a parent approves, and points become rewards on a
+              shop you choose. Each child grows on their own wheel. No sibling ranking.
+            </p>
+            <ul>
+              <li>Measures you name, with South African defaults ready to use</li>
+              <li>PIN child mode, approvals, levels and a weekly growth report</li>
+              <li>Private at home, or public on Discover when you want it seen</li>
+            </ul>
+            <div class="hero-actions">
+              <button
+                type="button"
+                class="primary"
+                [disabled]="demoBusy() !== null"
+                (click)="startDemo('kids')"
+              >
+                @if (demoBusy() === 'kids') {
+                  <ion-spinner name="crescent" />
+                  Building…
+                } @else {
+                  Try the family board
+                }
+              </button>
+              <button type="button" class="ghost" (click)="startCompetition()">
+                Start your own
+              </button>
+            </div>
+          </div>
+        </section>
+
         <section class="try-demos" id="try">
           <div class="section-head">
             <div>
@@ -119,8 +177,9 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             </div>
           </div>
           <p class="lede try-lede">
-            Jump straight into a filled competition — soccer, a custom VS league, or an individual
-            points board where you score everyone together. Each demo deletes itself after an hour.
+            Jump straight into a filled competition — soccer, a custom VS league, an individual
+            points board, or a Fair Measure Kids family board of measures. Each demo deletes
+            itself after an hour.
           </p>
           <div class="demo-grid">
             <article
@@ -207,6 +266,35 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                   Building…
                 } @else {
                   Try points board for 1 hour
+                }
+              </button>
+            </article>
+            <article
+              class="demo-card kids"
+              id="demo-kids"
+              [class.spot]="demoSpot() === 'kids'"
+              role="button"
+              tabindex="0"
+              (click)="startDemo('kids')"
+              (keydown.enter)="startDemo('kids')"
+            >
+              <p class="demo-kind">Fair Measure Kids</p>
+              <h3>Family points demo</h3>
+              <p>
+                Children, chores and character measures — tick, approve, earn rewards. Private
+                family board with SA defaults.
+              </p>
+              <button
+                type="button"
+                class="primary"
+                [disabled]="demoBusy() !== null"
+                (click)="$event.stopPropagation(); startDemo('kids')"
+              >
+                @if (demoBusy() === 'kids') {
+                  <ion-spinner name="crescent" />
+                  Building…
+                } @else {
+                  Try Kids for 1 hour
                 }
               </button>
             </article>
@@ -308,6 +396,35 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                         Building…
                       } @else {
                         Try points board →
+                      }
+                    </button>
+                  </div>
+                </article>
+                <article
+                  class="comp demo-comp kids"
+                  role="button"
+                  tabindex="0"
+                  (click)="startDemo('kids')"
+                  (keydown.enter)="startDemo('kids')"
+                >
+                  <div class="stripe" [style.background]="stripe(3)"></div>
+                  <p class="meta">Kids · one-hour demo</p>
+                  <h3>Family points demo</h3>
+                  <p class="meta">
+                    Measures, approvals and rewards — PIN child mode on a private family board.
+                  </p>
+                  <div class="card-foot">
+                    <span>Try the look and feel</span>
+                    <button
+                      type="button"
+                      class="text"
+                      [disabled]="demoBusy() !== null"
+                      (click)="$event.stopPropagation(); startDemo('kids')"
+                    >
+                      @if (demoBusy() === 'kids') {
+                        Building…
+                      } @else {
+                        Try Kids →
                       }
                     </button>
                   </div>
@@ -520,9 +637,16 @@ export class LandingPage {
   readonly previewPosts = signal<Post[]>([]);
   readonly liveCount = signal(0);
   readonly placements = signal<MarketingPlacement[]>([]);
-  readonly demoBusy = signal<'soccer' | 'custom' | 'custom_points' | null>(null);
+  readonly demoBusy = signal<'soccer' | 'custom' | 'custom_points' | 'kids' | null>(null);
+  readonly familyPoster = 'assets/landing/family-poster.jpg';
+  readonly familyClipSrc = 'assets/landing/family-loop.mp4';
+  readonly familySound = signal(false);
+  readonly familyMotion = signal(
+    typeof window.matchMedia !== 'function' ||
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
   /** The demo card the top strip just pointed at, outlined for a moment. */
-  readonly demoSpot = signal<'soccer' | 'custom' | 'custom_points' | null>(null);
+  readonly demoSpot = signal<'soccer' | 'custom' | 'custom_points' | 'kids' | null>(null);
   private demoSpotTimer: ReturnType<typeof setTimeout> | undefined;
   /** Always offer the one-hour demos in the top strip, including when logged out. */
   readonly stripDemos = computed<StripDemo[]>(() => [
@@ -543,6 +667,12 @@ export class LandingPage {
       name: 'Individual points demo',
       sport: 'Custom',
       blurb: 'Score everyone · 1 hour',
+    },
+    {
+      kind: 'kids',
+      name: 'Fair Measure Kids demo',
+      sport: 'Kids',
+      blurb: 'Family board · 1 hour',
     },
   ]);
 
@@ -573,7 +703,10 @@ export class LandingPage {
     this.load();
     const pending = this.route.snapshot.queryParamMap.get('demo');
     if (
-      (pending === 'soccer' || pending === 'custom' || pending === 'custom_points') &&
+      (pending === 'soccer' ||
+        pending === 'custom' ||
+        pending === 'custom_points' ||
+        pending === 'kids') &&
       this.auth.isAuthenticated()
     ) {
       void this.router.navigate([], {
@@ -619,6 +752,13 @@ export class LandingPage {
     this.promptLogin();
   }
 
+  toggleFamilySound(clip: HTMLVideoElement): void {
+    const on = !this.familySound();
+    this.familySound.set(on);
+    clip.muted = !on;
+    if (on) void clip.play();
+  }
+
   startCompetition(): void {
     if (this.auth.isAuthenticated()) {
       void this.router.navigateByUrl('/tabs/competitions/new');
@@ -630,7 +770,7 @@ export class LandingPage {
     });
   }
 
-  startDemo(kind: 'soccer' | 'custom' | 'custom_points'): void {
+  startDemo(kind: 'soccer' | 'custom' | 'custom_points' | 'kids'): void {
     if (this.demoBusy()) return;
     this.demoBusy.set(kind);
     this.api.tryDemo(kind).subscribe({
@@ -644,9 +784,11 @@ export class LandingPage {
         }
         this.demoBusy.set(null);
         const path =
-          kind === 'custom_points'
-            ? `/tabs/competitions/${payload.competition_id}/score`
-            : `/tabs/competitions/${payload.competition_id}/setup`;
+          kind === 'kids'
+            ? `/tabs/competitions/${payload.competition_id}/kids`
+            : kind === 'custom_points'
+              ? `/tabs/competitions/${payload.competition_id}/score`
+              : `/tabs/competitions/${payload.competition_id}/setup`;
         void this.router.navigateByUrl(path, { replaceUrl: true });
       },
       error: async (err: unknown) => {
@@ -681,7 +823,7 @@ export class LandingPage {
   }
 
   /** A demo tile in the top strip leads to its card in the one-hour demos section. */
-  showDemo(kind: 'soccer' | 'custom' | 'custom_points'): void {
+  showDemo(kind: 'soccer' | 'custom' | 'custom_points' | 'kids'): void {
     const section = document.getElementById('try');
     const card = document.getElementById(`demo-${kind}`);
     if (!section) return;

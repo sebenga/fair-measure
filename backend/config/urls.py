@@ -33,6 +33,7 @@ api_v1 = [
     path("", include("apps.core.legal_urls")),
     path("", include("apps.ai_camera.urls")),
     path("", include("apps.billing.urls")),
+    path("", include("apps.kids.urls")),
 ]
 
 urlpatterns = [

@@ -415,9 +415,11 @@ export class DiscoverPage implements OnInit {
   readonly topCompetitions = computed(() => {
     const seen = new Set<string>();
     const rows: Competition[] = [];
+    // Private boards still belong in My leagues; Discover is for public opens (and ads).
+    const publicMine = this.mine().filter((row) => !row.is_private);
     const sources = this.query()
       ? [this.results()]
-      : [this.mine(), this.currentCompetitions(), this.results()];
+      : [publicMine, this.currentCompetitions(), this.results()];
     for (const source of sources) {
       for (const row of source) {
         if (seen.has(row.id)) continue;
@@ -510,7 +512,9 @@ export class DiscoverPage implements OnInit {
         switchMap((query) => {
           this.loading.set(true);
           this.query.set(query);
-          return this.api.listCompetitions({ search: query, page_size: 30 }).pipe(
+          return this.api
+            .listCompetitions({ search: query, page_size: 30, is_private: false })
+            .pipe(
             catchError((err: unknown) => {
               // Keep the stream alive: one failed keystroke must not kill Discover.
               this.error.set(extractErrorMessage(err));
@@ -546,7 +550,9 @@ export class DiscoverPage implements OnInit {
     this.error.set(null);
 
     forkJoin({
-      competitions: this.api.listCompetitions({ search: this.query(), page_size: 30 }).pipe(
+      competitions: this.api
+        .listCompetitions({ search: this.query(), page_size: 30, is_private: false })
+        .pipe(
         catchError((err: unknown) => {
           this.error.set(extractErrorMessage(err));
           return of({ ...EMPTY_PAGE, results: [] as Competition[] });

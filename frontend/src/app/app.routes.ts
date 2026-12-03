@@ -71,6 +71,12 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'competitions/:id/kids',
+        canActivate: [authGuard, featureGuard('kids')],
+        loadComponent: () =>
+          import('./pages/kids/kids-shell.page').then((m) => m.KidsShellPage),
+      },
+      {
         path: 'competitions/:id/teams/:participantId',
         canActivate: [authGuard],
         loadComponent: () =>

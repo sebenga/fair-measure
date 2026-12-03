@@ -8,7 +8,7 @@ import {
 } from '@angular/core/testing';
 
 import { HOUSE_COMPETITION_AD, type AdCreative } from '../core/ad-break';
-import { AdBreakComponent } from './ad-break.component';
+import { AD_SKIP_ARM_MS, AdBreakComponent } from './ad-break.component';
 
 describe('AdBreakComponent', () => {
   let fixture: ComponentFixture<AdBreakComponent>;
@@ -103,6 +103,11 @@ describe('AdBreakComponent', () => {
 
     const skip = fixture.nativeElement.querySelector('button.skip') as HTMLButtonElement;
     skip.click();
+    expect(finished).toBe(0);
+
+    tick(AD_SKIP_ARM_MS);
+    fixture.detectChanges();
+    skip.click();
     expect(finished).toBe(1);
     discardPeriodicTasks();
   }));
@@ -126,6 +131,13 @@ describe('AdBreakComponent', () => {
     link.click();
     expect(finished).toBe(0);
 
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(finished).toBe(0);
+
+    tick(AD_SKIP_ARM_MS);
+    fixture.detectChanges();
     document.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
     );

@@ -604,8 +604,43 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
     if regulation and not settings.get("time_limit_minutes"):
         settings["time_limit_minutes"] = regulation
         settings.setdefault("overtime_minutes", overtime)
+    if preset_key == "kids":
+        settings["score_all_on_criterion"] = False
+        settings["show_on_discover"] = False
+        settings["kids"] = {
+            **{
+                "deductions_enabled": False,
+                "sibling_compare": False,
+                "show_on_discover": False,
+                "levels": [
+                    {"key": "seedling", "label": "Seedling", "min_points": 0},
+                    {"key": "protea", "label": "Protea", "min_points": 50},
+                    {"key": "springbok", "label": "Springbok", "min_points": 150},
+                    {"key": "baobab", "label": "Baobab", "min_points": 350},
+                    {"key": "big-five", "label": "Big Five", "min_points": 700},
+                ],
+                "improvement_bonus": 10,
+                "categories": [
+                    {"key": "chores", "label": "Chores"},
+                    {"key": "education", "label": "Education"},
+                    {"key": "sport", "label": "Sport and extramurals"},
+                    {"key": "character", "label": "Character"},
+                ],
+            },
+            **dict(settings.get("kids") or {}),
+        }
+        # Family boards stay off scouting. Privacy is the creator's choice (default
+        # private on the create form); do not force private here so Setup can open one.
+        competition.open_to_scouts = False
     competition.settings_json = settings
-    competition.save(update_fields=["settings_json", "updated_at"])
+    update_fields = ["settings_json", "updated_at"]
+    if preset_key == "kids":
+        update_fields.append("open_to_scouts")
+    competition.save(update_fields=update_fields)
+    if preset_key == "kids":
+        from apps.kids.services import bootstrap_kids
+
+        bootstrap_kids(competition)
 
     existing_rules = set(competition.rules.values_list("name", flat=True))
     Rule.objects.bulk_create(

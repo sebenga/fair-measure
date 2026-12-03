@@ -324,7 +324,7 @@ def clear_demo_league(competition: Competition) -> dict:
     return _delete_demo_competition(competition)
 
 
-TRY_DEMO_KINDS = ("soccer", "custom", "custom_points")
+TRY_DEMO_KINDS = ("soccer", "custom", "custom_points", "kids")
 MAX_ACTIVE_TRY_DEMOS = 3
 
 
@@ -350,6 +350,14 @@ def _try_demo_body(choice: str) -> dict:
             "preset": "soccer",
             "format": "league_knockout",
             "is_private": False,
+            "show_on_landing": False,
+        }
+    if choice == "kids":
+        return {
+            "name": "Fair Measure Kids demo",
+            "preset": "kids",
+            "format": "league",
+            "is_private": True,
             "show_on_landing": False,
         }
     if choice == "custom_points":
@@ -400,8 +408,136 @@ def _try_demo_body(choice: str) -> dict:
     }
 
 
+def _seed_kids_try_demo(competition: Competition, actor) -> dict:
+    """Family board sample: children, rewards, pending ticks, a few awarded points."""
+
+    from apps.fixtures.services import award_criterion
+    from apps.kids.models import ChildProfile, MeasureMeta, Reward, TaskTick
+    from apps.kids.pin import hash_pin
+    from apps.kids.services import bootstrap_kids, create_reward
+    from apps.standings.services import refresh_standings
+
+    bootstrap_kids(competition)
+    names = [("Thandi", 10, "Grade 4"), ("Liam", 8, "Grade 2"), ("Zoe", 12, "Grade 6")]
+    children: list[ChildProfile] = []
+    for name, age, grade in names:
+        participant = Participant.objects.create(
+            competition=competition,
+            kind=Participant.Kind.INDIVIDUAL,
+            name=name,
+            short_name=name,
+            metadata={"demo": True, "kids": True},
+        )
+        children.append(
+            ChildProfile.objects.create(
+                participant=participant,
+                age=age,
+                grade=grade,
+                pin_hash=hash_pin("1234"),
+                weekly_goal={"target_points": 30, "label": "Weekly points goal"},
+            )
+        )
+
+    create_reward(
+        competition=competition,
+        name="30 minutes screen time",
+        cost=20,
+        kind=Reward.Kind.SCREEN_TIME,
+        description="Extra tablet or TV time.",
+    )
+    create_reward(
+        competition=competition,
+        name="Choose supper",
+        cost=35,
+        kind=Reward.Kind.SUPPER,
+        description="Pick tonight's meal.",
+    )
+    create_reward(
+        competition=competition,
+        name="Outing to the park",
+        cost=50,
+        kind=Reward.Kind.OUTING,
+        description="Family outing of their choice.",
+    )
+
+    measures = list(
+        MeasureMeta.objects.filter(category__competition=competition, archived=False)
+        .select_related("category")
+        .order_by("category__display_order")[:8]
+    )
+    awarded = 0
+    if measures:
+        # Award a few approved moments so the growth wheel is not empty.
+        for child, meta in zip(children, measures[:3]):
+            event = award_criterion(
+                competition=competition,
+                participant=child.participant,
+                category=meta.category,
+                quantity=1,
+                note=f"Demo: {meta.category.name}",
+                user=actor,
+            )
+            child.lifetime_points = event.points
+            child.streak_days = 2
+            child.streak_updated_on = timezone.localdate()
+            child.save(
+                update_fields=[
+                    "lifetime_points",
+                    "streak_days",
+                    "streak_updated_on",
+                    "updated_at",
+                ]
+            )
+            awarded += 1
+        # Pending ticks awaiting parent approval
+        for child, meta in zip(children, measures[3:6]):
+            TaskTick.objects.create(
+                competition=competition,
+                child=child,
+                category=meta.category,
+                note="Demo tick waiting for approval",
+            )
+        refresh_standings(competition)
+
+    expires = timezone.now() + DEMO_TTL
+    settings = dict(competition.settings_json or {})
+    settings["demo_league"] = {
+        "active": True,
+        "expires_at": expires.isoformat(),
+        "participant_ids": [str(c.participant_id) for c in children],
+        "user_ids": [],
+        "fixture_count": 0,
+        "played": awarded,
+        "kind": "kids",
+    }
+    competition.settings_json = settings
+    competition.status = Competition.Status.ACTIVE
+    competition.is_private = True
+    competition.show_on_landing = False
+    competition.save(
+        update_fields=["settings_json", "status", "is_private", "show_on_landing", "updated_at"]
+    )
+    from apps.core.bus import Queues, enqueue_job
+
+    enqueue_job(
+        Queues.SEARCH,
+        "purge-demos",
+        {"competition_id": str(competition.id)},
+        delay_ms=int(DEMO_TTL.total_seconds() * 1000),
+    )
+    return {
+        "active": True,
+        "deleted": False,
+        "expires_at": expires.isoformat(),
+        "teams": len(children),
+        "entrants": len(children),
+        "fixtures": 0,
+        "played": awarded,
+    }
+
+
 def start_try_demo(user, kind: str) -> dict:
-    """One-tap landing demos: soccer, custom VS, or custom points — live for one hour.
+    """One-tap landing demos: soccer, custom VS, custom points, or Kids — live for one hour.
 
     Logged-out visitors get a guest account and JWT pair so they can open the demo
     immediately without registering.
@@ -409,7 +545,12 @@ def start_try_demo(user, kind: str) -> dict:
 
     choice = (kind or "").strip().lower()
     if choice not in TRY_DEMO_KINDS:
-        raise ValidationError({"kind": "Choose soccer, custom, or custom_points."})
+        raise ValidationError({"kind": "Choose soccer, custom, custom_points, or kids."})
+    if choice == "kids":
+        from apps.releases.services import feature_is_live
+
+        if not feature_is_live("kids"):
+            raise ValidationError({"kind": "Fair Measure Kids is not open yet."})
 
     guest = not getattr(user, "is_authenticated", False)
     if guest:
@@ -476,7 +617,11 @@ def start_try_demo(user, kind: str) -> dict:
         competition.settings_json = settings
         competition.save(update_fields=["settings_json", "updated_at"])
 
-    payload = generate_demo_league(competition, user)
+    if choice == "kids":
+        payload = _seed_kids_try_demo(competition, user)
+        competition.refresh_from_db()
+    else:
+        payload = generate_demo_league(competition, user)
     if guest:
         settings = dict(competition.settings_json or {})
         info = dict(settings.get("demo_league") or {})

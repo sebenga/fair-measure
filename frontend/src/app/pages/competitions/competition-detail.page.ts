@@ -15,14 +15,20 @@ import { AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon,
 
 import { forkJoin, of } from 'rxjs';
 
-import { AdBreakGate, HOUSE_COMPETITION_AD, competitionAdCreative } from '../../core/ad-break';
+import {
+  AdBreakGate,
+  HOUSE_COMPETITION_AD,
+  competitionAdCreative,
+  kidsCompetitionAdCreative,
+} from '../../core/ad-break';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ReleasesService } from '../../core/releases.service';
 import { DemoGuideService } from '../../core/demo-guide.service';
 import { extractErrorMessage } from '../../core/error-message';
 import type { CompetitionDetail, TeamPick } from '../../core/models';
-import { isPointsTable, pointsByVoting, showsFantasy } from '../../core/models';
+import { isKidsBoard, isPointsTable, kidsHidesRanking, pointsByVoting, showsFantasy } from '../../core/models';
+import { registerKidsIcons } from '../../core/kids-ui';
 import { RealtimeService, competitionRoom } from '../../core/realtime.service';
 import { CompetitionCupComponent } from './tabs/competition-cup.component';
 import { CompetitionFantasyComponent } from './tabs/competition-fantasy.component';
@@ -34,6 +40,7 @@ import { CommercialNoteComponent } from '../../shared/commercial-note.component'
 import { LiveStripComponent } from '../../shared/live-strip.component';
 import { PageHeroComponent } from '../../shared/page-hero.component';
 import { MatchCentreComponent } from './match-centre.component';
+import { KidsGrowthBoardComponent } from '../kids/kids-growth-board.component';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
 type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
@@ -66,6 +73,7 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
     LiveStripComponent,
     MatchCentreComponent,
     PageHeroComponent,
+    KidsGrowthBoardComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -101,6 +109,12 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
               </ion-button>
             }
           }
+          @if (isKidsBoard() && releases.isOpen('kids')) {
+            <ion-button (click)="openKids()">
+              <ion-icon slot="start" name="happy-outline" aria-hidden="true" />
+              Kids
+            </ion-button>
+          }
           @if (canManage()) {
             <ion-button (click)="openSetup()">
               <ion-icon slot="start" name="options-outline" aria-hidden="true" />
@@ -132,7 +146,7 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
           }
           @if (competition()?.format !== 'knockout') {
             <ion-segment-button value="standings" (click)="selectTab('standings')">
-              <ion-label>Table</ion-label>
+              <ion-label>{{ growthBoard() ? 'Growth' : 'Table' }}</ion-label>
             </ion-segment-button>
           }
           @if (showsFantasyTab()) {
@@ -338,7 +352,11 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
                 </ion-button>
               </div>
             }
-            <fm-competition-standings [competition]="comp" />
+            @if (growthBoard()) {
+              <fm-kids-growth-board [competitionId]="comp.id" />
+            } @else {
+              <fm-competition-standings [competition]="comp" />
+            }
           }
           @case ('fantasy') {
             <fm-competition-fantasy [competition]="comp" />
@@ -632,6 +650,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   private focusTimer = 0;
 
   private readonly standings = viewChild(CompetitionStandingsComponent);
+  private readonly growth = viewChild(KidsGrowthBoardComponent);
   private readonly adGate = new AdBreakGate();
 
   /** Fair Measure house creative for this opening; refreshed when a new break starts. */
@@ -648,6 +667,11 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   readonly scheduling = signal(false);
 
   readonly hasLiveMatch = computed(() => (this.competition()?.live_count ?? 0) > 0);
+
+  constructor() {
+    // The Kids toolbar button draws before the growth board does, so its icon is needed up front.
+    registerKidsIcons();
+  }
 
   ngOnInit(): void {
     this.adGate.start();
@@ -685,8 +709,15 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
 
   ionViewWillEnter(): void {
     this.adGate.enter();
-    this.publishAd();
+    // Only decide from cache when it still matches this route. A stale private
+    // payload must not lock the opening before load() returns the public board.
+    if (this.competition()?.id === this.competitionId) {
+      this.publishAd();
+    } else {
+      this.syncAdOpenings();
+    }
     this.standings()?.load(false);
+    this.growth()?.load(false);
     if (this.competitionId) this.load(false);
   }
 
@@ -721,6 +752,9 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
           this.selectTab('standings');
         }
         if (!this.showsFantasyTab() && this.tab() === 'fantasy') {
+          this.selectTab('feed');
+        }
+        if (!this.showsCup() && this.tab() === 'cup') {
           this.selectTab('feed');
         }
         this.loading.set(false);
@@ -809,7 +843,10 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   }
 
   showsCup(): boolean {
-    const format = this.competition()?.format;
+    const competition = this.competition();
+    // A knockout between siblings is the comparison a family board leaves out.
+    if (competition && kidsHidesRanking(competition)) return false;
+    const format = competition?.format;
     return format === 'league' || format === 'league_knockout' || format === 'group_knockout';
   }
 
@@ -959,6 +996,29 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     void this.router.navigate(['/tabs/competitions', this.competitionId, 'setup']);
   }
 
+  isKidsBoard(): boolean {
+    const competition = this.competition();
+    return competition ? isKidsBoard(competition) : false;
+  }
+
+  /**
+   * A family board swaps the table for each child's own diagrams, so siblings are not
+   * ranked. Only people the family API serves (signed-in members) get the diagrams.
+   */
+  growthBoard(): boolean {
+    const competition = this.competition();
+    return Boolean(
+      competition &&
+        kidsHidesRanking(competition) &&
+        this.releases.isOpen('kids') &&
+        this.auth.isAuthenticated(),
+    );
+  }
+
+  openKids(): void {
+    void this.router.navigate(['/tabs/competitions', this.competitionId, 'kids']);
+  }
+
   openSquad(): void {
     void this.router.navigate(['/tabs/competitions', this.competitionId, 'squad']);
   }
@@ -1041,7 +1101,11 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     const wasShowing = this.adGate.show;
     this.adGate.consider(!competition.is_private);
     if (this.adGate.show && !wasShowing) {
-      this.adCreative.set(competitionAdCreative());
+      this.adCreative.set(
+        isKidsBoard(competition)
+          ? kidsCompetitionAdCreative(competition.kids_ad_bands ?? [])
+          : competitionAdCreative(),
+      );
     }
     this.syncAdOpenings();
   }

@@ -325,6 +325,11 @@ export interface Competition {
 export interface CompetitionDetail extends Competition {
   /** Members, rostered players and team managers may post, comment and react. */
   can_post?: boolean;
+  /**
+   * Age bands of children on a Kids board (`early` / `middle` / `teen`).
+   * Used to pick a Kids house ad on a public board. Empty when not Kids or no ages.
+   */
+  kids_ad_bands?: string[];
   /** Whether the sport is one scouting covers, so it may be opened to scouts. */
   scouting_eligible?: boolean;
   timezone: string;
@@ -949,6 +954,24 @@ export function squadSizeOf(competition: {
   if (starters > 0) return starters;
   // Custom / non-sport boards have no team sheet — do not invent a sport squad size.
   return 0;
+}
+
+/** A Fair Measure Kids family board. */
+export function isKidsBoard(competition: { settings_json?: Record<string, unknown> }): boolean {
+  const settings = competition.settings_json ?? {};
+  return settings['preset'] === 'kids' || Boolean(settings['kids']);
+}
+
+/**
+ * Family boards show each child's own diagrams instead of a table, so siblings are
+ * not ranked against each other, unless a parent has turned comparison on.
+ */
+export function kidsHidesRanking(competition: {
+  settings_json?: Record<string, unknown>;
+}): boolean {
+  if (!isKidsBoard(competition)) return false;
+  const kids = competition.settings_json?.['kids'];
+  return !(kids && typeof kids === 'object' && (kids as Record<string, unknown>)['sibling_compare'] === true);
 }
 
 /** Ranked by accumulated score, not head-to-head match results. */
