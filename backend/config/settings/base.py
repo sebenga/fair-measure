@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     "apps.ai_camera",
     "apps.billing",
     "apps.kids",
+    "apps.cleanup",
 ]
 
 MIDDLEWARE = [

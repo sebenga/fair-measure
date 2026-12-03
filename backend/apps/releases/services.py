@@ -64,6 +64,15 @@ FEATURES: list[dict] = [
         ),
         "default": True,
     },
+    {
+        "key": "cleanup",
+        "label": "Clean & Proud Challenge",
+        "description": (
+            "Community clean-up competitions: teams, verified check-ins, before and "
+            "after evidence, recycling weigh-ins, judging and an impact report."
+        ),
+        "default": True,
+    },
 ]
 FEATURE_DEFAULTS = {row["key"]: row["default"] for row in FEATURES}
 

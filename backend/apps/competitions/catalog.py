@@ -1089,4 +1089,57 @@ CATALOG: dict[str, dict] = {
         tiebreakers=["score_for", "recent"],
         table_mode="points",
     ),
+    # The scoring itself lives in apps.cleanup: weighted categories, rules,
+    # thresholds and a judges' rubric, all editable by the organisers.
+    "clean_and_proud": _sport(
+        label="Clean & Proud Challenge",
+        icon="leaf-outline",
+        sport="community clean-up",
+        kind="community",
+        contest_type="accumulation",
+        participant_type="team",
+        formats_allowed=["league"],
+        locked=False,
+        lock_when_started=False,
+        description=(
+            "A community clean-up competition for schools, community groups, churches, "
+            "sports clubs and businesses. Teams of any size earn points for verified "
+            "turnout, cleaned sites, recycling, co-operation, lasting projects, "
+            "presentation and creativity. 100 points by default, and organisers can "
+            "change every weight, rule and threshold."
+        ),
+        win_condition="highest_total",
+        accumulation_ranking="highest_first",
+        score_types=[],
+        match_structure=[],
+        league_points={"win": 0, "draw": 0, "loss": 0},
+        tiebreakers=["score_for", "recent"],
+        table_mode="points",
+        rules=[
+            {
+                "name": "Phases",
+                "description": (
+                    "Registration and before photos, then the clean-ups, then after "
+                    "photos and presentations, then judging and prize-giving."
+                ),
+            },
+            {
+                "name": "Verification",
+                "description": (
+                    "People count once they are checked in at a clean-up that has a group "
+                    "photo and an organiser has verified it. Recycling counts with a "
+                    "buy-back slip or weigh-in photo. A site counts with before and after "
+                    "photos from the same spot."
+                ),
+            },
+            {
+                "name": "Personal information",
+                "description": (
+                    "Only a name and a broad group are kept for each volunteer. Photos of "
+                    "anyone under 18 are published only with a guardian's consent, "
+                    "recorded at check-in."
+                ),
+            },
+        ],
+    ),
 }

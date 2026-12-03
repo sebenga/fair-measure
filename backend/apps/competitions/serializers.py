@@ -1479,6 +1479,8 @@ def released_preset(value: str, request) -> str:
         raise serializers.ValidationError("This sport is not open yet.")
     if value == "kids" and not feature_is_live("kids"):
         raise serializers.ValidationError("Fair Measure Kids is not open yet.")
+    if value == "clean_and_proud" and not feature_is_live("cleanup"):
+        raise serializers.ValidationError("The Clean & Proud Challenge is not open yet.")
     return value
 
 

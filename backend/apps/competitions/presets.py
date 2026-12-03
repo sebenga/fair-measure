@@ -641,6 +641,10 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
         from apps.kids.services import bootstrap_kids
 
         bootstrap_kids(competition)
+    if preset_key == "clean_and_proud":
+        from apps.cleanup.services import bootstrap_challenge
+
+        bootstrap_challenge(competition)
 
     existing_rules = set(competition.rules.values_list("name", flat=True))
     Rule.objects.bulk_create(
