@@ -58,6 +58,7 @@ from .serializers import (
     EventSerializer,
     EvidenceSerializer,
     JudgeAddSerializer,
+    JudgeBadgeSerializer,
     JudgeScoreSerializer,
     RecyclingSerializer,
     ReviewSerializer,
@@ -152,6 +153,9 @@ class TemplateView(APIView):
                 "default_ends_on": end.isoformat(),
                 "hashtag": config.get("hashtag", ""),
                 "team_advice": config.get("team_advice", ""),
+                "team_size_min": config.get("team_size_min", 5),
+                "team_size_max": config.get("team_size_max", 15),
+                "minimum_targets": config.get("minimum_targets", {}),
                 "phases": config.get("phases", []),
                 "categories": [
                     {
@@ -250,6 +254,12 @@ class ChallengeDetailView(ChallengeView):
     def patch(self, request, competition_id):
         challenge = self.organiser(request, competition_id, open_results=False)
         data = valid(ChallengeUpdateSerializer, request, partial=True)
+        minimum = data.get("team_size_min", challenge.team_size_min)
+        maximum = data.get("team_size_max", challenge.team_size_max)
+        if minimum > maximum:
+            raise ValidationError(
+                {"team_size_max": "The largest team must be at least as big as the smallest."}
+            )
         if "phase" in data and data["phase"] != challenge.phase:
             if challenge.results_final:
                 raise ValidationError({"phase": "Reopen the results before changing the phase."})
@@ -347,7 +357,7 @@ class CategoryDetailView(ChallengeView):
         return Response(payloads.scoring_setup(challenge))
 
 
-RULE_FIELDS = ["label", "metric", "points", "is_active"]
+RULE_FIELDS = ["label", "metric", "points", "points_cap", "is_active"]
 
 
 class RuleListView(ChallengeView):
@@ -583,6 +593,7 @@ def volunteer_data(row: Volunteer) -> dict:
         "name": row.name,
         "group": row.group,
         "is_minor": row.is_minor,
+        "age_band": row.age_band,
         "is_new_recruit": row.is_new_recruit,
         "checkins": getattr(row, "checkins_total", 0),
     }
@@ -1025,6 +1036,23 @@ class JudgingView(ChallengeView):
         if not services.is_judge(challenge, user):
             raise PermissionDenied("Only judges appointed to this challenge can open this.")
         return Response(payloads.judging(challenge, user))
+
+
+class JudgeBadgeView(ChallengeView):
+    @extend_schema(summary="Award or withhold a badge after comparing the evidence")
+    def post(self, request, competition_id):
+        challenge = self.challenge(request, competition_id)
+        self.signed_in(request)
+        data = valid(JudgeBadgeSerializer, request)
+        badge = get_object_or_404(Badge, pk=data["badge_id"], challenge=challenge)
+        services.cast_badge_vote(
+            challenge,
+            request.user,
+            team=self.team(challenge, data["team_id"]),
+            badge=badge,
+            awarded=data["awarded"],
+        )
+        return Response(payloads.judging(challenge, request.user))
 
 
 class JudgeScoreView(ChallengeView):

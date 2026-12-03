@@ -756,7 +756,7 @@ def test_presets_include_kind_and_category_descriptions(anon_api):
 
     by_key = {item["key"]: item for item in response.data}
     assert by_key["kpi"]["lock_when_started"] is True
-    assert by_key["cleaning"]["score_types"]
+    assert [item["value"] for item in by_key["clean_and_proud"]["score_types"]] == [20, 20, 15, 10, 15, 10, 10]
     assert by_key["scrabble"]["locked"] is True
     assert by_key["darts_501"]["locked"] is True
     assert by_key["custom"]["kind"] == "custom"
@@ -802,7 +802,8 @@ def test_presets_include_kind_and_category_descriptions(anon_api):
     assert by_key["darts_501"]["group"] == "target"
     assert by_key["custom"]["group"] == ""
     assert by_key["kpi"]["group"] == ""
-    assert by_key["cleaning"]["group"] == ""
+    assert by_key["clean_and_proud"]["group"] == ""
+    assert "cleaning" not in by_key
 
 
 def test_every_sport_preset_has_a_create_page_group():

@@ -71,6 +71,12 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'competitions/:id/cleanup',
+        canActivate: [authGuard, featureGuard('cleanup')],
+        loadComponent: () =>
+          import('./pages/cleanup/cleanup-home.page').then((m) => m.CleanupHomePage),
+      },
+      {
         path: 'competitions/:id/kids',
         canActivate: [authGuard, featureGuard('kids')],
         loadComponent: () =>

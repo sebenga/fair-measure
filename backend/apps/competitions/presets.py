@@ -375,8 +375,26 @@ def _team_sheet_settings(preset: Preset) -> dict:
     return {**DEFAULT_TEAM_SHEET, **sheet}
 
 
+def challenge_measures() -> list[dict]:
+    """The seven Clean & Proud measures, shown the way the family board shows its tasks."""
+
+    from apps.cleanup.defaults import DEFAULT_TEMPLATE
+
+    return [
+        {
+            "key": item["key"],
+            "label": item["name"],
+            "value": item["weight"],
+            "affects_score": True,
+            "description": item.get("description", ""),
+        }
+        for item in DEFAULT_TEMPLATE.get("categories", [])
+    ]
+
+
 def public_preset(key: str, preset: Preset) -> dict:
-    categories = _categories(preset.get("score_types") or [])
+    score_types = challenge_measures() if key == "clean_and_proud" else list(preset.get("score_types") or [])
+    categories = _categories(score_types)
     contest = preset.get("contest_type", HEAD_TO_HEAD)
     table_mode = preset.get("table_mode") or (
         POINTS_TABLE if contest == "accumulation" else HEAD_TO_HEAD
@@ -394,7 +412,7 @@ def public_preset(key: str, preset: Preset) -> dict:
         "formats_allowed": list(preset.get("formats_allowed") or []),
         "contest_type": contest,
         "participant_type": preset.get("participant_type", "team"),
-        "score_types": list(preset.get("score_types") or []),
+        "score_types": score_types,
         "match_structure": list(preset.get("match_structure") or []),
         "win_condition": preset.get("win_condition", "highest_total"),
         "draw_allowed": bool(preset.get("draw_allowed", True)),
@@ -565,7 +583,7 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
             "league_points": dict(preset.get("league_points") or {}),
             "tiebreakers": list(preset.get("tiebreakers") or []),
             "accumulation_ranking": preset.get("accumulation_ranking"),
-            "score_types": list(preset.get("score_types") or []),
+            "score_types": challenge_measures() if preset_key == "clean_and_proud" else list(preset.get("score_types") or []),
             "participant_types": list(preset.get("participant_types") or []),
             "bonuses": list(preset.get("bonuses") or []),
             "rate_basis": preset.get("rate_basis") or {},

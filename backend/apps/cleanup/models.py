@@ -76,6 +76,18 @@ class Challenge(BaseModel):
     prizes = models.JSONField(default=list, blank=True, help_text=_("[{title, description, sponsor}]"))
     materials = models.JSONField(default=list, blank=True, help_text=_("[{key, label}]"))
     stretch_targets = models.JSONField(default=dict, blank=True)
+    minimum_targets = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text=_("The floor the ward set out to reach, e.g. {teams: 10, participants: 150}."),
+    )
+    milestones = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=_("Ward milestones shown on the home counters, e.g. 50 volunteers."),
+    )
+    team_size_min = models.PositiveSmallIntegerField(default=5)
+    team_size_max = models.PositiveSmallIntegerField(default=15)
     site_match_metres = models.PositiveIntegerField(
         default=150,
         help_text=_("How close the after photo must be to the before photo to count as the same spot."),
@@ -97,8 +109,8 @@ class ScoreCategory(BaseModel):
         # The leading team earns the full weight and the rest a share of it, so
         # the scoreboard stays out of the total weight however large teams grow.
         RELATIVE = "relative", _("Share of the weight, measured against the leading team")
-        # Raw points count as they are; the weight is only a guide.
-        DIRECT = "direct", _("Raw points, with no ceiling")
+        # Raw points count as they are. A rule can still cap its own points.
+        DIRECT = "direct", _("Raw points. A rule can set its own cap.")
 
     challenge = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name="categories")
     key = models.SlugField(max_length=60)
@@ -133,6 +145,10 @@ class ScoringRule(BaseModel):
     label = models.CharField(max_length=160)
     metric = models.CharField(max_length=40)
     points = models.DecimalField(max_digits=9, decimal_places=3, default=1)
+    # When set, this rule stops earning once the points reach the cap.
+    points_cap = models.DecimalField(
+        max_digits=9, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
     display_order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
 
@@ -149,7 +165,14 @@ class Badge(BaseModel):
     name = models.CharField(max_length=120)
     description = models.TextField(blank=True)
     icon = models.CharField(max_length=60, blank=True)
-    # Empty when the badge is unlocked by a threshold instead.
+
+    class AwardedBy(models.TextChoices):
+        METRIC = "metric", _("Earned from the verified records")
+        JUDGES = "judges", _("Awarded by the judges")
+
+    # Judges award a badge by comparing the evidence, rather than a count unlocking it.
+    awarded_by = models.CharField(max_length=12, choices=AwardedBy.choices, default=AwardedBy.METRIC)
+    # Empty when the badge is unlocked by a threshold or by the judges.
     metric = models.CharField(max_length=40, blank=True)
     value = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     display_order = models.PositiveIntegerField(default=0)
@@ -225,12 +248,18 @@ class Volunteer(BaseModel):
         BUSINESS = "business", _("Business volunteer")
         OTHER = "other", _("Other")
 
+    class AgeBand(models.TextChoices):
+        YOUNG = "young", _("Young person")
+        ADULT = "adult", _("Adult")
+        ELDER = "elder", _("Elder")
+
     team = models.ForeignKey(
         Participant, on_delete=models.CASCADE, related_name="cleanup_volunteers"
     )
     name = models.CharField(max_length=120)
     group = models.CharField(max_length=12, choices=Group.choices, default=Group.RESIDENT)
     is_minor = models.BooleanField(default=False)
+    age_band = models.CharField(max_length=8, choices=AgeBand.choices, default=AgeBand.ADULT)
     is_new_recruit = models.BooleanField(
         default=False, help_text=_("Joined after the team's first clean-up.")
     )
@@ -523,6 +552,25 @@ class ScoreAudit(BaseModel):
 
     def __str__(self) -> str:
         return self.summary
+
+
+class BadgeVote(BaseModel):
+    """A judge's yes or no for a badge they award by looking at the evidence."""
+
+    badge = models.ForeignKey(Badge, on_delete=models.CASCADE, related_name="votes")
+    team = models.ForeignKey(Participant, on_delete=models.CASCADE, related_name="cleanup_badge_votes")
+    judge = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="cleanup_badge_votes"
+    )
+    awarded = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["badge", "team", "judge"], name="uniq_cleanup_badge_vote")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.judge} · {self.badge.name} · {self.team}"
 
 
 class BadgeAward(BaseModel):

@@ -29,6 +29,8 @@ METRICS: dict[str, str] = {
     "lasting_project": "Lasting projects",
     "monthly_commitment": "Monthly clean-up commitment",
     "volunteer_hours": "Volunteer hours",
+    "young_participant": "Young people who took part",
+    "elder_participant": "Elders who took part",
     "category_evidence": "Approved evidence filed under this category",
 }
 
@@ -41,10 +43,10 @@ MATERIALS = [
 ]
 
 PHASES = [
-    {"key": "registration", "label": "Registration", "hint": "Teams sign up and photograph their sites before cleaning."},
-    {"key": "cleanups", "label": "Clean-ups", "hint": "Teams clean, check people in and weigh what they recycle."},
-    {"key": "evidence", "label": "After photos", "hint": "Teams add after photos and their presentations."},
-    {"key": "judging", "label": "Judging", "hint": "Judges score and the prizes are handed over."},
+    {"key": "registration", "label": "Week 1 · Registration", "hint": "Teams sign up and photograph their sites before cleaning."},
+    {"key": "cleanups", "label": "Weeks 2–5 · Clean-ups", "hint": "Teams clean, check people in and weigh what they recycle."},
+    {"key": "evidence", "label": "Week 6 · After photos", "hint": "Teams add after photos and their 2–3 minute presentations."},
+    {"key": "judging", "label": "Judging", "hint": "Judges score the stories, compare the transformations, and the prizes are handed over."},
 ]
 
 DEFAULT_TEMPLATE: dict = {
@@ -53,58 +55,48 @@ DEFAULT_TEMPLATE: dict = {
         "A community clean-up competition that cleans neighbourhoods, protects the "
         "environment, and builds school and community co-operation, pride and awareness."
     ),
-    "season_weeks": 5,
+    "season_weeks": 6,
     "season_weeks_min": 4,
     "season_weeks_max": 6,
     "hashtag": "#CleanAndProud",
     "site_match_metres": 150,
+    "team_size_min": 5,
+    "team_size_max": 15,
     "materials": MATERIALS,
     "phases": PHASES,
     "team_advice": (
-        "Teams can be any size. Every team is encouraged to include a school and a "
-        "community partner."
+        "A team is 5 to 15 people, from a school, a community group, a church, a sports "
+        "club or a business. Every team includes a school and a community partner."
     ),
-    # Each list rises; the home screen shows the next one above the live total.
+    # The floor a ward sets out to reach. The stretch lists rise above it.
+    "minimum_targets": {"teams": 10, "participants": 150},
     "stretch_targets": {
-        "participants": [100, 250, 500, 1000, 2500, 5000],
-        "recycled_kg": [100, 500, 1000, 2500, 5000, 10000],
-        "sites": [5, 10, 25, 50, 100],
-        "hours": [250, 1000, 2500, 5000, 10000],
+        "teams": [10, 20, 30],
+        "participants": [150, 300, 500, 1000],
+        "recycled_kg": [100, 500, 1000, 2500],
+        "sites": [5, 10, 25, 50],
+        "hours": [250, 1000, 2500, 5000],
     },
-    "categories": [
+    # Ward milestones. A team of 15 cannot earn "50 volunteers" on its own.
+    "milestones": [
         {
-            "key": "participation",
-            "name": "Participation and awareness",
-            "weight": 25,
-            "kind": "measured",
-            "description": (
-                "The biggest incentive. Every verified participant scores, with no cap, "
-                "and each turnout threshold adds a bonus and a badge."
-            ),
-            "rules": [
-                {"key": "participant", "label": "Each verified participant", "metric": "verified_participant", "points": 1},
-                {"key": "recruit", "label": "Each new recruit who checks in", "metric": "new_recruit", "points": 0.5},
-                {"key": "household", "label": "Each household signed up", "metric": "household_signup", "points": 0.5},
-                {"key": "school", "label": "Each school signed up", "metric": "school_signup", "points": 10},
-                {"key": "social", "label": "Each social media post with the hashtag", "metric": "social_post", "points": 0.25},
-            ],
-            "thresholds": [
-                {"metric": "verified_participant", "value": 25, "bonus": 5, "badge": "volunteers-25"},
-                {"metric": "verified_participant", "value": 50, "bonus": 10, "badge": "volunteers-50"},
-                {"metric": "verified_participant", "value": 100, "bonus": 20, "badge": "volunteers-100"},
-                {"metric": "verified_participant", "value": 250, "bonus": 40, "badge": "volunteers-250"},
-                {"metric": "verified_participant", "value": 500, "bonus": 75, "badge": "volunteers-500"},
-                {"metric": "verified_participant", "value": 1000, "bonus": 150, "badge": "volunteers-1000"},
-            ],
+            "key": "volunteers-50",
+            "name": "50 Volunteers",
+            "icon": "people-outline",
+            "metric": "participants",
+            "value": 50,
+            "description": "Fifty people have been checked in and verified across the ward.",
         },
+    ],
+    "categories": [
         {
             "key": "area",
             "name": "Area cleaned",
-            "weight": 15,
+            "weight": 20,
             "kind": "measured",
             "description": (
-                "Before and after photos taken from the same spot, with GPS and date, "
-                "pinned on the map."
+                "Matching before and after photos from the same GPS spot. "
+                "The leading team takes the full 20."
             ),
             "rules": [
                 {"key": "site", "label": "Each site with matching before and after photos", "metric": "site_cleaned", "points": 10},
@@ -113,20 +105,35 @@ DEFAULT_TEMPLATE: dict = {
         },
         {
             "key": "recyclables",
-            "name": "Recyclables",
+            "name": "Recyclables collected",
+            "weight": 20,
+            "kind": "measured",
+            "scaling": "direct",
+            "description": (
+                "1 point per kilogram, stopping at 16, plus 0.25 per sorted kilogram, "
+                "stopping at 4. A buy-back slip or weigh-in photo is still required."
+            ),
+            "rules": [
+                {"key": "kg", "label": "Each kilogram recycled", "metric": "recycled_kg", "points": 1, "points_cap": 16},
+                {"key": "sorted", "label": "Bonus for each kilogram sorted by material", "metric": "sorted_kg", "points": 0.25, "points_cap": 4},
+            ],
+            "thresholds": [],
+        },
+        {
+            "key": "participation",
+            "name": "Participation",
             "weight": 15,
             "kind": "measured",
             "description": (
-                "Kilograms by material, each backed by a buy-back slip or a weigh-in photo."
+                "People, hours, young people and elders. The leading team takes the full 15."
             ),
             "rules": [
-                {"key": "kg", "label": "Each kilogram recycled", "metric": "recycled_kg", "points": 1},
-                {"key": "sorted", "label": "Bonus for each kilogram sorted by material", "metric": "sorted_kg", "points": 0.25},
+                {"key": "participant", "label": "Each verified participant", "metric": "verified_participant", "points": 1},
+                {"key": "hours", "label": "Each volunteer hour", "metric": "volunteer_hours", "points": 0.25},
+                {"key": "young", "label": "Each young person", "metric": "young_participant", "points": 0.5},
+                {"key": "elder", "label": "Each elder", "metric": "elder_participant", "points": 0.5},
             ],
-            "thresholds": [
-                {"metric": "recycled_kg", "value": 100, "bonus": 10, "badge": "recycled-100"},
-                {"metric": "recycled_kg", "value": 500, "bonus": 30, "badge": "recycled-500"},
-            ],
+            "thresholds": [],
         },
         {
             "key": "cooperation",
@@ -134,8 +141,7 @@ DEFAULT_TEMPLATE: dict = {
             "weight": 10,
             "kind": "measured",
             "description": (
-                "Joint events, learners and residents working together, and support "
-                "from the councillor or ward committee."
+                "Joint events, learners and residents together, and ward or councillor support."
             ),
             "rules": [
                 {"key": "joint", "label": "Each joint school and community event", "metric": "joint_event", "points": 3},
@@ -148,14 +154,11 @@ DEFAULT_TEMPLATE: dict = {
         {
             "key": "lasting",
             "name": "Lasting impact",
-            "weight": 10,
+            "weight": 15,
             "kind": "measured",
-            "description": (
-                "Bin stations, gardens, murals, recycling drop-off points and a "
-                "commitment to clean every month."
-            ),
+            "description": "A bin station, garden, mural, drop-off or monthly clean-up.",
             "rules": [
-                {"key": "project", "label": "Each lasting project", "metric": "lasting_project", "points": 5},
+                {"key": "project", "label": "Each lasting project", "metric": "lasting_project", "points": 10},
                 {"key": "monthly", "label": "A monthly clean-up commitment", "metric": "monthly_commitment", "points": 5},
             ],
             "thresholds": [],
@@ -165,7 +168,7 @@ DEFAULT_TEMPLATE: dict = {
             "name": "Presentation and storytelling",
             "weight": 10,
             "kind": "judged",
-            "description": "A 2 to 3 minute video or slideshow showing the before and after.",
+            "description": "Judges mark a 2–3 minute video or slideshow against a guide.",
             "rubric": [
                 {"key": "story", "label": "Tells the before and after story clearly", "max": 4},
                 {"key": "evidence", "label": "Shows real evidence: photos, numbers, voices", "max": 3},
@@ -177,39 +180,31 @@ DEFAULT_TEMPLATE: dict = {
         {
             "key": "creativity",
             "name": "Creativity",
-            "weight": 15,
+            "weight": 10,
             "kind": "judged",
-            "description": "Art from waste, songs, drama and new ideas.",
+            "description": "Judges mark art from waste, a song or drama, or a new idea.",
             "rubric": [
-                {"key": "originality", "label": "An original idea", "max": 5},
-                {"key": "waste", "label": "Creative use of waste: art, song or drama", "max": 5},
-                {"key": "message", "label": "Gets the message across to the community", "max": 5},
+                {"key": "originality", "label": "An original idea", "max": 4},
+                {"key": "waste", "label": "Art, song or drama made from the waste", "max": 3},
+                {"key": "message", "label": "Gets the message across to the community", "max": 3},
             ],
             "rules": [],
             "thresholds": [],
         },
     ],
-    # Badges tied to a threshold above are earned through it. The rest carry
-    # their own metric and value.
+    # A badge earns itself from its metric, unless the judges award it.
     "badges": [
         {"key": "first-cleanup", "name": "First Clean-Up", "icon": "sparkles-outline", "metric": "verified_event", "value": 1, "description": "The team's first verified clean-up."},
-        {"key": "volunteers-25", "name": "Street Team", "icon": "people-outline", "description": "25 verified volunteers."},
-        {"key": "volunteers-50", "name": "50 Volunteers", "icon": "people-outline", "description": "50 verified volunteers."},
-        {"key": "volunteers-100", "name": "100 Volunteers", "icon": "people-circle-outline", "description": "100 verified volunteers."},
-        {"key": "volunteers-250", "name": "Neighbourhood Force", "icon": "people-circle-outline", "description": "250 verified volunteers."},
-        {"key": "volunteers-500", "name": "500 Volunteers: Community Movement", "icon": "megaphone-outline", "description": "500 verified volunteers. A whole community has turned out."},
-        {"key": "volunteers-1000", "name": "1000 Volunteers", "icon": "earth-outline", "description": "1000 verified volunteers."},
-        {"key": "recycled-100", "name": "100 kg Recycled", "icon": "refresh-circle-outline", "description": "100 kg sent for recycling, with proof."},
-        {"key": "recycled-500", "name": "500 kg Recycled", "icon": "refresh-circle-outline", "description": "500 kg sent for recycling, with proof."},
+        {"key": "recycled-100", "name": "100 kg Recycled", "icon": "refresh-circle-outline", "metric": "recycled_kg", "value": 100, "description": "100 kg sent for recycling, with proof."},
+        {"key": "recycled-500", "name": "500 kg Recycled", "icon": "refresh-circle-outline", "metric": "recycled_kg", "value": 500, "description": "500 kg sent for recycling, with proof."},
         {"key": "partnership", "name": "School + Community Partnership", "icon": "school-outline", "metric": "partnership", "value": 1, "description": "A school and a community partner cleaned together."},
-        {"key": "area-transformed", "name": "Area Transformed", "icon": "leaf-outline", "metric": "site_cleaned", "value": 1, "description": "A site with matching before and after photos."},
+        {"key": "area-transformed", "name": "Area Transformed", "icon": "leaf-outline", "awarded_by": "judges", "description": "Judges compared the before and after photos and the site has clearly changed."},
         {"key": "lasting-legacy", "name": "Lasting Legacy", "icon": "flower-outline", "metric": "lasting_project", "value": 1, "description": "A project that keeps the area clean after the challenge."},
     ],
     "awards": [
         {"key": "overall", "name": "Overall winner", "basis": "total", "description": "The highest total score."},
         {"key": "best-transformation", "name": "Best Transformation", "basis": "category", "category": "area", "description": "The highest score for area cleaned."},
         {"key": "most-recycled", "name": "Most Recycled", "basis": "metric", "metric": "recycled_kg", "description": "The most kilograms recycled, with proof."},
-        {"key": "most-people", "name": "Most People", "basis": "metric", "metric": "verified_participant", "description": "The largest verified turnout."},
         {"key": "most-creative", "name": "Most Creative", "basis": "category", "category": "creativity", "description": "The highest creativity score from the judges."},
         {"key": "best-partnership", "name": "Best School-Community Partnership", "basis": "category", "category": "cooperation", "description": "The highest co-operation score."},
     ],

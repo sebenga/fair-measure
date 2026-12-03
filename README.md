@@ -162,8 +162,8 @@ bonus thresholds (rugby's four-try and losing bonuses), whether draws are
 allowed, and an ordered `tiebreakers` list. `apps/standings/services.py` reads
 that policy to build the table, so changing the policy changes the league.
 
-Presets in `apps/competitions/presets.py` fill this in for sports, KPIs, a
-cleaning rota, or a blank custom contest. They are a starting point that writes
+Presets in `apps/competitions/presets.py` fill this in for sports, KPIs, the
+Clean & Proud challenge, or a blank custom contest. They are a starting point that writes
 ordinary rows — nothing downstream knows a preset was used. A user can run
 several competitions from My leagues, each with its own scoring.
 

@@ -1,0 +1,213 @@
+// Clean & Proud. Earth green on the app's own cards, kept inside one phone column.
+
+:host {
+  --clean-green: #1f7a4d;
+  --clean-soil: #8a5a44;
+  --clean-leaf: #e7f2ea;
+}
+
+ion-content {
+  --padding-start: max(0px, calc((100% - 640px) / 2));
+  --padding-end: max(0px, calc((100% - 640px) / 2));
+  --padding-bottom: 32px;
+}
+
+.centered {
+  display: grid;
+  place-items: center;
+  min-height: 50vh;
+}
+
+.banner {
+  margin: 16px 16px 0;
+  padding: 22px 18px;
+  border-radius: 22px;
+  background:
+    linear-gradient(160deg, rgb(28 43 34 / 18%), rgb(28 43 34 / 55%)),
+    var(--clean-green);
+  color: #f4f7f2;
+
+  .eyebrow,
+  p {
+    margin: 0;
+  }
+
+  .eyebrow {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 6px 0;
+    font-size: 1.6rem;
+    line-height: 1.1;
+  }
+}
+
+.phases {
+  display: grid;
+  gap: 8px;
+  margin: 14px 16px;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: var(--fm-surface, #fff);
+    box-shadow: var(--fm-shadow);
+
+    strong,
+    span {
+      display: block;
+    }
+
+    span {
+      color: var(--ion-color-medium);
+      font-size: 0.82rem;
+    }
+  }
+
+  li.current {
+    outline: 2px solid var(--clean-green);
+  }
+
+  li.next {
+    opacity: 0.72;
+  }
+}
+
+.counters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+}
+
+.counter {
+  margin: 6px 8px;
+
+  span,
+  small {
+    display: block;
+    color: var(--ion-color-medium);
+    font-size: 0.75rem;
+  }
+
+  strong {
+    display: block;
+    margin: 4px 0;
+    color: var(--clean-green);
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+}
+
+.bar {
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 99px;
+  background: var(--clean-leaf);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    background: var(--clean-green);
+  }
+}
+
+.lead {
+  margin: 0 16px 8px;
+  color: var(--ion-color-medium);
+  font-size: 0.85rem;
+}
+
+.milestones,
+.measures,
+.teams {
+  margin: 0 16px 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.milestones li,
+.measures li,
+.teams li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--fm-surface, #fff);
+  box-shadow: var(--fm-shadow);
+}
+
+.milestones li.reached ion-icon {
+  color: var(--clean-green);
+}
+
+.milestones small,
+.teams small {
+  display: block;
+  color: var(--ion-color-medium);
+}
+
+.teams em {
+  font-style: normal;
+  font-weight: 800;
+  color: var(--clean-soil);
+}
+
+.measures li {
+  align-items: flex-start;
+}
+
+.measures span,
+.teams span {
+  flex: 1;
+}
+
+.measures small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ion-color-medium);
+}
+
+.measures b {
+  color: var(--clean-green);
+  font-size: 1.15rem;
+}
+
+.measures .acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+}
+
+.form-error {
+  margin: 0 16px 8px;
+  color: var(--ion-color-danger);
+  font-size: 0.85rem;
+}
+
+.editor {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+
+  &.add {
+    margin: 4px 16px 16px;
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--fm-surface, #fff);
+    box-shadow: var(--fm-shadow);
+  }
+}
+
+.teams b {
+  color: var(--clean-green);
+}

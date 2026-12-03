@@ -14,12 +14,13 @@ from math import asin, cos, radians, sin, sqrt
 
 from django.db.models import Count, Sum
 
-from apps.competitions.models import Participant
+from apps.competitions.models import Participant, TeamAdmin
 
 from .models import (
     Award,
     Badge,
     BadgeAward,
+    BadgeVote,
     Challenge,
     CheckIn,
     CleanupEvent,
@@ -110,6 +111,8 @@ def collect_metrics(challenge: Challenge) -> dict:
 
     people: dict = defaultdict(set)
     recruits: dict = defaultdict(set)
+    young: dict = defaultdict(set)
+    elders: dict = defaultdict(set)
     groups_at_event: dict = defaultdict(set)
     event_team: dict = {}
     checkins = CheckIn.objects.filter(
@@ -120,12 +123,17 @@ def collect_metrics(challenge: Challenge) -> dict:
         "volunteer_id",
         "volunteer__is_new_recruit",
         "volunteer__group",
+        "volunteer__age_band",
         "hours",
     )
-    for team_id, event_id, volunteer_id, is_recruit, group, hours in checkins:
+    for team_id, event_id, volunteer_id, is_recruit, group, age_band, hours in checkins:
         people[team_id].add(volunteer_id)
         if is_recruit:
             recruits[team_id].add(volunteer_id)
+        if age_band == Volunteer.AgeBand.YOUNG:
+            young[team_id].add(volunteer_id)
+        elif age_band == Volunteer.AgeBand.ELDER:
+            elders[team_id].add(volunteer_id)
         groups_at_event[event_id].add(group)
         event_team[event_id] = team_id
         metrics[team_id]["volunteer_hours"] += Decimal(hours or 0)
@@ -133,6 +141,10 @@ def collect_metrics(challenge: Challenge) -> dict:
         metrics[team_id]["verified_participant"] = Decimal(len(volunteers))
     for team_id, volunteers in recruits.items():
         metrics[team_id]["new_recruit"] = Decimal(len(volunteers))
+    for team_id, volunteers in young.items():
+        metrics[team_id]["young_participant"] = Decimal(len(volunteers))
+    for team_id, volunteers in elders.items():
+        metrics[team_id]["elder_participant"] = Decimal(len(volunteers))
     for event_id, groups in groups_at_event.items():
         if Volunteer.Group.LEARNER in groups and Volunteer.Group.RESIDENT in groups:
             metrics[event_team[event_id]]["mixed_turnout"] += 1
@@ -251,9 +263,18 @@ class Scoreboard:
                 continue
             count = metric_value(team_metrics, rule.metric, category.id)
             points = count * rule.points
+            capped = rule.points_cap is not None and points > rule.points_cap
+            if capped:
+                points = rule.points_cap
             total += points
             lines.append(
-                {"label": rule.label, "count": money(count), "points": money(points), "bonus": False}
+                {
+                    "label": rule.label,
+                    "count": money(count),
+                    "points": money(points),
+                    "bonus": False,
+                    "capped": capped,
+                }
             )
         for threshold in category.thresholds.all():
             reached = metric_value(team_metrics, threshold.metric, category.id) >= threshold.value
@@ -400,6 +421,16 @@ class Scoreboard:
         """{team id: [Badge]} for every badge a team currently qualifies for."""
 
         badges = list(Badge.objects.filter(challenge=self.challenge))
+        blocked = {team.id: {team.managed_by_id} for team in self.teams}
+        for team_id, user_id in TeamAdmin.objects.filter(participant_id__in=blocked).values_list(
+            "participant_id", "user_id"
+        ):
+            blocked[team_id].add(user_id)
+        tallies: dict = defaultdict(lambda: [0, 0])
+        for vote in BadgeVote.objects.filter(badge__challenge=self.challenge):
+            if vote.judge_id in blocked.get(vote.team_id, ()):
+                continue
+            tallies[(vote.badge_id, vote.team_id)][0 if vote.awarded else 1] += 1
         unlocks: dict = defaultdict(list)
         for category in self.categories:
             for threshold in category.thresholds.all():
@@ -409,6 +440,11 @@ class Scoreboard:
         for team in self.teams:
             team_metrics = self.metrics.get(team.id, {})
             for badge in badges:
+                if badge.awarded_by == Badge.AwardedBy.JUDGES:
+                    yes, no = tallies.get((badge.id, team.id), (0, 0))
+                    if yes > no:
+                        earned[team.id].append(badge)
+                    continue
                 own = bool(badge.metric) and metric_value(team_metrics, badge.metric) >= badge.value > 0
                 unlocked = any(
                     metric_value(team_metrics, threshold.metric, category_id) >= threshold.value

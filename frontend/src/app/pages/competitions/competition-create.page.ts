@@ -521,6 +521,9 @@ function presetKind(preset: Preset): PresetKind {
                   @if (scoringLocked()) {
                     Official scoring is fixed. These categories and point values
                     cannot be changed after the competition is created.
+                  } @else if (selectedPreset() === 'clean_and_proud') {
+                    Each row is a measure for the challenge. Change the name, the points,
+                    or how it is scored. Add or remove rows the same way as a family board.
                   } @else if (pointsTable()) {
                     Each row is a scoring criterion. The table accumulates what people
                     achieve on it. Leave “per unit” at 1 to add the number they enter.
@@ -633,7 +636,13 @@ function presetKind(preset: Preset): PresetKind {
               <div class="add-score">
                 <ion-button fill="outline" type="button" (click)="addDraft()">
                   <ion-icon slot="start" name="add-outline" />
-                  {{ pointsTable() || isCustom() ? 'Add scoring criterion' : 'Add scoring type' }}
+                  {{
+                    selectedPreset() === 'clean_and_proud'
+                      ? 'Add measure'
+                      : pointsTable() || isCustom()
+                        ? 'Add scoring criterion'
+                        : 'Add scoring type'
+                  }}
                 </ion-button>
               </div>
               }
@@ -1697,6 +1706,7 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
     this.presets().filter((preset) => {
       if (presetKind(preset) === 'sport') return false;
       if (preset.key === 'kids' && !this.releases.isOpen('kids')) return false;
+      if (preset.key === 'clean_and_proud' && !this.releases.isOpen('cleanup')) return false;
       return true;
     }),
   );
@@ -2034,6 +2044,9 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
         this.form.controls.name.setValue('Our family');
       }
     }
+    if (key === 'clean_and_proud' && !this.form.controls.name.value?.trim()) {
+      this.form.controls.name.setValue('Clean & Proud Challenge');
+    }
   }
 
   setCustomMode(mode: 'points' | 'versus'): void {
@@ -2155,6 +2168,8 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
         return 'Official scoring';
       case 'home':
         return 'Official scoring';
+      case 'community':
+        return 'Clean-up challenge';
       case 'custom':
         return 'Define scoring yourself';
       default:

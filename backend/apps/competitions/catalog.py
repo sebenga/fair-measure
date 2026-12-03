@@ -1008,35 +1008,6 @@ CATALOG: dict[str, dict] = {
         tiebreakers=["recent"],
         table_mode="points",
     ),
-    "cleaning": _sport(
-        label="Cleaning rota",
-        icon="water-outline",
-        sport="",
-        kind="home",
-        contest_type="accumulation",
-        participant_type="individual",
-        formats_allowed=["league"],
-        locked=False,
-        lock_when_started=True,
-        description=(
-            "Dishes are 2, the bathroom is 5, and laundry is 3. Finishing on time "
-            "adds a bonus. Each task's points are described on the league page. "
-            "Scoring locks once the week starts. The highest total ranks first "
-            "for the week and across the season."
-        ),
-        win_condition="highest_total",
-        accumulation_ranking="highest_first",
-        score_types=[
-            {"key": "dishes", "label": "Dishes", "value": 2, "affects_score": True, "description": "Washed and put away."},
-            {"key": "bathroom", "label": "Bathroom", "value": 5, "affects_score": True, "description": "Sink, toilet, and floor."},
-            {"key": "laundry", "label": "Laundry", "value": 3, "affects_score": True, "description": "Washed, dried, and folded."},
-            {"key": "on-time", "label": "On time", "value": 1, "affects_score": True, "description": "Finished on the day it was due."},
-        ],
-        match_structure=[{"unit": "week", "count": 1}],
-        league_points={"win": 0, "draw": 0, "loss": 0},
-        tiebreakers=["score_for"],
-        table_mode="points",
-    ),
     "kids": _sport(
         label="Fair Measure Kids",
         icon="happy-outline",
@@ -1102,11 +1073,11 @@ CATALOG: dict[str, dict] = {
         locked=False,
         lock_when_started=False,
         description=(
-            "A community clean-up competition for schools, community groups, churches, "
-            "sports clubs and businesses. Teams of any size earn points for verified "
-            "turnout, cleaned sites, recycling, co-operation, lasting projects, "
-            "presentation and creativity. 100 points by default, and organisers can "
-            "change every weight, rule and threshold."
+            "A 4 to 6 week community clean-up for schools, community groups, churches, "
+            "sports clubs and businesses. Teams of 5 to 15 people, each with a school "
+            "and a community partner, earn points for cleaned sites, recycling, "
+            "turnout, co-operation, lasting projects, presentation and creativity. "
+            "100 points by default, and organisers can change every weight, rule and threshold."
         ),
         win_condition="highest_total",
         accumulation_ranking="highest_first",
@@ -1119,8 +1090,9 @@ CATALOG: dict[str, dict] = {
             {
                 "name": "Phases",
                 "description": (
-                    "Registration and before photos, then the clean-ups, then after "
-                    "photos and presentations, then judging and prize-giving."
+                    "Week 1 is registration and the before photos. Weeks 2 to 5 are the "
+                    "clean-ups. Week 6 is the after photos and the presentations, then "
+                    "judging and prize-giving."
                 ),
             },
             {

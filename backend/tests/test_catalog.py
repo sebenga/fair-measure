@@ -865,37 +865,6 @@ def test_kpi_locks_after_start_and_uses_recent_activity(api):
     assert locked.status_code == 403
 
 
-def test_cleaning_describes_tasks_and_locks_after_start(api):
-    competition, p = _open(api, "cleaning", ["Ada", "Bo"])
-    detail = api.get(f"/api/v1/competitions/{competition.id}")
-    bathroom = next(item for item in detail.data["scoring_categories"] if item["code"] == "bathroom")
-    assert "Sink" in bathroom["description"]
-    week = _play(
-        competition,
-        [
-            (p["Ada"], [("dishes", 1, 0), ("bathroom", 1, 0), ("on-time", 1, 0)]),
-            (p["Bo"], [("laundry", 1, 0)]),
-        ],
-    )
-    assert _score(week, "Ada") == Decimal("8")
-    assert _score(week, "Bo") == Decimal("3")
-    assert _order(competition)[0] == "Ada"
-    edited = api.patch(
-        f"/api/v1/competitions/{competition.id}/scoring-categories/{bathroom['id']}",
-        {"points": "9"},
-        format="json",
-    )
-    assert edited.status_code == 200
-    started = api.patch(f"/api/v1/competitions/{competition.id}", {"status": "active"}, format="json")
-    assert started.status_code == 200
-    locked = api.patch(
-        f"/api/v1/competitions/{competition.id}/scoring-categories/{bathroom['id']}",
-        {"points": "1"},
-        format="json",
-    )
-    assert locked.status_code == 403
-
-
 def test_soccer_variants_set_how_many_start_and_the_minimum_squad(api):
     from apps.competitions.serializers import squad_size_for
 

@@ -122,7 +122,7 @@ def sport_is_live(key: str) -> bool:
     from apps.competitions.presets import PRESETS
 
     preset = PRESETS.get(key)
-    # KPI, cleaning and custom are the core product, not a sport to roll out.
+    # KPI, custom and community challenges are the core product, not a sport to roll out.
     if preset is not None and preset.get("kind", "sport") != "sport":
         return True
     return bool(settings.RELEASES_SPORTS_LIVE_BY_DEFAULT)

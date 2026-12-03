@@ -14,7 +14,8 @@ export type FeatureKey =
   | 'pilot'
   | 'partnerships'
   | 'horses'
-  | 'kids';
+  | 'kids'
+  | 'cleanup';
 
 export interface ReleaseState {
   features: Partial<Record<FeatureKey, boolean>>;
@@ -79,6 +80,7 @@ const OPTIMISTIC: Record<FeatureKey, boolean> = {
   partnerships: true,
   horses: false,
   kids: true,
+  cleanup: true,
 };
 
 @Injectable({ providedIn: 'root' })

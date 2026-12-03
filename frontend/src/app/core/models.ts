@@ -890,7 +890,7 @@ export interface ReactionResult {
   reaction_count: number;
 }
 
-export type PresetKind = 'sport' | 'work' | 'home' | 'custom';
+export type PresetKind = 'sport' | 'work' | 'home' | 'community' | 'custom';
 
 export type TableMode = 'points' | 'head_to_head';
 
@@ -972,6 +972,11 @@ export function squadSizeOf(competition: {
 export function isKidsBoard(competition: { settings_json?: Record<string, unknown> }): boolean {
   const settings = competition.settings_json ?? {};
   return settings['preset'] === 'kids' || Boolean(settings['kids']);
+}
+
+/** A Clean & Proud Challenge. It has its own screens in place of the match table. */
+export function isCleanupChallenge(competition: { settings_json?: Record<string, unknown> }): boolean {
+  return competition.settings_json?.['preset'] === 'clean_and_proud';
 }
 
 /**

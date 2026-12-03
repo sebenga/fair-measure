@@ -55,6 +55,7 @@ urlpatterns = [
     path(f"{BASE}/judges/<uuid:judge_id>", views.JudgeDetailView.as_view(), name="cleanup-judge"),
     path(f"{BASE}/judging", views.JudgingView.as_view(), name="cleanup-judging"),
     path(f"{BASE}/judging/scores", views.JudgeScoreView.as_view(), name="cleanup-judge-score"),
+    path(f"{BASE}/judging/badges", views.JudgeBadgeView.as_view(), name="cleanup-judge-badge"),
     path(f"{BASE}/audit", views.AuditView.as_view(), name="cleanup-audit"),
     path(f"{BASE}/results/finalise", views.ResultsFinalView.as_view(), name="cleanup-results-final"),
     path(f"{BASE}/results/reopen", views.ResultsReopenView.as_view(), name="cleanup-results-reopen"),

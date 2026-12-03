@@ -27,7 +27,14 @@ import { ReleasesService } from '../../core/releases.service';
 import { DemoGuideService } from '../../core/demo-guide.service';
 import { extractErrorMessage } from '../../core/error-message';
 import type { CompetitionDetail, TeamPick } from '../../core/models';
-import { isKidsBoard, isPointsTable, kidsHidesRanking, pointsByVoting, showsFantasy } from '../../core/models';
+import {
+  isCleanupChallenge,
+  isKidsBoard,
+  isPointsTable,
+  kidsHidesRanking,
+  pointsByVoting,
+  showsFantasy,
+} from '../../core/models';
 import { registerKidsIcons } from '../../core/kids-ui';
 import { RealtimeService, competitionRoom } from '../../core/realtime.service';
 import { CompetitionCupComponent } from './tabs/competition-cup.component';
@@ -113,6 +120,12 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
             <ion-button (click)="openKids()">
               <ion-icon slot="start" name="happy-outline" aria-hidden="true" />
               Kids
+            </ion-button>
+          }
+          @if (isCleanup() && releases.isOpen('cleanup')) {
+            <ion-button (click)="openCleanup()">
+              <ion-icon slot="start" name="leaf-outline" aria-hidden="true" />
+              Challenge
             </ion-button>
           }
           @if (canManage()) {
@@ -1083,6 +1096,15 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
 
   openKids(): void {
     void this.router.navigate(['/tabs/competitions', this.competitionId, 'kids']);
+  }
+
+  isCleanup(): boolean {
+    const competition = this.competition();
+    return competition ? isCleanupChallenge(competition) : false;
+  }
+
+  openCleanup(): void {
+    void this.router.navigate(['/tabs/competitions', this.competitionId, 'cleanup']);
   }
 
   openSquad(): void {

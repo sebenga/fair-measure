@@ -79,7 +79,13 @@ def cid(api) -> str:
 
 
 def register(client, cid: str, name: str, **extra) -> str:
-    response = client.post(f"{BASE}/{cid}/teams", {"name": name, **extra}, format="json")
+    body = {
+        "name": name,
+        "school_name": "Orlando High",
+        "community_partner": "Orlando Residents",
+        **extra,
+    }
+    response = client.post(f"{BASE}/{cid}/teams", body, format="json")
     assert response.status_code == 201, response.data
     return response.data["team"]["id"]
 
@@ -141,18 +147,20 @@ def test_default_template_is_seeded_with_the_published_rules(db):
     assert template.is_default
     categories = {item["key"]: item for item in template.config["categories"]}
     assert {key: item["weight"] for key, item in categories.items()} == {
-        "participation": 25,
-        "area": 15,
-        "recyclables": 15,
+        "area": 20,
+        "recyclables": 20,
+        "participation": 15,
         "cooperation": 10,
-        "lasting": 10,
+        "lasting": 15,
         "presentation": 10,
-        "creativity": 15,
+        "creativity": 10,
     }
     assert sum(item["weight"] for item in categories.values()) == 100
-    assert [item["value"] for item in categories["participation"]["thresholds"]] == [
-        25, 50, 100, 250, 500, 1000,
-    ]
+    assert categories["recyclables"]["scaling"] == "direct"
+    caps = {rule["key"]: rule["points_cap"] for rule in categories["recyclables"]["rules"]}
+    assert caps == {"kg": 16, "sorted": 4}
+    assert template.config["team_size_min"] == 5 and template.config["team_size_max"] == 15
+    assert template.config["minimum_targets"] == {"teams": 10, "participants": 150}
     assert {item["kind"] for item in categories.values()} == {"measured", "judged"}
 
 
@@ -161,33 +169,38 @@ def test_creating_from_the_template_copies_rules_and_defaults_the_season(api, ci
     assert challenge.area == "Ward 12, Soweto"
     competition = challenge.competition
     assert competition.settings_json["preset"] == "clean_and_proud"
-    assert competition.ends_on - competition.starts_on == timedelta(weeks=5)
+    assert competition.ends_on - competition.starts_on == timedelta(weeks=6)
 
     setup = api.get(f"{BASE}/{cid}/scoring").data
     assert setup["total_weight"] == 100
     assert len(setup["categories"]) == 7
     names = {badge["name"] for badge in setup["badges"]}
-    assert {
+    assert names == {
         "First Clean-Up",
         "100 kg Recycled",
         "500 kg Recycled",
-        "50 Volunteers",
-        "100 Volunteers",
-        "500 Volunteers: Community Movement",
-        "1000 Volunteers",
         "School + Community Partnership",
         "Area Transformed",
         "Lasting Legacy",
-    } <= names
+    }
+    assert next(badge["awarded_by"] for badge in setup["badges"] if badge["key"] == "area-transformed") == "judges"
     awards = {award["name"] for award in api.get(f"{BASE}/{cid}/leaderboard").data["awards"]}
     assert awards == {
         "Overall winner",
         "Best Transformation",
         "Most Recycled",
-        "Most People",
         "Most Creative",
         "Best School-Community Partnership",
     }
+    home = api.get(f"{BASE}/{cid}/home").data
+    people_counter = next(row for row in home["counters"] if row["key"] == "participants")
+    assert people_counter["minimum"] == 150 and people_counter["target"] == 150
+    assert home["milestones"][0]["key"] == "volunteers-50" and home["milestones"][0]["reached"] is False
+    measures = {item["key"]: item for item in home["measures"]}
+    assert [item["points"] for item in home["measures"]] == [20, 20, 15, 10, 15, 10, 10]
+    assert all(item["id"] for item in home["measures"])
+    assert "same GPS spot" in measures["area"]["how"]
+    assert "stopping at 16" in measures["recyclables"]["how"]
 
 
 def test_the_standard_create_endpoint_also_builds_a_challenge(api):
@@ -202,13 +215,47 @@ def test_the_standard_create_endpoint_also_builds_a_challenge(api):
     assert home.data["challenge"]["phase"] == "registration"
 
 
+def test_create_form_can_edit_the_starter_measures(api):
+    created = api.post(
+        "/api/v1/competitions",
+        {
+            "name": "Edited measures",
+            "preset": "clean_and_proud",
+            "format": "league",
+            "scoring_categories": [
+                {
+                    "name": "Area transformed",
+                    "code": "area",
+                    "points": "18",
+                    "description": "Before and after from the same spot.",
+                    "affects_score": True,
+                },
+                {
+                    "name": "Water saving",
+                    "points": "8",
+                    "description": "A team shows a new way to save water.",
+                    "affects_score": True,
+                },
+            ],
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    measures = {item["key"]: item for item in api.get(f"{BASE}/{created.data['id']}/home").data["measures"]}
+    assert set(measures) == {"area", "water-saving"}
+    assert measures["area"]["points"] == 18
+    assert measures["area"]["how"] == "Before and after from the same spot."
+    assert measures["water-saving"]["points"] == 8
+    assert "creativity" not in measures
+
+
 # -- scoring ----------------------------------------------------------------
 
 
 def test_people_only_count_once_the_event_is_verified(api, cid, team_id, manager):
     client = client_for(manager)
     event_id = start_event(client, cid, team_id)
-    assert check_in(client, cid, event_id, people(3)).status_code == 201
+    assert check_in(client, cid, event_id, people(5)).status_code == 201
     assert api.get(f"{BASE}/{cid}/home").data["totals"]["participants"] == 0
 
     # No group photo, no submission.
@@ -222,70 +269,89 @@ def test_people_only_count_once_the_event_is_verified(api, cid, team_id, manager
 
     api.post(f"{BASE}/{cid}/events/{event_id}/review", {"decision": "approve"}, format="json")
     totals = api.get(f"{BASE}/{cid}/home").data["totals"]
-    assert totals["participants"] == 3
-    assert totals["hours"] == 6.0
+    assert totals["participants"] == 5
+    assert totals["hours"] == 10.0
     assert totals["events"] == 1
 
 
 def test_the_same_person_at_two_events_is_one_participant(api, cid, team_id, manager):
-    verified_event(api, manager, cid, team_id, people(4))
+    verified_event(api, manager, cid, team_id, people(5))
     verified_event(api, manager, cid, team_id, people(6), title="Second clean-up")
     row = score_of(api, cid, team_id)
     assert row["participants"] == 6
-    assert row["hours"] == 20.0
+    assert row["hours"] == 22.0
 
 
-def test_more_people_means_more_points_with_no_cap(api, cid, manager, other_user):
-    big = register(client_for(manager), cid, "Big turnout")
+def test_a_fuller_team_scores_more_until_the_roster_is_full(api, cid, manager, other_user):
+    captain = client_for(manager)
+    big = register(captain, cid, "Full turnout")
     small = register(client_for(other_user), cid, "Small turnout")
-    verified_event(api, manager, cid, big, people(30))
-    verified_event(api, other_user, cid, small, people(10))
+    draft = start_event(captain, cid, big)
+    assert check_in(captain, cid, draft, people(15)).status_code == 201
+    refused = check_in(captain, cid, draft, [{"name": "One too many"}])
+    assert refused.status_code == 400
+    assert "15" in json.dumps(refused.data)
+
+    verified_event(api, manager, cid, big, people(15))
+    verified_event(api, other_user, cid, small, people(5))
 
     board = Scoreboard(Challenge.objects.get(competition_id=cid))
     big_row, small_row = board.row_for(big), board.row_for(small)
-    # 30 people at one point each, plus the bonus for passing 25.
-    assert big_row["categories"]["participation"]["raw"] == 35.0
-    assert small_row["categories"]["participation"]["raw"] == 10.0
-    # The leading team takes the full 25; the other earns its share.
-    assert big_row["categories"]["participation"]["score"] == 25.0
-    assert small_row["categories"]["participation"]["score"] == pytest.approx(7.14, abs=0.01)
+    # 15 people plus two hours each at a quarter point. The smaller team is the same shape.
+    assert big_row["categories"]["participation"]["raw"] == 22.5
+    assert small_row["categories"]["participation"]["raw"] == 7.5
+    assert big_row["categories"]["participation"]["score"] == 15.0
+    assert small_row["categories"]["participation"]["score"] == 5.0
     assert big_row["rank"] == 1 and small_row["rank"] == 2
 
-    # Growing the small team past the big one flips the lead: nothing is capped.
-    verified_event(api, other_user, cid, small, people(60, "Recruit"), title="Bigger again")
+    # Hours can still overtake a full roster: a long clean-up by the smaller team.
+    verified_event(
+        api, other_user, cid, small, people(5), title="All day", duration_minutes=14 * 60
+    )
     assert score_of(api, cid, small)["rank"] == 1
 
 
 def test_direct_scaling_counts_raw_points(api, cid, team_id, manager):
-    verified_event(api, manager, cid, team_id, people(40))
+    verified_event(api, manager, cid, team_id, people(5))
     setup = api.get(f"{BASE}/{cid}/scoring").data
     participation = next(item for item in setup["categories"] if item["key"] == "participation")
     api.patch(
         f"{BASE}/{cid}/categories/{participation['id']}", {"scaling": "direct"}, format="json"
     )
-    assert score_of(api, cid, team_id)["scores"]["participation"] == 45.0
+    # Five people and ten hours, counted as typed rather than scaled to the weight.
+    assert score_of(api, cid, team_id)["scores"]["participation"] == 7.5
 
 
-def test_threshold_bonus_unlocks_a_badge_and_follows_edits(api, cid, team_id, manager):
-    verified_event(api, manager, cid, team_id, people(25))
-    team = api.get(f"{BASE}/{cid}/teams/{team_id}").data
-    earned = {badge["key"] for badge in team["badges"] if badge["earned"]}
-    assert {"first-cleanup", "volunteers-25"} <= earned
-    assert "volunteers-50" not in earned
+def test_a_threshold_bonus_unlocks_a_badge_and_follows_edits(api, cid, team_id, manager):
+    badge = api.post(
+        f"{BASE}/{cid}/badges",
+        {"name": "Five out", "metric": "", "value": "0"},
+        format="json",
+    )
+    assert badge.status_code == 201, badge.data
+    badge_id = next(item["id"] for item in badge.data["badges"] if item["name"] == "Five out")
     participation = next(
-        item for item in team["score"]["categories"] if item["key"] == "participation"
+        item for item in api.get(f"{BASE}/{cid}/scoring").data["categories"] if item["key"] == "participation"
     )
-    assert any(line["bonus"] and line["points"] == 5.0 for line in participation["lines"])
+    added = api.post(
+        f"{BASE}/{cid}/categories/{participation['id']}/thresholds",
+        {"metric": "verified_participant", "value": "5", "bonus_points": "2", "badge_id": badge_id},
+        format="json",
+    )
+    assert added.status_code == 201, added.data
+    verified_event(api, manager, cid, team_id, people(5))
+    team = api.get(f"{BASE}/{cid}/teams/{team_id}").data
+    earned = {item["name"] for item in team["badges"] if item["earned"]}
+    assert "Five out" in earned and "First Clean-Up" in earned
+    lines = next(item for item in team["score"]["categories"] if item["key"] == "participation")["lines"]
+    assert any(line["bonus"] and line["points"] == 2.0 for line in lines)
 
-    # The organiser raises the first threshold; the badge is no longer earned.
-    threshold = Threshold.objects.get(
-        category__challenge__competition_id=cid, metric="verified_participant", value=25
-    )
+    threshold = Threshold.objects.get(category__challenge__competition_id=cid, value=5)
     changed = api.patch(
-        f"{BASE}/{cid}/thresholds/{threshold.id}", {"value": "40", "bonus_points": "8"}, format="json"
+        f"{BASE}/{cid}/thresholds/{threshold.id}", {"value": "8", "bonus_points": "2"}, format="json"
     )
     assert changed.status_code == 200, changed.data
-    assert not BadgeAward.objects.filter(team_id=team_id, badge__key="volunteers-25").exists()
+    assert not BadgeAward.objects.filter(team_id=team_id, badge__name="Five out").exists()
     assert ScoreAudit.objects.filter(challenge__competition_id=cid, action="threshold.updated").exists()
 
 
@@ -327,9 +393,11 @@ def test_recycling_needs_proof_and_counts_after_approval(api, cid, team_id, mana
     assert {item["key"]: item["kg"] for item in totals["materials"]}["plastic"] == 70.0
     team = api.get(f"{BASE}/{cid}/teams/{team_id}").data
     recyclables = next(item for item in team["score"]["categories"] if item["key"] == "recyclables")
-    # 110.5 kg, plus a quarter point for each of the 70 sorted kg, plus the 100 kg bonus.
-    assert recyclables["raw"] == 138.0
-    assert "recycled-100" in {badge["key"] for badge in team["badges"] if badge["earned"]}
+    # 1 point per kg up to 16, plus a quarter point per sorted kg up to 4.
+    assert recyclables["raw"] == 20.0
+    assert any(line["capped"] for line in recyclables["lines"])
+    earned = {badge["key"] for badge in team["badges"] if badge["earned"]}
+    assert "recycled-100" in earned and "recycled-500" not in earned
 
 
 def submit_site_photo(client, cid, team_id, owner, kind, when, where=SPOT, **extra):
@@ -382,7 +450,7 @@ def test_a_site_counts_with_matching_before_and_after_photos(api, cid, team_id, 
     gallery = api.get(f"{BASE}/{cid}/gallery").data
     assert len(gallery["transformations"]) == 1
     assert gallery["transformations"][0]["distance_m"] < 150
-    assert score_of(api, cid, team_id)["scores"]["area"] == 15.0
+    assert score_of(api, cid, team_id)["scores"]["area"] == 20.0
 
 
 def test_before_and_after_photos_need_gps_and_a_time(api, cid, team_id, manager):
@@ -406,10 +474,15 @@ def test_an_after_photo_dated_before_the_before_photo_does_not_count(api, cid, t
     assert api.get(f"{BASE}/{cid}/home").data["totals"]["sites"] == 0
 
 
-def test_awareness_cooperation_and_lasting_impact_points(api, cid, manager):
+def test_young_people_elders_cooperation_and_lasting_impact(api, cid, manager):
     client = client_for(manager)
     team_id = register(
-        client, cid, "Thabo Primary", team_type="school", community_partner="Ward 12 Residents"
+        client,
+        cid,
+        "Thabo Primary",
+        team_type="school",
+        school_name="Thabo Primary",
+        community_partner="Ward 12 Residents",
     )
     verified_event(
         api,
@@ -418,8 +491,10 @@ def test_awareness_cooperation_and_lasting_impact_points(api, cid, manager):
         team_id,
         [
             {"name": "Mr Dube", "group": "educator"},
-            {"name": "Gogo Zulu", "group": "resident"},
+            {"name": "Gogo Zulu", "group": "resident", "age_band": "elder"},
             {"name": "Lerato", "group": "learner", "is_minor": True, "guardian_consent": True, "guardian_name": "Mrs M"},
+            {"name": "Aunt Thembi", "group": "resident"},
+            {"name": "Uncle Vusi", "group": "resident"},
         ],
         is_joint=True,
         partner_name="Ward 12 Residents",
@@ -445,10 +520,11 @@ def test_awareness_cooperation_and_lasting_impact_points(api, cid, manager):
 
     team = api.get(f"{BASE}/{cid}/teams/{team_id}").data
     raw = {item["key"]: item["raw"] for item in team["score"]["categories"]}
-    assert raw["participation"] == 3 + 12 * 0.5 + 0.25
+    # Five people, ten hours, one young person and one elder. Sign-ups do not add.
+    assert raw["participation"] == 8.5
     # Joint event 3, learners with residents 2, ward support 2, partnership 5.
     assert raw["cooperation"] == 12.0
-    assert raw["lasting"] == 10.0
+    assert raw["lasting"] == 15.0
     earned = {badge["key"] for badge in team["badges"] if badge["earned"]}
     assert {"partnership", "lasting-legacy"} <= earned
 
@@ -541,11 +617,14 @@ def test_photos_stay_private_when_a_child_has_no_guardian_consent(api, anon_api,
         team_id,
         [
             {"name": "Adult One"},
+            {"name": "Adult Two"},
+            {"name": "Adult Three"},
+            {"name": "Adult Four"},
             {"name": "Zanele", "is_minor": True, "guardian_consent": False, "guardian_name": "Mr Mokoena"},
         ],
     )
     # The child still counts: consent is about photos, not about taking part.
-    assert anon_api.get(f"{BASE}/{cid}/home").data["totals"]["participants"] == 2
+    assert anon_api.get(f"{BASE}/{cid}/home").data["totals"]["participants"] == 5
     assert anon_api.get(f"{BASE}/{cid}/gallery").data["items"] == []
     public_team = anon_api.get(f"{BASE}/{cid}/teams/{team_id}").data
     assert public_team["events"][0]["group_photo"] is None
@@ -585,10 +664,11 @@ def test_qr_self_check_in_and_its_limits(api, anon_api, cid, team_id, manager):
         f"/api/v1/cleanup/checkin/{code}", {"name": "Thabo", "is_minor": True}, format="json"
     )
     assert child.status_code == 400
-    assert CheckIn.objects.get(event_id=event_id).method == "qr"
+    assert CheckIn.objects.get(event_id=event_id, volunteer__name="Nomsa Dlamini").method == "qr"
     assert anon_api.get("/api/v1/cleanup/checkin/not-a-real-code").status_code == 404
 
     # Once the clean-up is sent for review the QR code stops working.
+    assert check_in(client, cid, event_id, people(4, "Helper")).status_code == 201
     client.patch(f"{BASE}/{cid}/events/{event_id}", {"group_photo_id": photo(manager)}, format="json")
     client.post(f"{BASE}/{cid}/events/{event_id}/submit")
     late = anon_api.post(f"/api/v1/cleanup/checkin/{code}", {"name": "Latecomer"}, format="json")
@@ -693,7 +773,7 @@ def test_only_appointed_judges_score_and_never_their_own_team(api, cid, team_id,
     body = {
         "team_id": team_id,
         "category_id": category_id,
-        "scores": {"originality": 5, "waste": 5, "message": 5},
+        "scores": {"originality": 4, "waste": 3, "message": 3},
     }
     url = f"{BASE}/{cid}/judging/scores"
     # The organiser is not a judge unless appointed, and the team's manager is not one either.
@@ -737,7 +817,7 @@ def test_every_score_change_is_in_the_audit_trail(api, cid, team_id, manager, ju
     assert update["before"]["total"] == 3.0 and update["after"]["total"] == 10.0
     assert by_action["judge_score.created"]
     weight = by_action["category.updated"][0]
-    assert weight["before"]["weight"] == 15.0 and weight["after"]["weight"] == 20.0
+    assert weight["before"]["weight"] == 10.0 and weight["after"]["weight"] == 20.0
     assert by_action["rule.updated"][0]["after"]["points"] == 2.0
     assert by_action["phase.changed"]
 
@@ -749,8 +829,8 @@ def test_every_score_change_is_in_the_audit_trail(api, cid, team_id, manager, ju
 def test_final_results_award_trophies_and_lock_changes(api, cid, manager, other_user, judge):
     crowd = register(client_for(manager), cid, "Crowd pullers")
     recyclers = register(client_for(other_user), cid, "Recyclers")
-    verified_event(api, manager, cid, crowd, people(20))
-    verified_event(api, other_user, cid, recyclers, people(4))
+    verified_event(api, manager, cid, crowd, people(15))
+    verified_event(api, other_user, cid, recyclers, people(5))
     entry = client_for(other_user).post(
         f"{BASE}/{cid}/teams/{recyclers}/recycling",
         {"material": "cans", "kg": "80", "proof_id": photo(other_user)},
@@ -762,9 +842,9 @@ def test_final_results_award_trophies_and_lock_changes(api, cid, manager, other_
     final = api.post(f"{BASE}/{cid}/results/finalise")
     assert final.status_code == 200, final.data
     awards = {award["key"]: award for award in final.data["awards"]}
-    assert awards["most-people"]["winner_name"] == "Crowd pullers"
-    assert awards["most-people"]["value"] == 20.0
+    assert "most-people" not in awards
     assert awards["most-recycled"]["winner_name"] == "Recyclers"
+    assert awards["most-recycled"]["value"] == 80.0
     assert awards["most-creative"]["winner_name"] is None
     assert all(award["final"] for award in awards.values())
     assert api.get(f"{BASE}/{cid}/home").data["challenge"]["phase"] == "complete"
@@ -829,12 +909,21 @@ def test_only_organisers_review_and_change_the_rules(api, anon_api, cid, team_id
     assert anon_api.post(review, {"decision": "approve"}, format="json").status_code == 401
 
     setup = api.get(f"{BASE}/{cid}/scoring").data
-    category = setup["categories"][0]
+    category = next(item for item in setup["categories"] if item["rules"])
+    added = api.post(
+        f"{BASE}/{cid}/categories/{category['id']}/thresholds",
+        {"metric": "verified_participant", "value": "5", "bonus_points": "1"},
+        format="json",
+    )
+    threshold_id = next(
+        row["id"]
+        for row in next(item for item in added.data["categories"] if item["id"] == category["id"])["thresholds"]
+    )
     for attempt in (
         client.patch(f"{BASE}/{cid}/categories/{category['id']}", {"weight": "99"}, format="json"),
         client.post(f"{BASE}/{cid}/categories", {"name": "Mine", "weight": "50"}, format="json"),
         client.patch(f"{BASE}/{cid}/rules/{category['rules'][0]['id']}", {"points": "100"}, format="json"),
-        client.patch(f"{BASE}/{cid}/thresholds/{category['thresholds'][0]['id']}", {"value": "1"}, format="json"),
+        client.patch(f"{BASE}/{cid}/thresholds/{threshold_id}", {"value": "1"}, format="json"),
         client.patch(f"{BASE}/{cid}/challenge", {"phase": "judging"}, format="json"),
         client.post(f"{BASE}/{cid}/judges", {"email": manager.email}, format="json"),
         client.get(f"{BASE}/{cid}/review-queue"),
@@ -852,6 +941,7 @@ def test_public_screens_never_carry_a_volunteers_name(api, anon_api, cid, team_i
         [
             {"name": "Nokuthula Mbatha"},
             {"name": "Bongani Jr", "is_minor": True, "guardian_consent": True, "guardian_name": "Thandeka Mbatha"},
+            *people(3, "Helper"),
         ],
     )
     for path in ("home", "leaderboard", "gallery", "report", f"teams/{team_id}", "teams", "scoring"):
@@ -865,7 +955,7 @@ def test_public_screens_never_carry_a_volunteers_name(api, anon_api, cid, team_i
     assert anon_api.get(f"{BASE}/{cid}/teams/{team_id}/volunteers").status_code == 401
     assert anon_api.get(f"{BASE}/{cid}/teams/{team_id}/certificates").status_code == 401
     names = {row["name"] for row in client_for(manager).get(f"{BASE}/{cid}/teams/{team_id}/volunteers").data}
-    assert names == {"Nokuthula Mbatha", "Bongani Jr"}
+    assert {"Nokuthula Mbatha", "Bongani Jr"} <= names
 
 
 def test_private_challenges_are_hidden_from_non_members(api, anon_api, other_user):
@@ -892,6 +982,7 @@ def test_erasing_a_volunteer_removes_the_name_but_keeps_the_count(api, cid, team
         [
             {"name": "Stay Here"},
             {"name": "Please Forget", "is_minor": True, "guardian_consent": True, "guardian_name": "A Parent"},
+            *people(3, "Extra"),
         ],
     )
     client = client_for(manager)
@@ -902,10 +993,12 @@ def test_erasing_a_volunteer_removes_the_name_but_keeps_the_count(api, cid, team
     erased = Volunteer.objects.get(pk=target["id"])
     assert "Forget" not in erased.name and erased.erased_at is not None
     assert not CheckIn.objects.filter(volunteer=erased).exclude(guardian_name="").exists()
-    assert score_of(api, cid, team_id)["participants"] == 2
-    assert [row["name"] for row in client.get(f"{BASE}/{cid}/teams/{team_id}/volunteers").data] == ["Stay Here"]
+    assert score_of(api, cid, team_id)["participants"] == 5
+    names = [row["name"] for row in client.get(f"{BASE}/{cid}/teams/{team_id}/volunteers").data]
+    assert "Stay Here" in names and "Please Forget" not in names and all("Forget" not in name for name in names)
     certificates = client.get(f"{BASE}/{cid}/teams/{team_id}/certificates").data
-    assert [person["name"] for person in certificates["people"]] == ["Stay Here"]
+    certificate_names = [person["name"] for person in certificates["people"]]
+    assert "Stay Here" in certificate_names and "Please Forget" not in certificate_names
 
     # Someone who never checked in is simply deleted.
     extra = client.post(f"{BASE}/{cid}/teams/{team_id}/volunteers", {"name": "Never Came"}, format="json")
@@ -914,10 +1007,10 @@ def test_erasing_a_volunteer_removes_the_name_but_keeps_the_count(api, cid, team
 
 
 def test_report_and_certificates_export_as_pdf(api, anon_api, cid, team_id, manager):
-    verified_event(api, manager, cid, team_id, people(3))
+    verified_event(api, manager, cid, team_id, people(5))
     report = anon_api.get(f"{BASE}/{cid}/report")
     assert report.status_code == 200
-    assert report.data["totals"]["participants"] == 3
+    assert report.data["totals"]["participants"] == 5
     assert report.data["teams"][0]["name"] == "Orlando Eagles"
 
     pdf = anon_api.get(f"{BASE}/{cid}/report.pdf")
@@ -929,11 +1022,11 @@ def test_report_and_certificates_export_as_pdf(api, anon_api, cid, team_id, mana
     assert certificates.status_code == 200
     assert certificates.content.startswith(b"%PDF")
     # One page per person.
-    assert certificates.content.count(b"/Type /Page\n") == 3 or b"/Count 3" in certificates.content
+    assert certificates.content.count(b"/Type /Page\n") == 5 or b"/Count 5" in certificates.content
 
 
 def test_badges_are_copied_per_challenge_and_editable(api, cid):
-    assert Badge.objects.filter(challenge__competition_id=cid).count() == 12
+    assert Badge.objects.filter(challenge__competition_id=cid).count() == 6
     added = api.post(
         f"{BASE}/{cid}/badges",
         {"name": "250 kg Recycled", "metric": "recycled_kg", "value": "250"},
@@ -941,3 +1034,29 @@ def test_badges_are_copied_per_challenge_and_editable(api, cid):
     )
     assert added.status_code == 201, added.data
     assert "250 kg Recycled" in {badge["name"] for badge in added.data["badges"]}
+
+
+def test_a_team_must_name_its_school_and_community_partner(api, cid, manager):
+    refused = client_for(manager).post(f"{BASE}/{cid}/teams", {"name": "Just us"}, format="json")
+    assert refused.status_code == 400
+    detail = json.dumps(refused.data)
+    assert "school" in detail and "community" in detail
+
+
+def test_judges_award_area_transformed_by_comparing_the_photos(api, cid, team_id, manager, judge, judging):
+    badge_id = next(badge["id"] for badge in api.get(f"{BASE}/{cid}/scoring").data["badges"] if badge["key"] == "area-transformed")
+    url = f"{BASE}/{cid}/judging/badges"
+    body = {"team_id": team_id, "badge_id": badge_id, "awarded": True}
+    assert client_for(manager).post(url, body, format="json").status_code == 403
+    awarded = client_for(judge).post(url, body, format="json")
+    assert awarded.status_code == 200, awarded.data
+    earned = {badge["key"] for badge in api.get(f"{BASE}/{cid}/teams/{team_id}").data["badges"] if badge["earned"]}
+    assert "area-transformed" in earned
+
+    # The team's own manager, even once appointed, cannot award it to themselves.
+    api.post(f"{BASE}/{cid}/judges", {"email": manager.email}, format="json")
+    assert client_for(manager).post(url, body, format="json").status_code == 403
+    withheld = client_for(judge).post(url, {**body, "awarded": False}, format="json")
+    assert withheld.status_code == 200
+    earned = {badge["key"] for badge in api.get(f"{BASE}/{cid}/teams/{team_id}").data["badges"] if badge["earned"]}
+    assert "area-transformed" not in earned

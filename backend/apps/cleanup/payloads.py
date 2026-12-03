@@ -30,6 +30,7 @@ from .scoring import Scoreboard, money, provisional_awards, site_pairs, stretch_
 from .services import is_judge, is_organiser, managed_team_ids, photo_hold_event_ids
 
 COUNTER_LABELS = [
+    ("teams", "Teams", "teams"),
     ("participants", "People taking part", "people"),
     ("recycled_kg", "Recycled", "kg"),
     ("sites", "Sites cleaned", "sites"),
@@ -114,6 +115,7 @@ def checkin_data(row: CheckIn) -> dict:
         "name": row.volunteer.name,
         "group": row.volunteer.group,
         "is_minor": row.volunteer.is_minor,
+        "age_band": row.volunteer.age_band,
         "guardian_consent": row.guardian_consent,
         "guardian_name": row.guardian_name,
         "method": row.method,
@@ -198,6 +200,9 @@ def challenge_data(challenge: Challenge) -> dict:
         "prizes": challenge.prizes or [],
         "materials": challenge.materials or [],
         "stretch_targets": challenge.stretch_targets or {},
+        "minimum_targets": challenge.minimum_targets or {},
+        "team_size_min": challenge.team_size_min,
+        "team_size_max": challenge.team_size_max,
         "site_match_metres": challenge.site_match_metres,
         "highlight_video_url": challenge.highlight_video_url,
         "results_final": challenge.results_final,
@@ -232,6 +237,7 @@ def sites_data(challenge: Challenge, pairs: dict | None = None, team=None) -> li
 
 def counters(challenge: Challenge, totals: dict) -> list[dict]:
     targets = challenge.stretch_targets or {}
+    minimums = challenge.minimum_targets or {}
     rows = []
     for key, label, unit in COUNTER_LABELS:
         value = totals[key]
@@ -241,7 +247,29 @@ def counters(challenge: Challenge, totals: dict) -> list[dict]:
                 "label": label,
                 "unit": unit,
                 "value": value,
+                "minimum": minimums.get(key),
                 "target": stretch_target(targets.get(key) or [], float(value)),
+            }
+        )
+    return rows
+
+
+def milestones(challenge: Challenge, totals: dict) -> list[dict]:
+    """Ward milestones, such as 50 verified volunteers. Separate from team badges."""
+
+    rows = []
+    for item in challenge.milestones or []:
+        current = totals.get(item.get("metric"), 0)
+        value = float(item.get("value") or 0)
+        rows.append(
+            {
+                "key": item.get("key", ""),
+                "name": item.get("name", ""),
+                "description": item.get("description", ""),
+                "icon": item.get("icon", ""),
+                "value": value,
+                "current": current,
+                "reached": current >= value > 0,
             }
         )
     return rows
@@ -264,6 +292,24 @@ def team_summary(row: dict) -> dict:
     }
 
 
+def measures(challenge: Challenge) -> list[dict]:
+    """Starter measures, with the points and how each one is scored."""
+
+    return [
+        {
+            "id": str(category.id),
+            "key": category.key,
+            "name": category.name,
+            "points": money(category.weight),
+            "how": category.description,
+            "kind": category.kind,
+        }
+        for category in ScoreCategory.objects.filter(challenge=challenge, is_active=True).order_by(
+            "display_order", "name"
+        )
+    ]
+
+
 def home(challenge: Challenge, user) -> dict:
     board = Scoreboard(challenge)
     totals = board.totals()
@@ -277,6 +323,8 @@ def home(challenge: Challenge, user) -> dict:
         "viewer": who,
         "sponsors": sponsors_data(challenge),
         "badges_earned": BadgeAward.objects.filter(badge__challenge=challenge).count(),
+        "milestones": milestones(challenge, totals),
+        "measures": measures(challenge),
     }
     if who["organiser"]:
         data["pending_reviews"] = (
@@ -380,6 +428,7 @@ def scoring_setup(challenge: Challenge) -> dict:
                         "metric": rule.metric,
                         "metric_label": METRICS.get(rule.metric, rule.metric),
                         "points": float(rule.points),
+                        "points_cap": money(rule.points_cap) if rule.points_cap is not None else None,
                         "is_active": rule.is_active,
                     }
                     for rule in category.rules.all()
@@ -408,6 +457,7 @@ def scoring_setup(challenge: Challenge) -> dict:
                 "name": badge.name,
                 "description": badge.description,
                 "icon": badge.icon,
+                "awarded_by": badge.awarded_by,
                 "metric": badge.metric,
                 "value": money(badge.value),
             }
@@ -494,6 +544,7 @@ def team_page(challenge: Challenge, team: Participant, user) -> dict:
                 "name": badge.name,
                 "description": badge.description,
                 "icon": badge.icon,
+                "awarded_by": badge.awarded_by,
                 "earned": badge.id in earned,
                 "earned_at": iso(earned.get(badge.id)),
             }
@@ -575,10 +626,20 @@ def judging(challenge: Challenge, judge) -> dict:
     teams = Participant.objects.filter(
         competition=challenge.competition_id, kind=Participant.Kind.TEAM, is_active=True
     )
+    from .models import Badge, BadgeVote
+
     mine = {
         (score.team_id, score.category_id): score
         for score in JudgeScore.objects.filter(challenge=challenge, judge=judge)
     }
+    judge_badges = list(Badge.objects.filter(challenge=challenge, awarded_by=Badge.AwardedBy.JUDGES))
+    votes = {
+        (vote.team_id, vote.badge_id): vote.awarded
+        for vote in BadgeVote.objects.filter(badge__challenge=challenge, judge=judge)
+    }
+    transformations: dict = {}
+    for pair in gallery(challenge)["transformations"]:
+        transformations.setdefault(pair["team_id"], []).append(pair)
     showcase: dict = {}
     for row in Evidence.objects.filter(
         challenge=challenge,
@@ -606,6 +667,12 @@ def judging(challenge: Challenge, judge) -> dict:
                 "logo_url": team.logo_url,
                 "conflict": manages_team(team, judge),
                 "evidence": showcase.get(team.id, []),
+                "transformations": transformations.get(str(team.id), []),
+                "badges": {
+                    str(badge.id): votes[(team.id, badge.id)]
+                    for badge in judge_badges
+                    if (team.id, badge.id) in votes
+                },
                 "scores": {
                     str(category.id): {
                         "scores": mine[(team.id, category.id)].scores,
@@ -617,6 +684,16 @@ def judging(challenge: Challenge, judge) -> dict:
                 },
             }
             for team in teams
+        ],
+        "badges": [
+            {
+                "id": str(badge.id),
+                "key": badge.key,
+                "name": badge.name,
+                "description": badge.description,
+                "icon": badge.icon,
+            }
+            for badge in judge_badges
         ],
         "judges": Judge.objects.filter(challenge=challenge).count(),
     }

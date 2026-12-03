@@ -1946,7 +1946,23 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         else:
             PointsPolicy.objects.create(competition=competition)
 
-        if custom_categories is not None and (
+        if custom_categories is not None and preset_key == "clean_and_proud":
+            from apps.cleanup.services import apply_measures, challenge_for
+
+            apply_measures(
+                challenge_for(competition),
+                [
+                    {
+                        "name": item["name"],
+                        "description": item.get("description") or "",
+                        "points": item["points"],
+                        "affects_score": item.get("affects_score", True),
+                        "code": item.get("code") or "",
+                    }
+                    for item in custom_categories
+                ],
+            )
+        elif custom_categories is not None and (
             preset_key in (None, "custom") or not _preset_locks_scoring(preset_key)
         ):
             competition.scoring_categories.all().delete()

@@ -63,8 +63,8 @@ class TeamProfileAdmin(admin.ModelAdmin):
 
 @admin.register(models.Volunteer)
 class VolunteerAdmin(admin.ModelAdmin):
-    list_display = ("name", "team", "group", "is_minor", "is_new_recruit", "erased_at")
-    list_filter = ("group", "is_minor")
+    list_display = ("name", "team", "group", "age_band", "is_minor", "is_new_recruit", "erased_at")
+    list_filter = ("group", "age_band", "is_minor")
     search_fields = ("name", "team__name")
     raw_id_fields = ("team", "user")
 

@@ -49,8 +49,22 @@ class ChallengeUpdateSerializer(serializers.Serializer):
     stretch_targets = serializers.DictField(
         child=serializers.ListField(child=serializers.FloatField(min_value=0)), required=False
     )
+    minimum_targets = serializers.DictField(
+        child=serializers.FloatField(min_value=0), required=False
+    )
+    team_size_min = serializers.IntegerField(min_value=1, max_value=100, required=False)
+    team_size_max = serializers.IntegerField(min_value=1, max_value=100, required=False)
     site_match_metres = serializers.IntegerField(min_value=10, max_value=5000, required=False)
     highlight_video_url = serializers.URLField(required=False, allow_blank=True)
+
+    def validate(self, attrs: dict) -> dict:
+        minimum = attrs.get("team_size_min")
+        maximum = attrs.get("team_size_max")
+        if minimum is not None and maximum is not None and minimum > maximum:
+            raise serializers.ValidationError(
+                {"team_size_max": "The largest team must be at least as big as the smallest."}
+            )
+        return attrs
 
     def validate_materials(self, value: list) -> list:
         keys = [item["key"] for item in value]
@@ -94,6 +108,9 @@ class RuleSerializer(serializers.Serializer):
     label = serializers.CharField(max_length=160)
     metric = serializers.CharField(max_length=40, validators=[_metric])
     points = serializers.DecimalField(max_digits=9, decimal_places=3)
+    points_cap = serializers.DecimalField(
+        max_digits=9, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
+    )
     is_active = serializers.BooleanField(required=False)
 
 
@@ -135,11 +152,24 @@ class TeamSerializer(serializers.Serializer):
     motto = serializers.CharField(max_length=160, required=False, allow_blank=True)
     logo_url = serializers.URLField(required=False, allow_blank=True)
 
+    def validate(self, attrs: dict) -> dict:
+        if self.partial:
+            return attrs
+        missing = {}
+        if not (attrs.get("school_name") or "").strip():
+            missing["school_name"] = "Name the school on this team."
+        if not (attrs.get("community_partner") or "").strip():
+            missing["community_partner"] = "Name the community partner on this team."
+        if missing:
+            raise serializers.ValidationError(missing)
+        return attrs
+
 
 class VolunteerSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=120)
     group = serializers.ChoiceField(choices=Volunteer.Group.choices, required=False)
     is_minor = serializers.BooleanField(required=False)
+    age_band = serializers.ChoiceField(choices=Volunteer.AgeBand.choices, required=False)
     is_new_recruit = serializers.BooleanField(required=False)
 
 
@@ -172,6 +202,7 @@ class CheckInSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=120)
     group = serializers.ChoiceField(choices=Volunteer.Group.choices, required=False)
     is_minor = serializers.BooleanField(required=False, default=False)
+    age_band = serializers.ChoiceField(choices=Volunteer.AgeBand.choices, required=False)
     is_new_recruit = serializers.BooleanField(required=False, allow_null=True, default=None)
     guardian_consent = serializers.BooleanField(required=False, allow_null=True, default=None)
     guardian_name = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
@@ -227,6 +258,12 @@ class ReviewSerializer(serializers.Serializer):
 
 class JudgeAddSerializer(serializers.Serializer):
     email = serializers.EmailField()
+
+
+class JudgeBadgeSerializer(serializers.Serializer):
+    team_id = serializers.UUIDField()
+    badge_id = serializers.UUIDField()
+    awarded = serializers.BooleanField()
 
 
 class JudgeScoreSerializer(serializers.Serializer):

@@ -18,6 +18,7 @@ from .defaults import DEFAULT_TEMPLATE, METRICS, PRESET_KEY, TEMPLATE_KEY
 from .models import (
     Award,
     Badge,
+    BadgeVote,
     Challenge,
     ChallengeTemplate,
     CheckIn,
@@ -102,6 +103,10 @@ def bootstrap_challenge(
             "hashtag": config.get("hashtag", ""),
             "materials": config.get("materials", []),
             "stretch_targets": config.get("stretch_targets", {}),
+            "minimum_targets": config.get("minimum_targets", {}),
+            "milestones": config.get("milestones", []),
+            "team_size_min": config.get("team_size_min", 5),
+            "team_size_max": config.get("team_size_max", 15),
             "site_match_metres": config.get("site_match_metres", 150),
         },
     )
@@ -116,6 +121,7 @@ def bootstrap_challenge(
             name=item["name"],
             description=item.get("description", ""),
             icon=item.get("icon", ""),
+            awarded_by=item.get("awarded_by", Badge.AwardedBy.METRIC),
             metric=item.get("metric", ""),
             value=item.get("value", 0),
             display_order=index,
@@ -130,6 +136,7 @@ def bootstrap_challenge(
             description=item.get("description", ""),
             weight=item["weight"],
             kind=item.get("kind", ScoreCategory.Kind.MEASURED),
+            scaling=item.get("scaling", ScoreCategory.Scaling.RELATIVE),
             rubric=item.get("rubric", []),
             display_order=index,
         )
@@ -140,6 +147,7 @@ def bootstrap_challenge(
                 label=rule["label"],
                 metric=rule["metric"],
                 points=rule["points"],
+                points_cap=rule.get("points_cap"),
                 display_order=order,
             )
         for threshold in item.get("thresholds", []):
@@ -165,8 +173,63 @@ def bootstrap_challenge(
     return challenge
 
 
+def apply_measures(challenge: Challenge, rows: list[dict]) -> Challenge:
+    """Set the challenge measures from the create form, the same way a family board starts."""
+
+    if not rows:
+        return challenge
+
+    existing = {category.key: category for category in challenge.categories.all()}
+    kept: set[str] = set()
+    for index, item in enumerate(rows):
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        weight = item.get("points", 0)
+        description = str(item.get("description") or "")
+        code = str(item.get("code") or "").strip()
+        active = bool(item.get("affects_score", True))
+        category = existing.get(code) if code else None
+        if category is None:
+            key = code if code and code not in kept and code not in existing else unique_key(
+                challenge.categories, name
+            )
+            category = ScoreCategory.objects.create(
+                challenge=challenge,
+                key=key,
+                name=name,
+                description=description,
+                weight=weight,
+                kind=ScoreCategory.Kind.MEASURED,
+                scaling=ScoreCategory.Scaling.RELATIVE,
+                display_order=index,
+                is_active=active,
+            )
+            existing[category.key] = category
+        else:
+            category.name = name
+            category.description = description
+            category.weight = weight
+            category.display_order = index
+            category.is_active = active
+            category.save(
+                update_fields=["name", "description", "weight", "display_order", "is_active", "updated_at"]
+            )
+        kept.add(category.key)
+
+    for key, category in list(existing.items()):
+        if key in kept:
+            continue
+        if category.judge_scores.exists():
+            category.is_active = False
+            category.save(update_fields=["is_active", "updated_at"])
+        else:
+            category.delete()
+    return challenge
+
+
 def default_season(start=None) -> tuple:
-    """Start and end dates for a new challenge: five weeks by default."""
+    """Start and end dates for a new challenge: six weeks by default."""
 
     start = start or timezone.localdate()
     weeks = int(DEFAULT_TEMPLATE["season_weeks"])
@@ -282,8 +345,16 @@ def register_team(
     if not is_organiser(challenge, user):
         require_phase(challenge, "team")
     name = (name or "").strip()
+    school_name, community_partner = school_name.strip(), community_partner.strip()
     if not name:
         raise ValidationError({"name": "Give the team a name."})
+    missing = {}
+    if not school_name:
+        missing["school_name"] = "Name the school on this team."
+    if not community_partner:
+        missing["community_partner"] = "Name the community partner on this team."
+    if missing:
+        raise ValidationError(missing)
     try:
         with transaction.atomic():
             team = Participant.objects.create(
@@ -300,8 +371,8 @@ def register_team(
     TeamProfile.objects.create(
         participant=team,
         team_type=team_type,
-        school_name=school_name.strip(),
-        community_partner=community_partner.strip(),
+        school_name=school_name,
+        community_partner=community_partner,
         motto=motto.strip(),
     )
     # Registering a team makes its manager a member, so the challenge shows
@@ -319,6 +390,23 @@ def find_volunteer(team: Participant, name: str) -> Volunteer | None:
     ).first()
 
 
+def _age_band(age_band: str | None, is_minor: bool) -> str:
+    """Young, adult or elder. Anyone under 18 is a young person, never an elder."""
+
+    band = age_band or (Volunteer.AgeBand.YOUNG if is_minor else Volunteer.AgeBand.ADULT)
+    if band not in Volunteer.AgeBand.values:
+        raise ValidationError({"age_band": "Choose young person, adult or elder."})
+    if is_minor and band == Volunteer.AgeBand.ELDER:
+        raise ValidationError({"age_band": "A child cannot be recorded as an elder."})
+    if is_minor:
+        return Volunteer.AgeBand.YOUNG
+    return band
+
+
+def roster_count(team: Participant) -> int:
+    return Volunteer.objects.filter(team=team, erased_at__isnull=True).count()
+
+
 def add_volunteer(
     challenge: Challenge,
     team: Participant,
@@ -326,14 +414,30 @@ def add_volunteer(
     name: str,
     group: str = Volunteer.Group.RESIDENT,
     is_minor: bool = False,
+    age_band: str | None = None,
     is_new_recruit: bool | None = None,
 ) -> Volunteer:
     name = " ".join((name or "").split())
     if not name:
         raise ValidationError({"name": "Enter the person's name."})
+    band = _age_band(age_band, is_minor)
     existing = find_volunteer(team, name)
     if existing:
+        updates = []
+        if is_minor and not existing.is_minor:
+            existing.is_minor = True
+            existing.age_band = Volunteer.AgeBand.YOUNG
+            updates += ["is_minor", "age_band", "updated_at"]
+        elif band != existing.age_band and not existing.is_minor:
+            existing.age_band = band
+            updates += ["age_band", "updated_at"]
+        if updates:
+            existing.save(update_fields=updates)
         return existing
+    if roster_count(team) >= challenge.team_size_max:
+        raise ValidationError(
+            {"name": f"A team can have at most {challenge.team_size_max} people."}
+        )
     if is_new_recruit is None:
         # Anyone who joins after the team's first clean-up was recruited by it.
         is_new_recruit = CleanupEvent.objects.filter(
@@ -345,6 +449,7 @@ def add_volunteer(
         name=name[:120],
         group=group,
         is_minor=is_minor,
+        age_band=band,
         is_new_recruit=is_new_recruit,
         notice_given_at=timezone.now(),
     )
@@ -420,6 +525,7 @@ def check_in(
     name: str,
     group: str = Volunteer.Group.RESIDENT,
     is_minor: bool = False,
+    age_band: str | None = None,
     guardian_consent: bool | None = None,
     guardian_name: str = "",
     method: str = CheckIn.Method.NAME,
@@ -441,7 +547,13 @@ def check_in(
         raise ValidationError({"detail": "Check-in for this clean-up has closed."})
 
     volunteer = add_volunteer(
-        challenge, event.team, name=name, group=group, is_minor=is_minor, is_new_recruit=is_new_recruit
+        challenge,
+        event.team,
+        name=name,
+        group=group,
+        is_minor=is_minor,
+        age_band=age_band,
+        is_new_recruit=is_new_recruit,
     )
     minor = volunteer.is_minor or is_minor
     guardian_name = " ".join((guardian_name or "").split())
@@ -503,6 +615,11 @@ def submit_event(event: CleanupEvent, user) -> CleanupEvent:
         problems["group_photo"] = "Add a group photo of everyone at the clean-up."
     if not event.checkins.exists():
         problems["checkins"] = "Check in at least one person."
+    size = roster_count(event.team)
+    if size < event.challenge.team_size_min:
+        problems["roster"] = (
+            f"A team needs at least {event.challenge.team_size_min} people. This one has {size}."
+        )
     if problems:
         raise ValidationError(problems)
     event.status = CleanupEvent.Status.SUBMITTED
@@ -796,6 +913,35 @@ def save_judge_score(
         after={"scores": cleaned, "total": float(total), "comment": score.comment},
     )
     return score
+
+
+@transaction.atomic
+def cast_badge_vote(challenge: Challenge, judge, *, team: Participant, badge: Badge, awarded: bool) -> BadgeVote:
+    """A judge says whether a team has earned a badge they award by looking."""
+
+    if not is_judge(challenge, judge):
+        raise PermissionDenied("Only judges appointed to this challenge can award badges.")
+    require_phase(challenge, "judging")
+    if badge.awarded_by != Badge.AwardedBy.JUDGES:
+        raise ValidationError({"badge_id": "This badge is earned from the records, not awarded by a judge."})
+    if manages_team(team, judge):
+        raise PermissionDenied("You manage this team, so another judge must decide.")
+    vote, _ = BadgeVote.objects.update_or_create(
+        badge=badge,
+        team=team,
+        judge=judge,
+        defaults={"awarded": awarded},
+    )
+    audit(
+        challenge,
+        judge,
+        "badge.awarded" if awarded else "badge.withheld",
+        f"{badge.name}: {team.name} {'awarded' if awarded else 'not awarded'}",
+        team=team,
+        after={"awarded": awarded},
+    )
+    sync_badges(challenge)
+    return vote
 
 
 # -- scoring set-up ---------------------------------------------------------
