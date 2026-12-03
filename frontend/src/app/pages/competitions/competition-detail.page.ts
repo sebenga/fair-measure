@@ -174,14 +174,36 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
           <ion-button fill="clear" (click)="load()">Try again</ion-button>
         </div>
       } @else if (competition(); as comp) {
-        @if (comp.banner_url) {
-          <fm-page-hero
-            [compact]="true"
-            [image]="comp.banner_url"
-            [title]="comp.name"
-            [subtitle]="comp.sport || comp.description || ''"
-          />
-        }
+        <fm-page-hero
+          [image]="backdrop(comp)"
+          [eyebrow]="comp.sport || 'Competition'"
+          [title]="comp.name"
+          [subtitle]="comp.description || ''"
+        >
+          @if (shownSponsors(comp).length) {
+            <ul class="sponsor-row">
+              @for (sponsor of shownSponsors(comp); track sponsor.id) {
+                <li>
+                  @if (sponsor.href) {
+                    <a [href]="sponsor.href" target="_blank" rel="noopener noreferrer">
+                      @if (sponsor.logo_url) {
+                        <img [src]="sponsor.logo_url" [alt]="sponsor.name" />
+                      }
+                      <span>{{ sponsor.name }}</span>
+                    </a>
+                  } @else {
+                    <span class="mark">
+                      @if (sponsor.logo_url) {
+                        <img [src]="sponsor.logo_url" [alt]="" />
+                      }
+                      {{ sponsor.name }}
+                    </span>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </fm-page-hero>
         <fm-match-centre [competition]="comp" />
         @if (demoExpiryLabel(); as expiry) {
           <div class="pick-banner demo-bar">
@@ -417,6 +439,39 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
         display: grid;
         place-items: center;
         padding: 64px 0;
+      }
+
+      .sponsor-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .sponsor-row a,
+      .sponsor-row .mark {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 34px;
+        padding: 4px 10px 4px 4px;
+        border-radius: 999px;
+        background: rgb(15 23 42 / 55%);
+        color: #fff;
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-decoration: none;
+        backdrop-filter: blur(6px);
+      }
+
+      .sponsor-row img {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        object-fit: cover;
+        background: #fff;
       }
 
       .add-points {
@@ -994,6 +1049,17 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
 
   openSetup(): void {
     void this.router.navigate(['/tabs/competitions', this.competitionId, 'setup']);
+  }
+
+  backdrop(comp: CompetitionDetail): string {
+    if (comp.banner_url) return comp.banner_url;
+    return isKidsBoard(comp)
+      ? 'assets/landing/family-poster.jpg'
+      : 'assets/landing/hero.jpg';
+  }
+
+  shownSponsors(comp: CompetitionDetail) {
+    return (comp.sponsors ?? []).filter((sponsor) => sponsor.visible);
   }
 
   isKidsBoard(): boolean {

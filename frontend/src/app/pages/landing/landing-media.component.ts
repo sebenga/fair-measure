@@ -32,27 +32,30 @@ const MEDIA = 'assets/landing';
       <video
         #clip
         class="media"
-        [poster]="poster"
+        [poster]="poster()"
         [muted]="true"
         loop
         autoplay
         playsinline
         preload="auto"
-        aria-hidden="true"
+        [attr.aria-hidden]="shade() ? true : null"
+        [attr.aria-label]="shade() ? null : 'Preview'"
         (play)="playing.set(true)"
         (pause)="playing.set(false)"
       >
-        <source [src]="clipSrc" type="video/mp4" />
+        <source [src]="clipSrc()" type="video/mp4" />
       </video>
     } @else {
-      <img class="media" [src]="poster" alt="" width="1280" height="720" />
+      <img class="media" [src]="poster()" alt="" width="1280" height="720" />
     }
+    @if (shade()) {
     <button
       type="button"
       class="shade"
       [attr.aria-label]="auth.isAuthenticated() ? 'Open my leagues' : 'Sign in'"
       (click)="engage.emit()"
     ></button>
+    }
     @if (motion()) {
       <div class="controls" (click)="$event.stopPropagation()">
         <button type="button" (click)="toggleSound()" [attr.aria-pressed]="!muted()">
@@ -135,8 +138,11 @@ const MEDIA = 'assets/landing';
 export class HeroMediaComponent {
   readonly auth = inject(AuthService);
   readonly engage = output<void>();
-  readonly poster = `${MEDIA}/hero.jpg`;
-  readonly clipSrc = `${MEDIA}/hero-loop.mp4`;
+  /** Still shown before the clip plays, and when motion is off. */
+  readonly poster = input(`${MEDIA}/hero.jpg`);
+  readonly clipSrc = input(`${MEDIA}/hero-loop.mp4`);
+  /** The hero shade opens the app. Other videos leave the picture clickable only for its controls. */
+  readonly shade = input(true);
   readonly muted = signal(true);
   readonly playing = signal(false);
   /** Video only when the visitor allows motion and is not saving data. */

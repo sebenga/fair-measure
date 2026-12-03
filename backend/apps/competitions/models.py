@@ -109,6 +109,28 @@ class Competition(BaseModel):
         super().save(*args, **kwargs)
 
 
+class CompetitionSponsor(BaseModel):
+    """A sponsor shown on the competition's background, when marked visible."""
+
+    competition = models.ForeignKey(
+        Competition, on_delete=models.CASCADE, related_name="sponsors"
+    )
+    name = models.CharField(max_length=80)
+    logo_url = models.URLField(blank=True)
+    href = models.URLField(blank=True)
+    visible = models.BooleanField(
+        default=True,
+        help_text=_("When off, the sponsor stays on the competition but is not shown to visitors."),
+    )
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+
+    def __str__(self) -> str:
+        return f"{self.name} · {self.competition}"
+
+
 class Membership(BaseModel):
     competition = models.ForeignKey(
         Competition, on_delete=models.CASCADE, related_name="memberships"

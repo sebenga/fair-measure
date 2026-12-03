@@ -114,26 +114,12 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
         <fm-landing-moments (engage)="promptLogin()" />
 
         <section class="family-offer" id="kids">
-          <div class="family-visual">
-            @if (familyMotion()) {
-              <video
-                #familyClip
-                [poster]="familyPoster"
-                [muted]="!familySound()"
-                loop
-                autoplay
-                playsinline
-                preload="auto"
-                aria-label="A family at the kitchen table working through measures together"
-              >
-                <source [src]="familyClipSrc" type="video/mp4" />
-              </video>
-              <button type="button" class="family-sound" (click)="toggleFamilySound(familyClip)">
-                {{ familySound() ? 'Sound off' : 'Sound on' }}
-              </button>
-            } @else {
-              <img [src]="familyPoster" alt="A family at the kitchen table working through measures together" />
-            }
+          <div class="family-stage">
+            <fm-hero-media
+              [poster]="familyPoster"
+              [clipSrc]="familyClipSrc"
+              [shade]="false"
+            />
           </div>
           <div class="family-copy">
             <p class="eyebrow">Available now</p>
@@ -640,11 +626,6 @@ export class LandingPage {
   readonly demoBusy = signal<'soccer' | 'custom' | 'custom_points' | 'kids' | null>(null);
   readonly familyPoster = 'assets/landing/family-poster.jpg';
   readonly familyClipSrc = 'assets/landing/family-loop.mp4';
-  readonly familySound = signal(false);
-  readonly familyMotion = signal(
-    typeof window.matchMedia !== 'function' ||
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  );
   /** The demo card the top strip just pointed at, outlined for a moment. */
   readonly demoSpot = signal<'soccer' | 'custom' | 'custom_points' | 'kids' | null>(null);
   private demoSpotTimer: ReturnType<typeof setTimeout> | undefined;
@@ -750,13 +731,6 @@ export class LandingPage {
       return;
     }
     this.promptLogin();
-  }
-
-  toggleFamilySound(clip: HTMLVideoElement): void {
-    const on = !this.familySound();
-    this.familySound.set(on);
-    clip.muted = !on;
-    if (on) void clip.play();
   }
 
   startCompetition(): void {

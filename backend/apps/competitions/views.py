@@ -40,6 +40,7 @@ from .invites import (
 from .models import (
     Competition,
     CompetitionInvite,
+    CompetitionSponsor,
     Membership,
     Participant,
     PointsPolicy,
@@ -56,6 +57,7 @@ from .serializers import (
     ApplyPresetSerializer,
     CompetitionDetailSerializer,
     CompetitionListSerializer,
+    CompetitionSponsorSerializer,
     CompetitionInviteSerializer,
     CompetitionWriteSerializer,
     MembershipSerializer,
@@ -194,6 +196,7 @@ class CompetitionViewSet(viewsets.ModelViewSet):
             # Each roster row names its account and each entrant lists its stages: fetch
             # those alongside, or a 16-team league costs one query per player.
             queryset = queryset.prefetch_related(
+                "sponsors",
                 "scoring_categories",
                 "rules",
                 "stages",
@@ -687,6 +690,25 @@ class ScoringCategoryViewSet(CompetitionScopedViewSet):
     partial_update=extend_schema(tags=["Rules"], summary="Update a rule"),
     destroy=extend_schema(tags=["Rules"], summary="Delete a rule"),
 )
+@extend_schema_view(
+    list=extend_schema(tags=["Competitions"], summary="List sponsors on a competition"),
+    create=extend_schema(tags=["Competitions"], summary="Add a sponsor"),
+    partial_update=extend_schema(tags=["Competitions"], summary="Update a sponsor, including visibility"),
+    destroy=extend_schema(tags=["Competitions"], summary="Remove a sponsor"),
+)
+class CompetitionSponsorViewSet(CompetitionScopedViewSet):
+    queryset = CompetitionSponsor.objects.all()
+    serializer_class = CompetitionSponsorSerializer
+    basename = "sponsor"
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        # Visitors only see sponsors the organiser has turned on.
+        if has_at_least(self.get_competition(), self.request.user, Role.ADMIN):
+            return queryset
+        return queryset.filter(visible=True)
+
+
 class RuleViewSet(CompetitionScopedViewSet):
     queryset = Rule.objects.all()
     serializer_class = RuleSerializer

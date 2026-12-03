@@ -18,6 +18,7 @@ User = get_user_model()
 from .models import (
     Competition,
     CompetitionInvite,
+    CompetitionSponsor,
     Membership,
     Participant,
     PointsPolicy,
@@ -1381,6 +1382,19 @@ class CompetitionListSerializer(serializers.ModelSerializer):
         return LiveMatchCardSerializer(payload, many=True).data
 
 
+class CompetitionSponsorSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CompetitionSponsor
+        fields = ["id", "name", "logo_url", "href", "visible", "display_order"]
+        read_only_fields = ["id"]
+
+    def validate_name(self, value: str) -> str:
+        name = value.strip()
+        if not name:
+            raise serializers.ValidationError("Give the sponsor a name.")
+        return name
+
+
 class CompetitionDetailSerializer(CompetitionListSerializer):
     scoring_categories = ScoringCategorySerializer(many=True, read_only=True)
     rules = RuleSerializer(many=True, read_only=True)
@@ -1400,6 +1414,12 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
             "Empty when not a Kids board or no usable ages. Used to pick a Kids house ad."
         )
     )
+    sponsors = serializers.SerializerMethodField(
+        help_text=(
+            "Sponsors on this competition. Visitors receive only those marked visible. "
+            "Owners and admins also receive hidden ones, so they can turn visibility on."
+        )
+    )
 
     class Meta(CompetitionListSerializer.Meta):
         fields = [
@@ -1408,6 +1428,7 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
             "scouting_eligible",
             "season_finished",
             "kids_ad_bands",
+            "sponsors",
             "timezone",
             "match_weekdays",
             "settings_json",
@@ -1439,6 +1460,13 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
         from apps.kids.services import kids_ad_bands
 
         return kids_ad_bands(obj)
+
+    def get_sponsors(self, obj: Competition) -> list[dict]:
+        rows = list(obj.sponsors.all())
+        request = self.context.get("request")
+        if not request or not has_at_least(obj, request.user, Role.ADMIN):
+            rows = [row for row in rows if row.visible]
+        return CompetitionSponsorSerializer(rows, many=True).data
 
 
 MAX_DAYS_AHEAD = 365

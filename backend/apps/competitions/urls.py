@@ -10,6 +10,7 @@ from .voting import (
 from .views import (
     CompetitionInviteCancelView,
     CompetitionInviteListView,
+    CompetitionSponsorViewSet,
     CompetitionViewSet,
     InviteAcceptView,
     InviteDeclineView,
@@ -43,6 +44,7 @@ competition_router.register(
     "scoring-categories", ScoringCategoryViewSet, basename="scoring-category"
 )
 competition_router.register("rules", RuleViewSet, basename="rule")
+competition_router.register("sponsors", CompetitionSponsorViewSet, basename="sponsor")
 competition_router.register("stages", StageViewSet, basename="stage")
 competition_router.register("participants", ParticipantViewSet, basename="participant")
 competition_router.register("members", MembershipViewSet, basename="membership")

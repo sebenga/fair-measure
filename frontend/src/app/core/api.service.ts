@@ -9,6 +9,7 @@ import type {
   Competition,
   CompetitionInvite,
   CompetitionDetail,
+  CompetitionSponsor,
   CursorPaginated,
   Fixture,
   FixtureAwards,
@@ -150,6 +151,33 @@ export class ApiService {
   deleteScoringCategory(competitionId: string, categoryId: string) {
     return this.http.delete<void>(
       `${this.base}/competitions/${competitionId}/scoring-categories/${categoryId}`,
+    );
+  }
+
+  createCompetitionSponsor(
+    competitionId: string,
+    body: Partial<CompetitionSponsor>,
+  ): Observable<CompetitionSponsor> {
+    return this.http.post<CompetitionSponsor>(
+      `${this.base}/competitions/${competitionId}/sponsors`,
+      body,
+    );
+  }
+
+  updateCompetitionSponsor(
+    competitionId: string,
+    sponsorId: string,
+    body: Partial<CompetitionSponsor>,
+  ): Observable<CompetitionSponsor> {
+    return this.http.patch<CompetitionSponsor>(
+      `${this.base}/competitions/${competitionId}/sponsors/${sponsorId}`,
+      body,
+    );
+  }
+
+  deleteCompetitionSponsor(competitionId: string, sponsorId: string): Observable<void> {
+    return this.http.delete<void>(
+      `${this.base}/competitions/${competitionId}/sponsors/${sponsorId}`,
     );
   }
 

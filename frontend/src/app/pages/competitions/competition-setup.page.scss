@@ -23,6 +23,44 @@
   margin: 0 16px 8px;
 }
 
+.sponsors {
+  margin-top: 18px;
+}
+
+.sponsor-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  margin: 0 16px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ion-color-step-200, #d7d8da);
+  border-radius: 14px;
+  background: var(--fm-surface, #fff);
+
+  img {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+
+  div {
+    display: grid;
+    min-width: 0;
+  }
+
+  small {
+    color: var(--ion-color-medium);
+  }
+}
+
+.sponsor-form {
+  display: grid;
+  gap: 10px;
+  margin: 8px 16px 0;
+}
+
 .photo-preview-row {
   display: grid;
   gap: 10px;

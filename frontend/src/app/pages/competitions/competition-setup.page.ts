@@ -15,6 +15,7 @@ import { ScoutingService } from '../../core/scouting.service';
 import type {
   CompetitionDetail,
   CompetitionInvite,
+  CompetitionSponsor,
   DraftBoard,
   GenerateFixturesRequest,
   Membership,
@@ -146,6 +147,80 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                 (changed)="setLook('banner_url', $event)"
               />
             </div>
+            @if (section() === 'look') {
+              <div class="sponsors">
+                <h3 class="fm-section-title">Sponsors</h3>
+                <p class="hint">
+                  Sponsors marked visible appear on the competition background. Hidden ones stay
+                  here until you turn them on.
+                </p>
+                @for (sponsor of comp.sponsors ?? []; track sponsor.id) {
+                  <div class="sponsor-row">
+                    @if (sponsor.logo_url) {
+                      <img [src]="sponsor.logo_url" [alt]="" />
+                    }
+                    <div>
+                      <strong>{{ sponsor.name }}</strong>
+                      <small>{{ sponsor.visible ? 'Visible on the competition' : 'Hidden' }}</small>
+                    </div>
+                    <ion-toggle
+                      [checked]="sponsor.visible"
+                      [disabled]="sponsorBusy() === sponsor.id"
+                      (ionChange)="setSponsorVisible(sponsor, $any($event).detail.checked)"
+                      [attr.aria-label]="'Show ' + sponsor.name"
+                    />
+                    <ion-button
+                      fill="clear"
+                      color="danger"
+                      [disabled]="sponsorBusy() === sponsor.id"
+                      (click)="removeSponsor(sponsor)"
+                    >
+                      Remove
+                    </ion-button>
+                  </div>
+                }
+                <div class="sponsor-form">
+                  <ion-input
+                    label="Sponsor name"
+                    labelPlacement="stacked"
+                    fill="outline"
+                    [value]="sponsorName()"
+                    (ionInput)="sponsorName.set($any($event).detail.value ?? '')"
+                  />
+                  <ion-input
+                    label="Website"
+                    labelPlacement="stacked"
+                    fill="outline"
+                    placeholder="https://"
+                    [value]="sponsorHref()"
+                    (ionInput)="sponsorHref.set($any($event).detail.value ?? '')"
+                  />
+                  <fm-image-upload-field
+                    label="Sponsor logo"
+                    hint="Optional mark shown with the name."
+                    icon="image-outline"
+                    [url]="sponsorLogo()"
+                    [competitionId]="competitionId"
+                    [disabled]="sponsorBusy() === 'new'"
+                    (changed)="sponsorLogo.set($event)"
+                  />
+                  <ion-item lines="none">
+                    <ion-toggle
+                      [checked]="sponsorVisible()"
+                      (ionChange)="sponsorVisible.set($any($event).detail.checked)"
+                    >
+                      Visible on the competition
+                    </ion-toggle>
+                  </ion-item>
+                  <ion-button
+                    [disabled]="sponsorBusy() !== null || !sponsorName().trim()"
+                    (click)="addSponsor()"
+                  >
+                    Add sponsor
+                  </ion-button>
+                </div>
+              </div>
+            }
           </section>
         }
         @switch (section()) {
@@ -1697,6 +1772,11 @@ export class CompetitionSetupPage implements OnInit {
   readonly busy = signal(false);
   /** Which competition photo is currently saving — keeps the other field usable. */
   readonly lookBusy = signal<'logo_url' | 'banner_url' | null>(null);
+  readonly sponsorName = signal('');
+  readonly sponsorHref = signal('');
+  readonly sponsorLogo = signal('');
+  readonly sponsorVisible = signal(true);
+  readonly sponsorBusy = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly section = signal<Section>('look');
   readonly leagueScouts = signal<LeagueScout[]>([]);
@@ -2553,6 +2633,75 @@ export class CompetitionSetupPage implements OnInit {
         await this.toast(extractErrorMessage(err, 'Could not save that photo.'), 'danger');
       },
     });
+  }
+
+  addSponsor(): void {
+    const name = this.sponsorName().trim();
+    if (!name || this.sponsorBusy()) return;
+    this.sponsorBusy.set('new');
+    this.api
+      .createCompetitionSponsor(this.competitionId, {
+        name,
+        href: this.sponsorHref().trim(),
+        logo_url: this.sponsorLogo(),
+        visible: this.sponsorVisible(),
+      })
+      .subscribe({
+        next: async (sponsor) => {
+          this.patchSponsors([...(this.competition()?.sponsors ?? []), sponsor]);
+          this.sponsorName.set('');
+          this.sponsorHref.set('');
+          this.sponsorLogo.set('');
+          this.sponsorVisible.set(true);
+          this.sponsorBusy.set(null);
+          await this.toast(
+            sponsor.visible ? `${sponsor.name} is visible on the competition.` : `${sponsor.name} is saved, hidden.`,
+            'success',
+          );
+        },
+        error: async (err: unknown) => {
+          this.sponsorBusy.set(null);
+          await this.toast(extractErrorMessage(err, 'Could not add that sponsor.'), 'danger');
+        },
+      });
+  }
+
+  setSponsorVisible(sponsor: CompetitionSponsor, visible: boolean): void {
+    if (this.sponsorBusy() || sponsor.visible === visible) return;
+    this.sponsorBusy.set(sponsor.id);
+    this.api.updateCompetitionSponsor(this.competitionId, sponsor.id, { visible }).subscribe({
+      next: async (updated) => {
+        this.patchSponsors(
+          (this.competition()?.sponsors ?? []).map((row) => (row.id === updated.id ? updated : row)),
+        );
+        this.sponsorBusy.set(null);
+      },
+      error: async (err: unknown) => {
+        this.sponsorBusy.set(null);
+        await this.toast(extractErrorMessage(err, 'Could not change that sponsor.'), 'danger');
+      },
+    });
+  }
+
+  removeSponsor(sponsor: CompetitionSponsor): void {
+    if (this.sponsorBusy()) return;
+    this.sponsorBusy.set(sponsor.id);
+    this.api.deleteCompetitionSponsor(this.competitionId, sponsor.id).subscribe({
+      next: async () => {
+        this.patchSponsors((this.competition()?.sponsors ?? []).filter((row) => row.id !== sponsor.id));
+        this.sponsorBusy.set(null);
+        await this.toast(`${sponsor.name} removed.`, 'success');
+      },
+      error: async (err: unknown) => {
+        this.sponsorBusy.set(null);
+        await this.toast(extractErrorMessage(err, 'Could not remove that sponsor.'), 'danger');
+      },
+    });
+  }
+
+  private patchSponsors(sponsors: CompetitionSponsor[]): void {
+    const current = this.competition();
+    if (current) this.competition.set({ ...current, sponsors });
   }
 
   isOwner(): boolean {

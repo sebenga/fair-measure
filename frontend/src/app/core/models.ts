@@ -322,6 +322,16 @@ export interface Competition {
   created_at: string;
 }
 
+export interface CompetitionSponsor {
+  id: string;
+  name: string;
+  logo_url: string;
+  href: string;
+  /** Off keeps the sponsor on the competition without showing it to visitors. */
+  visible: boolean;
+  display_order: number;
+}
+
 export interface CompetitionDetail extends Competition {
   /** Members, rostered players and team managers may post, comment and react. */
   can_post?: boolean;
@@ -330,6 +340,8 @@ export interface CompetitionDetail extends Competition {
    * Used to pick a Kids house ad on a public board. Empty when not Kids or no ages.
    */
   kids_ad_bands?: string[];
+  /** Visitors see visible sponsors. Owners and admins also see hidden ones. */
+  sponsors?: CompetitionSponsor[];
   /** Whether the sport is one scouting covers, so it may be opened to scouts. */
   scouting_eligible?: boolean;
   timezone: string;
