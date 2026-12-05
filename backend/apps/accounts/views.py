@@ -22,7 +22,11 @@ from .serializers import (
     RegisterSerializer,
     UserSerializer,
 )
-from .services import get_or_create_user_from_google, verify_google_id_token
+from .services import (
+    exchange_google_auth_code,
+    get_or_create_user_from_google,
+    verify_google_id_token,
+)
 
 User = get_user_model()
 
@@ -94,13 +98,14 @@ class RegisterView(generics.CreateAPIView):
 
 @extend_schema(
     tags=["Auth"],
-    summary="Sign in with Google",
+    summary="Sign in or sign up with Google",
     description=(
-        "Exchange a Google ID token obtained by the Ionic client for Fair Measure "
-        "access and refresh tokens."
+        "Exchange a Google ID token or a Google Identity Services popup "
+        "authorization code for Fair Measure access and refresh tokens. "
+        "Creates the account on first sign-in."
     ),
     request=GoogleAuthSerializer,
-    responses={200: dict},
+    responses={200: dict, 201: dict},
 )
 class GoogleLoginView(APIView):
     permission_classes = [AllowAny]
@@ -110,7 +115,11 @@ class GoogleLoginView(APIView):
         serializer = GoogleAuthSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        claims = verify_google_id_token(serializer.validated_data["id_token"])
+        id_token = serializer.validated_data.get("id_token")
+        if not id_token:
+            id_token = exchange_google_auth_code(serializer.validated_data["code"])
+
+        claims = verify_google_id_token(id_token)
         user, created = get_or_create_user_from_google(claims)
 
         return Response(

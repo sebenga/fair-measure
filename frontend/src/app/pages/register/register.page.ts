@@ -3,10 +3,11 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IonContent, IonIcon, IonSpinner } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { arrowForwardOutline } from 'ionicons/icons';
+import { arrowForwardOutline, logoGoogle } from 'ionicons/icons';
 
 import { AuthService } from '../../core/auth.service';
 import { extractErrorMessage } from '../../core/error-message';
+import { GoogleIdentityService } from '../../core/google-identity.service';
 import { AuthShellComponent } from '../login/auth-shell.component';
 
 @Component({
@@ -73,6 +74,13 @@ import { AuthShellComponent } from '../login/auth-shell.component';
           </button>
         </form>
 
+        <div class="divider"><span>or</span></div>
+
+        <button type="button" class="google" (click)="continueWithGoogle()" [disabled]="loading()">
+          <ion-icon name="logo-google" aria-hidden="true" />
+          Continue with Google
+        </button>
+
         <p class="switch">
           Already have an account?
           <button type="button" class="link" (click)="goLogin()">Sign in</button>
@@ -84,11 +92,13 @@ import { AuthShellComponent } from '../login/auth-shell.component';
 export class RegisterPage {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
+  private readonly googleIdentity = inject(GoogleIdentityService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  readonly googleEnabled = this.googleIdentity.isConfigured();
   readonly photos = [
     'assets/landing/hero.jpg',
     'assets/landing/gov-cleanup.jpg',
@@ -96,7 +106,7 @@ export class RegisterPage {
   ];
 
   constructor() {
-    addIcons({ arrowForwardOutline });
+    addIcons({ arrowForwardOutline, logoGoogle });
   }
 
   readonly form = this.fb.nonNullable.group({
@@ -107,6 +117,43 @@ export class RegisterPage {
 
   goLogin(): void {
     void this.router.navigateByUrl('/login', { replaceUrl: true });
+  }
+
+  continueWithGoogle(): void {
+    if (this.loading()) return;
+    if (!this.googleEnabled) {
+      this.error.set('Google sign-in is not configured on this build. Use email and password.');
+      return;
+    }
+
+    this.loading.set(true);
+    this.error.set(null);
+
+    void this.googleIdentity
+      .requestAuthorizationCode()
+      .then((code) => {
+        this.auth.loginWithGoogleCode(code).subscribe({
+          next: () => {
+            this.loading.set(false);
+            const next = this.route.snapshot.queryParamMap.get('next');
+            void this.router.navigateByUrl(next ?? '/tabs/competitions', { replaceUrl: true });
+          },
+          error: (err: unknown) => {
+            this.loading.set(false);
+            this.error.set(
+              extractErrorMessage(err, 'Google sign-up failed. Try creating an account with email.'),
+            );
+          },
+        });
+      })
+      .catch((err: unknown) => {
+        this.loading.set(false);
+        this.error.set(
+          err instanceof Error
+            ? err.message
+            : 'Google sign-up could not start. Try email and password.',
+        );
+      });
   }
 
   submit(): void {

@@ -137,9 +137,17 @@ class FairMeasureTokenObtainPairSerializer(TokenObtainPairSerializer):
 
 
 class GoogleAuthSerializer(serializers.Serializer):
-    """Exchanges a Google ID token (from the Ionic/Capacitor client) for our own JWTs."""
+    """Exchanges a Google ID token or GIS popup auth code for our own JWTs."""
 
-    id_token = serializers.CharField()
+    id_token = serializers.CharField(required=False, allow_blank=False)
+    code = serializers.CharField(required=False, allow_blank=False)
+
+    def validate(self, attrs: dict) -> dict:
+        if not attrs.get("id_token") and not attrs.get("code"):
+            raise serializers.ValidationError(
+                "Provide a Google ID token or authorization code."
+            )
+        return attrs
 
 
 class ChangePasswordSerializer(serializers.Serializer):

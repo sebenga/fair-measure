@@ -5,9 +5,9 @@ import { IonContent, IonIcon, IonSpinner } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { arrowForwardOutline, eyeOffOutline, eyeOutline, logoGoogle } from 'ionicons/icons';
 
-import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth.service';
 import { extractErrorMessage } from '../../core/error-message';
+import { GoogleIdentityService } from '../../core/google-identity.service';
 import { AuthShellComponent } from './auth-shell.component';
 
 @Component({
@@ -99,13 +99,14 @@ import { AuthShellComponent } from './auth-shell.component';
 export class LoginPage {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
+  private readonly googleIdentity = inject(GoogleIdentityService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly showPassword = signal(false);
-  readonly googleEnabled = Boolean(environment.googleClientId);
+  readonly googleEnabled = this.googleIdentity.isConfigured();
 
   readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -131,11 +132,40 @@ export class LoginPage {
   }
 
   continueWithGoogle(): void {
-    this.error.set(
-      this.googleEnabled
-        ? 'Google sign-in could not start. Try email and password.'
-        : 'Google sign-in is not configured on this build. Use email and password.',
-    );
+    if (this.loading()) return;
+    if (!this.googleEnabled) {
+      this.error.set('Google sign-in is not configured on this build. Use email and password.');
+      return;
+    }
+
+    this.loading.set(true);
+    this.error.set(null);
+
+    void this.googleIdentity
+      .requestAuthorizationCode()
+      .then((code) => {
+        this.auth.loginWithGoogleCode(code).subscribe({
+          next: () => {
+            this.loading.set(false);
+            const next = this.route.snapshot.queryParamMap.get('next');
+            void this.router.navigateByUrl(next ?? '/tabs/competitions');
+          },
+          error: (err: unknown) => {
+            this.loading.set(false);
+            this.error.set(
+              extractErrorMessage(err, 'Google sign-in failed. Try email and password.'),
+            );
+          },
+        });
+      })
+      .catch((err: unknown) => {
+        this.loading.set(false);
+        this.error.set(
+          err instanceof Error
+            ? err.message
+            : 'Google sign-in could not start. Try email and password.',
+        );
+      });
   }
 
   submit(): void {

@@ -216,7 +216,11 @@ to Postgres `ILIKE` queries. Set it true with Meilisearch running
 (`docker compose --profile search up -d`) to use the index instead.
 
 **Auth** — email/password and Google Sign-In, both issuing DRF SimpleJWT tokens.
-Google ID tokens are verified against Google's JWKS. The realtime service
+The web client opens a Google Identity Services popup; the backend exchanges the
+auth code (or a raw ID token) and verifies the ID token against Google's JWKS.
+Set `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, and
+`FRONTEND_GOOGLE_CLIENT_ID` (same client ID) from a Google Cloud Web OAuth client.
+The realtime service
 verifies the same access tokens with the shared `JWT_SIGNING_KEY`, so a socket
 cannot outlive its session.
 

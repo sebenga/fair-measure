@@ -53,6 +53,13 @@ export class AuthService {
       .pipe(tap((response) => this.persist(response)));
   }
 
+  /** Exchange a Google Identity Services popup authorization code. */
+  loginWithGoogleCode(code: string): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>(`${this.base}/auth/google`, { code })
+      .pipe(tap((response) => this.persist(response)));
+  }
+
   refresh(): Observable<{ access: string; refresh?: string }> {
     const refresh = this.getRefreshToken();
     return this.http

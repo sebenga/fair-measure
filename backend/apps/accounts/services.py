@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 import jwt
+import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -17,7 +18,10 @@ logger = logging.getLogger(__name__)
 User = get_user_model()
 
 GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
+# GIS popup `ux_mode: 'popup'` exchanges against this fixed redirect URI.
+GOOGLE_POPUP_REDIRECT_URI = "postmessage"
 
 # PyJWKClient caches the signing keys, so this is one network call per rotation
 # rather than one per login.
@@ -29,6 +33,42 @@ def _get_jwks_client() -> PyJWKClient:
     if _jwks_client is None:
         _jwks_client = PyJWKClient(GOOGLE_JWKS_URL, cache_keys=True, lifespan=3600)
     return _jwks_client
+
+
+def exchange_google_auth_code(code: str) -> str:
+    """Exchange a Google Identity Services popup auth code for an ID token.
+
+    The Ionic client uses `google.accounts.oauth2.initCodeClient` with
+    `ux_mode: 'popup'`, which requires `redirect_uri=postmessage`.
+    """
+
+    if not settings.GOOGLE_OAUTH_CLIENT_ID or not settings.GOOGLE_OAUTH_CLIENT_SECRET:
+        raise AuthenticationFailed("Google sign-in is not configured on this server.")
+
+    try:
+        response = requests.post(
+            GOOGLE_TOKEN_URL,
+            data={
+                "code": code,
+                "client_id": settings.GOOGLE_OAUTH_CLIENT_ID,
+                "client_secret": settings.GOOGLE_OAUTH_CLIENT_SECRET,
+                "redirect_uri": GOOGLE_POPUP_REDIRECT_URI,
+                "grant_type": "authorization_code",
+            },
+            timeout=10,
+        )
+    except requests.RequestException as exc:
+        logger.warning("Google token exchange failed: %s", exc)
+        raise AuthenticationFailed("Could not reach Google to complete sign-in.") from exc
+
+    if response.status_code != 200:
+        logger.info("Google token exchange rejected: %s", response.text[:200])
+        raise AuthenticationFailed("Invalid Google credentials.")
+
+    id_token = response.json().get("id_token")
+    if not id_token:
+        raise AuthenticationFailed("Google did not return an ID token.")
+    return id_token
 
 
 def verify_google_id_token(id_token: str) -> dict:

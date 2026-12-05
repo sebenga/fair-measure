@@ -12,7 +12,11 @@ class SecurityHeadersMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
         response.setdefault("Referrer-Policy", "same-origin")
-        response.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        # same-origin-allow-popups so Google Identity Services can complete the
+        # OAuth popup and hand the authorization code back to the opener.
+        response.setdefault(
+            "Cross-Origin-Opener-Policy", "same-origin-allow-popups"
+        )
         if "Content-Security-Policy" not in response:
             # Pages that already injected a nonce keep theirs. APIs get a tight default.
             policy = getattr(settings, "CONTENT_SECURITY_POLICY", "")

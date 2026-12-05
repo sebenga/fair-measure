@@ -366,12 +366,13 @@ STORAGE_SECRET = STORAGE_SECRET_ACCESS_KEY
 # element styles. {{CSP_NONCE}} is replaced when we serve index.html.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
-    "script-src 'self' 'nonce-{nonce}'; "
+    "script-src 'self' 'nonce-{nonce}' https://accounts.google.com; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob: https:; "
     "font-src 'self' data:; "
     "connect-src 'self' https: wss: ws:; "
     "media-src 'self' blob: https:; "
+    "frame-src https://accounts.google.com; "
     "object-src 'none'; "
     "base-uri 'self'; "
     "frame-ancestors 'none'; "
