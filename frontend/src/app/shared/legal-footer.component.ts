@@ -13,20 +13,12 @@ import { CompanyLegalService } from '../core/company-legal.service';
     <footer>
       <p>
         {{ copyrightLine() }}
-        @if (legalName()) {
-          {{ legalName() }}
-          @if (registrationNumber()) {
-            (Reg. {{ registrationNumber() }})
-          }
-          @if (vatNumber()) {
-            · VAT {{ vatNumber() }}
-          }.
-        }
+        <a routerLink="/terms">Terms of Use</a>.
         {{ product() }} is owned and operated in South Africa. Not affiliated with any sports federation.
         Results are for information only.
       </p>
       <nav aria-label="Legal">
-        <a routerLink="/legal">Terms</a>
+        <a routerLink="/terms">Terms of Use</a>
         <span aria-hidden="true">·</span>
         <a routerLink="/legal" fragment="privacy">Privacy (POPIA)</a>
         <span aria-hidden="true">·</span>
@@ -75,11 +67,6 @@ export class LegalFooterComponent implements OnInit {
 
   readonly copyrightLine = this.companyLegal.copyrightLine;
   readonly product = computed(() => this.companyLegal.company().product || 'Fair Measure');
-  readonly legalName = computed(() => this.companyLegal.company().legal_name || '');
-  readonly registrationNumber = computed(
-    () => this.companyLegal.company().registration_number || '',
-  );
-  readonly vatNumber = computed(() => this.companyLegal.company().vat_number || '');
 
   ngOnInit(): void {
     this.companyLegal.ensureLoaded();
