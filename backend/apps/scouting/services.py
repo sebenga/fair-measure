@@ -38,9 +38,10 @@ ACCOUNT_FIELDS: list[tuple[str, str]] = [
     ("country", "Country"),
 ]
 SCOUTING_FIELDS: list[tuple[str, str]] = [
+    ("headline", "Headline"),
     ("gender_category", "Category"),
     ("region", "Province / region"),
-    ("school_or_club", "School or club"),
+    ("city_or_club", "City/town or school/club"),
     ("sport", "A sport with a main position"),
 ]
 
@@ -87,8 +88,13 @@ def ensure_player_profile(user) -> PlayerProfile:
         values["photo_url"] = user.avatar_url
     if user.bio:
         values["bio"] = user.bio
+    if user.headline:
+        values["headline"] = user.headline[:160]
     if user.country:
         values["nationality"] = user.country
+        values["country"] = user.country
+    if user.city:
+        values["city_town"] = user.city[:120]
     profile = PlayerProfile.objects.filter(user=user).first()
     if profile is None:
         return PlayerProfile.objects.create(
@@ -98,7 +104,10 @@ def ensure_player_profile(user) -> PlayerProfile:
             date_of_birth=user.date_of_birth,
             photo_url=user.avatar_url or "",
             bio=user.bio or "",
+            headline=(user.headline or "")[:160],
             nationality=user.country or "",
+            country=user.country or "South Africa",
+            city_town=(user.city or "")[:120],
             visibility=PlayerProfile.Visibility.SCOUTS,
         )
     changed = [field for field, value in values.items() if getattr(profile, field) != value]
@@ -234,9 +243,11 @@ def scout_readiness(profile: PlayerProfile) -> dict:
             missing.append({"key": key, "label": label, "section": "account"})
     sports = list(profile.sports.all())
     checks = {
+        "headline": _has_value(profile.headline) or _has_value(getattr(user, "headline", "")),
         "gender_category": _has_value(profile.gender_category),
         "region": _has_value(profile.region),
-        "school_or_club": _has_value(profile.school_or_club)
+        "city_or_club": _has_value(profile.city_town)
+        or _has_value(profile.school_or_club)
         or bool(profile.teams.all())
         or bool(roster_team_ids(profile.user_id)),
         "sport": any(_has_value(sport.primary_position) for sport in sports),

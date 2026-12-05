@@ -80,6 +80,8 @@ class ScoutingRoleSerializer(serializers.ModelSerializer):
             "team_name",
             "user",
             "user_name",
+            "verification_status",
+            "verified_at",
             "created_at",
         ]
         read_only_fields = fields
@@ -106,6 +108,7 @@ class CoachRoleSerializer(serializers.Serializer):
 class PlayerSportSerializer(serializers.ModelSerializer):
     sport_label = serializers.SerializerMethodField()
     primary_position_label = serializers.SerializerMethodField()
+    level_label = serializers.SerializerMethodField()
 
     class Meta:
         model = PlayerSport
@@ -116,11 +119,15 @@ class PlayerSportSerializer(serializers.ModelSerializer):
             "primary_position",
             "primary_position_label",
             "secondary_positions",
+            "level",
+            "level_label",
             "is_primary",
         ]
-        read_only_fields = ["id", "sport_label", "primary_position_label"]
+        read_only_fields = ["id", "sport_label", "primary_position_label", "level_label"]
 
     def validate(self, attrs: dict) -> dict:
+        from . import attributes
+
         sport_key = attrs.get("sport", getattr(self.instance, "sport", None))
         if catalog.sport(sport_key) is None:
             raise serializers.ValidationError({"sport": "That sport is not in the catalogue."})
@@ -141,6 +148,11 @@ class PlayerSportSerializer(serializers.ModelSerializer):
         attrs["secondary_positions"] = [
             item for item in dict.fromkeys(secondary) if item != primary
         ]
+        level = attrs.get("level", getattr(self.instance, "level", ""))
+        if level and level not in attributes.LEVEL_RANK:
+            raise serializers.ValidationError(
+                {"level": "Choose a competition level from the catalogue."}
+            )
         return attrs
 
     def get_sport_label(self, obj: PlayerSport) -> str:
@@ -155,6 +167,14 @@ class PlayerSportSerializer(serializers.ModelSerializer):
                 if item["key"] == obj.primary_position
             ),
             obj.primary_position,
+        )
+
+    def get_level_label(self, obj: PlayerSport) -> str:
+        from . import attributes
+
+        return next(
+            (row["label"] for row in attributes.COMPETITION_LEVELS if row["key"] == obj.level),
+            obj.level or "",
         )
 
 
@@ -378,11 +398,16 @@ class PlayerProfileSerializer(serializers.ModelSerializer):
             "is_minor",
             "gender_category",
             "nationality",
+            "headline",
+            "country",
             "region",
+            "district",
+            "city_town",
             "school_or_club",
             "teams",
             "team_ids",
             "bio",
+            "achievements",
             "availability",
             "availability_note",
             "visibility",
@@ -429,6 +454,37 @@ class PlayerProfileSerializer(serializers.ModelSerializer):
         if value and value not in catalog.keys(catalog.REGIONS):
             raise serializers.ValidationError("Choose a region from the list.")
         return value
+
+    def validate_achievements(self, value) -> list:
+        if value in (None, ""):
+            return []
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Achievements must be a list.")
+        cleaned: list[dict] = []
+        for item in value[:40]:
+            if not isinstance(item, dict):
+                raise serializers.ValidationError("Each achievement must be an object.")
+            title = str(item.get("title") or "").strip()[:160]
+            if not title:
+                raise serializers.ValidationError("Each achievement needs a title.")
+            year = item.get("year")
+            if year in ("", None):
+                year = None
+            else:
+                try:
+                    year = int(year)
+                except (TypeError, ValueError) as exc:
+                    raise serializers.ValidationError("Achievement year must be a number.") from exc
+                if year < 1900 or year > today().year + 1:
+                    raise serializers.ValidationError("Achievement year looks wrong.")
+            cleaned.append(
+                {
+                    "title": title,
+                    "year": year,
+                    "note": str(item.get("note") or "").strip()[:280],
+                }
+            )
+        return cleaned
 
     def validate_date_of_birth(self, value):
         if value and value > today():
@@ -492,8 +548,14 @@ class PlayerProfileSerializer(serializers.ModelSerializer):
                 validated_data["photo_url"] = user.avatar_url
             if user.bio and not validated_data.get("bio"):
                 validated_data["bio"] = user.bio
+            if user.headline and not validated_data.get("headline"):
+                validated_data["headline"] = user.headline[:160]
             if user.country and not validated_data.get("nationality"):
                 validated_data["nationality"] = user.country
+            if user.country and not validated_data.get("country"):
+                validated_data["country"] = user.country
+            if user.city and not validated_data.get("city_town"):
+                validated_data["city_town"] = user.city[:120]
         profile = super().create(validated_data)
         self._set_teams(profile, team_ids)
         self._sync_account(profile, validated_data)
@@ -515,6 +577,7 @@ class PlayerProfileSerializer(serializers.ModelSerializer):
             "date_of_birth": "date_of_birth",
             "photo_url": "avatar_url",
             "bio": "bio",
+            "headline": "headline",
             "nationality": "country",
         }
         changed: list[str] = []
@@ -537,8 +600,11 @@ class PlayerProfileSerializer(serializers.ModelSerializer):
         data["date_of_birth"] = user.date_of_birth or instance.date_of_birth
         data["photo_url"] = user.avatar_url or instance.photo_url
         data["bio"] = user.bio or instance.bio
+        data["headline"] = (user.headline or instance.headline or "")[:160]
         if user.country:
             data["nationality"] = user.country
+            if not data.get("country"):
+                data["country"] = user.country
         return data
 
     def _set_teams(self, profile: PlayerProfile, team_ids: list) -> None:
@@ -599,10 +665,15 @@ class ScoutProfileSerializer(serializers.Serializer):
             "age_group": group,
             "gender_category": profile.gender_category,
             "nationality": profile.nationality,
+            "headline": (user.headline or profile.headline or "")[:160],
+            "country": profile.country or "South Africa",
             "region": profile.region,
+            "district": profile.district,
+            "city_town": profile.city_town,
             "teams": teams,
             "school_or_club": school_or_club_label(teams, profile.school_or_club),
             "bio": user.bio or profile.bio,
+            "achievements": profile.achievements or [],
             "access": access,
             "contact": "Contact this player through Fair Measure; details are never shared.",
             "sports": PlayerSportSerializer(profile.sports.all(), many=True).data,
@@ -642,13 +713,19 @@ class ProfileCardSerializer(serializers.Serializer):
         family = family or (profile.last_name or "").strip()
         group = age_group(date_of_birth_of(profile))
         teams = affiliated_teams(profile)
+        user = profile.user
         return {
             "id": str(profile.id),
             "name": " ".join(part for part in (given, family) if part) or profile.full_name,
-            "photo_url": profile.user.avatar_url or profile.photo_url,
+            "headline": (user.headline or profile.headline or "")[:160],
+            "photo_url": user.avatar_url or profile.photo_url,
             "age_group": group["label"] if group else None,
+            "country": profile.country or "South Africa",
             "region": profile.region,
+            "district": profile.district,
+            "city_town": profile.city_town,
             "teams": teams,
             "school_or_club": school_or_club_label(teams, profile.school_or_club),
             "sport": PlayerSportSerializer(primary).data if primary else None,
+            "open_to_scouting": effective_visibility(profile) != PlayerProfile.Visibility.PRIVATE,
         }

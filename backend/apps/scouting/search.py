@@ -11,7 +11,7 @@ from rest_framework.exceptions import ValidationError
 
 from . import attributes, catalog, ratings, stats
 from .models import HighlightVideo, PhysicalTestResult, PlayerProfile, PlayerStatLine
-from .services import age_group, scout_organisations, visible_profiles
+from .services import age_group, date_of_birth_of, scout_organisations, visible_profiles
 
 OPS = {
     "lt": lambda left, right: left < right,
@@ -20,7 +20,17 @@ OPS = {
     "gte": lambda left, right: left >= right,
     "eq": lambda left, right: left == right,
 }
-SIMPLE_KEYS = {"q", "sport", "position", "age_group", "gender", "region", "level", "has_video"}
+SIMPLE_KEYS = {
+    "q",
+    "sport",
+    "position",
+    "age_group",
+    "gender",
+    "region",
+    "district",
+    "level",
+    "has_video",
+}
 LIST_KEYS = {"tests", "stats", "percentiles", "areas"}
 RATING_KEYS = {"areas", "potential_min", "current_min", "recommendation"}
 ALL_KEYS = SIMPLE_KEYS | LIST_KEYS | RATING_KEYS
@@ -65,6 +75,8 @@ def clean(filters: dict) -> dict:
         if filters["region"] not in catalog.keys(catalog.REGIONS):
             raise ValidationError({"region": "Unknown region."})
         out["region"] = filters["region"]
+    if filters.get("district"):
+        out["district"] = str(filters["district"]).strip().lower()[:80]
     if filters.get("level"):
         if filters["level"] not in attributes.LEVEL_RANK:
             raise ValidationError({"level": "Unknown competition level."})
@@ -119,11 +131,19 @@ def clean(filters: dict) -> dict:
 
 
 def player_level(profile: PlayerProfile) -> str | None:
-    """The highest level among the competitions the player's teams play in."""
+    """Highest self-declared sport level, else highest competition level on their teams."""
 
     from django.db.models import Q
 
     from apps.competitions.models import Competition
+
+    declared = [
+        sport.level
+        for sport in profile.sports.all()
+        if sport.level in attributes.LEVEL_RANK
+    ]
+    if declared:
+        return max(declared, key=attributes.LEVEL_RANK.get)
 
     levels = [
         (competition.settings_json or {}).get("level")
@@ -189,14 +209,28 @@ def run(user, filters: dict, *, limit: int = 200) -> list[dict]:
         if filters.get("position") and sports[sport].primary_position != filters["position"]:
             if filters["position"] not in (sports[sport].secondary_positions or []):
                 continue
-        if filters.get("q") and filters["q"] not in profile.full_name.lower():
-            continue
-        group = (age_group(profile.date_of_birth) or {}).get("key")
+        if filters.get("q"):
+            haystack = " ".join(
+                part
+                for part in (
+                    profile.full_name,
+                    profile.headline,
+                    getattr(profile.user, "headline", ""),
+                    profile.school_or_club,
+                    profile.city_town,
+                )
+                if part
+            ).lower()
+            if filters["q"] not in haystack:
+                continue
+        group = (age_group(date_of_birth_of(profile)) or {}).get("key")
         if filters.get("age_group") and group != filters["age_group"]:
             continue
         if filters.get("gender") and profile.gender_category != filters["gender"]:
             continue
         if filters.get("region") and profile.region != filters["region"]:
+            continue
+        if filters.get("district") and filters["district"] not in (profile.district or "").lower():
             continue
         facts: dict = {}
         if filters.get("level"):

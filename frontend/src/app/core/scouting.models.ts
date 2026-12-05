@@ -89,6 +89,8 @@ export interface ScoutingCatalog {
   rating_recommendations?: CatalogItem[];
 }
 
+export type ScoutVerificationStatus = 'unverified' | 'pending' | 'verified';
+
 export interface ScoutingRole {
   id: string;
   role: ScoutingRoleKey;
@@ -98,7 +100,15 @@ export interface ScoutingRole {
   team_name: string | null;
   user: string;
   user_name: string;
+  verification_status?: ScoutVerificationStatus;
+  verified_at?: string | null;
   created_at: string;
+}
+
+export interface Achievement {
+  title: string;
+  year?: number | null;
+  note?: string;
 }
 
 export interface Organisation {
@@ -127,6 +137,8 @@ export interface PlayerSport {
   primary_position: string;
   primary_position_label: string;
   secondary_positions: string[];
+  level?: string;
+  level_label?: string;
   is_primary: boolean;
 }
 
@@ -222,10 +234,15 @@ export interface PlayerProfile {
   is_minor: boolean;
   gender_category: string;
   nationality: string;
+  headline: string;
+  country: string;
   region: string;
+  district: string;
+  city_town: string;
   school_or_club: string;
   teams: ProfileTeam[];
   bio: string;
+  achievements: Achievement[];
   availability: 'available' | 'limited' | 'unavailable' | 'injured';
   availability_note: string;
   visibility: Visibility;
@@ -252,10 +269,15 @@ export interface ScoutProfileView {
   age_group: CatalogItem | null;
   gender_category: string;
   nationality: string;
+  headline: string;
+  country: string;
   region: string;
+  district: string;
+  city_town: string;
   school_or_club: string;
   teams: ProfileTeam[];
   bio: string;
+  achievements: Achievement[];
   access: ProfileAccess;
   contact: string;
   sports: PlayerSport[];
@@ -421,12 +443,17 @@ export interface LeagueCandidates {
 export interface ProfileCard {
   id: string;
   name: string;
+  headline?: string;
   photo_url: string;
   age_group: string | null;
+  country?: string;
   region: string;
+  district?: string;
+  city_town?: string;
   school_or_club: string;
   teams: ProfileTeam[];
   sport: PlayerSport | null;
+  open_to_scouting?: boolean;
 }
 
 export interface LeagueScout {
@@ -648,6 +675,7 @@ export interface SearchFilters {
   age_group?: string;
   gender?: string;
   region?: string;
+  district?: string;
   level?: string;
   has_video?: boolean;
   tests?: Array<{ key: string; op: FilterOp; value: number }>;

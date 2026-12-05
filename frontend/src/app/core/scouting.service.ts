@@ -263,11 +263,24 @@ export class ScoutingService {
     return this.http.patch<PlayerProfile>(`${this.base}/profile`, body);
   }
 
-  addSport(body: { sport: string; primary_position?: string; secondary_positions?: string[] }) {
+  addSport(body: {
+    sport: string;
+    primary_position?: string;
+    secondary_positions?: string[];
+    level?: string;
+  }) {
     return this.http.post<PlayerProfile>(`${this.base}/profile/sports`, body);
   }
 
-  updateSport(id: string, body: { primary_position?: string; secondary_positions?: string[]; is_primary?: boolean }) {
+  updateSport(
+    id: string,
+    body: {
+      primary_position?: string;
+      secondary_positions?: string[];
+      is_primary?: boolean;
+      level?: string;
+    },
+  ) {
     return this.http.patch<PlayerProfile>(`${this.base}/profile/sports/${id}`, body);
   }
 

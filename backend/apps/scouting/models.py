@@ -52,6 +52,11 @@ class ScoutingRole(BaseModel):
         SCOUT_ADMIN = "scout_admin", _("Scout admin")
         COACH = "coach", _("Coach")
 
+    class VerificationStatus(models.TextChoices):
+        UNVERIFIED = "unverified", _("Unverified")
+        PENDING = "pending", _("Pending verification")
+        VERIFIED = "verified", _("Verified")
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="scouting_roles"
     )
@@ -78,6 +83,20 @@ class ScoutingRole(BaseModel):
         null=True,
         blank=True,
         related_name="scouting_roles_granted",
+    )
+    # Hook for future scout/coach KYC — no workflow yet beyond storing status.
+    verification_status = models.CharField(
+        max_length=12,
+        choices=VerificationStatus.choices,
+        default=VerificationStatus.UNVERIFIED,
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="scouting_roles_verified",
     )
 
     class Meta:
@@ -117,7 +136,11 @@ class PlayerProfile(BaseModel):
     date_of_birth = models.DateField(null=True, blank=True)
     gender_category = models.CharField(max_length=12, blank=True)
     nationality = models.CharField(max_length=80, blank=True)
+    headline = models.CharField(max_length=160, blank=True)
+    country = models.CharField(max_length=80, blank=True, default="South Africa")
     region = models.CharField(max_length=40, blank=True)
+    district = models.CharField(max_length=120, blank=True)
+    city_town = models.CharField(max_length=120, blank=True)
     # Kept in sync with `teams` so list cards can show a short label without extra joins.
     school_or_club = models.CharField(max_length=160, blank=True)
     teams = models.ManyToManyField(
@@ -129,6 +152,11 @@ class PlayerProfile(BaseModel):
         ),
     )
     bio = models.TextField(blank=True)
+    achievements = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=_("List of {title, year?, note?} awards and achievements."),
+    )
     availability = models.CharField(
         max_length=12, choices=Availability.choices, default=Availability.AVAILABLE
     )
@@ -153,6 +181,8 @@ class PlayerSport(BaseModel):
     sport = models.CharField(max_length=40)
     primary_position = models.CharField(max_length=40, blank=True)
     secondary_positions = models.JSONField(default=list, blank=True)
+    # Self-declared playing level (school/club/provincial/…); catalog COMPETITION_LEVELS.
+    level = models.CharField(max_length=24, blank=True)
     is_primary = models.BooleanField(default=False)
 
     class Meta:

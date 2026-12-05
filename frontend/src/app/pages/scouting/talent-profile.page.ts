@@ -6,6 +6,7 @@ import { Observable } from 'rxjs';
 
 import { extractErrorMessage } from '../../core/error-message';
 import type {
+  Achievement,
   CatalogSport,
   ConsentRecord,
   PlayerProfile,
@@ -29,7 +30,11 @@ type Identity = Pick<
   | 'date_of_birth'
   | 'gender_category'
   | 'nationality'
+  | 'headline'
+  | 'country'
   | 'region'
+  | 'district'
+  | 'city_town'
   | 'bio'
   | 'availability'
   | 'availability_note'
@@ -42,7 +47,11 @@ const EMPTY_IDENTITY: Identity = {
   date_of_birth: null,
   gender_category: '',
   nationality: '',
+  headline: '',
+  country: 'South Africa',
   region: '',
+  district: '',
+  city_town: '',
   bio: '',
   availability: 'available',
   availability_note: '',
@@ -75,7 +84,7 @@ const EMPTY_IDENTITY: Identity = {
         <div class="centered"><ion-spinner name="crescent" /></div>
       } @else {
         @if (profile(); as p) {
-          <section class="summary fm-enter">
+          <section class="athlete-card fm-enter">
             <span class="avatar large">
               @if (p.photo_url) {
                 <img [src]="p.photo_url" alt="" />
@@ -83,16 +92,41 @@ const EMPTY_IDENTITY: Identity = {
                 {{ initials(p.first_name, p.last_name) }}
               }
             </span>
-            <div>
+            <div class="athlete-meta">
               <h2>{{ p.first_name }} {{ p.last_name }}</h2>
-              <p>
-                @if (p.age !== null) {
-                  {{ p.age }} years ·
+              @if (p.headline) {
+                <p class="headline">{{ p.headline }}</p>
+              }
+              <p class="meta-line">
+                @for (sport of p.sports; track sport.id; let i = $index) {
+                  @if (i < 2) {
+                    <span>{{ sport.sport_label }}{{ sport.primary_position_label ? ' · ' + sport.primary_position_label : '' }}</span>
+                  }
                 }
-                {{ p.age_group?.label ?? 'Add your date of birth' }}
+                @if (!p.sports.length) {
+                  <span>Add a sport</span>
+                }
               </p>
+              <p class="meta-line">
+                {{ p.age_group?.label ?? 'Age group pending' }}
+                @if (regionLabel(p.region)) {
+                  · {{ regionLabel(p.region) }}
+                }
+                @if (p.city_town) {
+                  · {{ p.city_town }}
+                }
+              </p>
+              @if (p.school_or_club) {
+                <p class="meta-line club">{{ p.school_or_club }}</p>
+              }
+              @if (p.scout_readiness; as ready) {
+                <div class="completeness" role="meter" [attr.aria-valuenow]="ready.complete" [attr.aria-valuemax]="ready.total" [attr.aria-label]="'Profile completeness'">
+                  <span class="bar"><i [style.width.%]="ready.total ? (100 * ready.complete) / ready.total : 0"></i></span>
+                  <small>{{ ready.complete }}/{{ ready.total }} complete</small>
+                </div>
+              }
               <span class="badge" [class.ok]="p.effective_visibility !== 'private'" [class.warn]="p.effective_visibility === 'private'">
-                {{ visibilityLabel(p.effective_visibility) }}
+                {{ p.effective_visibility !== 'private' ? 'Open to scouting' : 'Not discoverable' }}
               </span>
             </div>
           </section>
@@ -156,6 +190,15 @@ const EMPTY_IDENTITY: Identity = {
               <p class="hint">{{ draft().nationality }}</p>
             }
           </div>
+          <label class="field">
+            Headline
+            <input
+              maxlength="160"
+              placeholder="e.g. Gauteng U19 centre-back"
+              [value]="draft().headline"
+              (input)="set('headline', $event)"
+            />
+          </label>
           <div class="row">
             <label class="field">
               Category
@@ -167,7 +210,13 @@ const EMPTY_IDENTITY: Identity = {
               </select>
             </label>
             <label class="field">
-              Province / region
+              Country
+              <input maxlength="80" [value]="draft().country" (input)="set('country', $event)" />
+            </label>
+          </div>
+          <div class="row">
+            <label class="field">
+              Province
               <select [value]="draft().region" (change)="set('region', $event)">
                 <option value="">Choose</option>
                 @for (item of catalog()?.regions ?? []; track item.key) {
@@ -175,7 +224,15 @@ const EMPTY_IDENTITY: Identity = {
                 }
               </select>
             </label>
+            <label class="field">
+              District / municipality
+              <input maxlength="120" placeholder="e.g. City of Johannesburg" [value]="draft().district" (input)="set('district', $event)" />
+            </label>
           </div>
+          <label class="field">
+            City / town
+            <input maxlength="120" [value]="draft().city_town" (input)="set('city_town', $event)" />
+          </label>
           <div class="field picker">
             <span>School or club</span>
             <p class="hint">Pick sides that already compete on Fair Measure. You can belong to several, including in different competitions.</p>
@@ -236,9 +293,12 @@ const EMPTY_IDENTITY: Identity = {
 
         @if (profile(); as p) {
           <section class="fm-card section">
-            <h3>Who can see my profile</h3>
-            <p class="hint">You can change this at any time. Choosing "Only me" hides it from everyone straight away.</p>
-            <div class="segmented" role="radiogroup" aria-label="Visibility">
+            <h3>Open to scouting</h3>
+            <p class="hint">
+              Opt in to be discoverable. Phone, email and exact date of birth are never shown.
+              Under-18s also need guardian consent. Incomplete profiles stay private.
+            </p>
+            <div class="segmented" role="radiogroup" aria-label="Open to scouting">
               @for (option of visibilityOptions; track option.key) {
                 <button type="button" role="radio" [attr.aria-checked]="p.visibility === option.key" [class.on]="p.visibility === option.key" (click)="setVisibility(option.key)">
                   {{ option.label }}
@@ -278,6 +338,15 @@ const EMPTY_IDENTITY: Identity = {
                     }
                   }
                 </div>
+                <label class="field">
+                  Playing level
+                  <select [value]="sport.level || ''" (change)="setSportLevel(sport, $any($event.target).value)">
+                    <option value="">Not set</option>
+                    @for (item of catalog()?.competition_levels ?? []; track item.key) {
+                      <option [value]="item.key" [selected]="sport.level === item.key">{{ item.label }}</option>
+                    }
+                  </select>
+                </label>
               </div>
             }
             <div class="row add">
@@ -345,6 +414,30 @@ const EMPTY_IDENTITY: Identity = {
               <label class="field">Date<input type="date" [value]="measureDate()" (input)="measureDate.set($any($event.target).value)" /></label>
               <button type="button" class="btn ghost" [disabled]="!measureValue() || busy()" (click)="addMeasurement()">Add</button>
             </div>
+          </section>
+
+          <section class="fm-card section">
+            <h3>Achievements and awards</h3>
+            <p class="hint">Titles scouts will see on your card. Keep them short and verifiable.</p>
+            <ul class="list">
+              @for (item of achievements(); track $index) {
+                <li class="list-row">
+                  <div class="grow">
+                    <strong>{{ item.title }}</strong>
+                    <small>{{ item.year || '' }}{{ item.note ? (item.year ? ' · ' : '') + item.note : '' }}</small>
+                  </div>
+                  <button type="button" class="btn danger small" (click)="removeAchievement($index)" aria-label="Remove">✕</button>
+                </li>
+              } @empty {
+                <li class="hint">No achievements yet.</li>
+              }
+            </ul>
+            <label class="field">Title<input maxlength="160" [value]="achievementTitle()" (input)="achievementTitle.set($any($event.target).value)" /></label>
+            <div class="row">
+              <label class="field">Year<input type="number" inputmode="numeric" [value]="achievementYear()" (input)="achievementYear.set($any($event.target).value)" /></label>
+              <label class="field">Note<input maxlength="280" [value]="achievementNote()" (input)="achievementNote.set($any($event.target).value)" /></label>
+            </div>
+            <button type="button" class="btn ghost" [disabled]="!achievementTitle().trim() || busy()" (click)="addAchievement()">Add achievement</button>
           </section>
 
           <section class="fm-card section">
@@ -676,10 +769,16 @@ export class TalentProfilePage {
   readonly teamSearching = signal(false);
   private teamTimer: ReturnType<typeof setTimeout> | null = null;
 
+  readonly achievements = signal<Achievement[]>([]);
+  readonly achievementTitle = signal('');
+  readonly achievementYear = signal('');
+  readonly achievementNote = signal('');
+
   readonly visibilityOptions: Array<{ key: Visibility; label: string }> = [
-    { key: 'private', label: 'Only me' },
-    { key: 'scouts', label: 'Scouts' },
-    { key: 'public', label: 'Public' }];
+    { key: 'private', label: 'Closed' },
+    { key: 'scouts', label: 'Open to scouts' },
+    { key: 'public', label: 'Public' },
+  ];
 
   readonly measureSpec = computed(() =>
     (this.catalog()?.measurements ?? []).find((spec) => spec.key === this.measureKind()),
@@ -714,11 +813,16 @@ export class TalentProfilePage {
       date_of_birth: profile.date_of_birth,
       gender_category: profile.gender_category,
       nationality: profile.nationality,
+      headline: profile.headline || '',
+      country: profile.country || 'South Africa',
       region: profile.region,
+      district: profile.district || '',
+      city_town: profile.city_town || '',
       bio: profile.bio,
       availability: profile.availability,
       availability_note: profile.availability_note,
     });
+    this.achievements.set([...(profile.achievements ?? [])]);
     this.selectedTeams.set(profile.teams ?? []);
     this.loading.set(false);
     this.scouting.myConsents().subscribe((rows) => this.consents.set(rows));
@@ -734,14 +838,51 @@ export class TalentProfilePage {
     const draft = this.draft();
     this.run(
       this.scouting.updateProfile({
+        headline: draft.headline.trim(),
         gender_category: draft.gender_category,
+        country: draft.country.trim() || 'South Africa',
         region: draft.region,
+        district: draft.district.trim(),
+        city_town: draft.city_town.trim(),
         availability: draft.availability,
         availability_note: draft.availability_note,
+        achievements: this.achievements(),
         team_ids: this.selectedTeams().map((team) => team.id),
       }),
       'Saved.',
     );
+  }
+
+  addAchievement(): void {
+    const title = this.achievementTitle().trim();
+    if (!title) return;
+    const yearRaw = this.achievementYear().trim();
+    const year = yearRaw ? Number(yearRaw) : null;
+    this.achievements.update((rows) => [
+      ...rows,
+      { title, year: Number.isFinite(year) ? year : null, note: this.achievementNote().trim() },
+    ]);
+    this.achievementTitle.set('');
+    this.achievementYear.set('');
+    this.achievementNote.set('');
+    this.persistAchievements();
+  }
+
+  removeAchievement(index: number): void {
+    this.achievements.update((rows) => rows.filter((_, i) => i !== index));
+    this.persistAchievements();
+  }
+
+  private persistAchievements(): void {
+    this.run(this.scouting.updateProfile({ achievements: this.achievements() }), 'Achievements updated.');
+  }
+
+  setSportLevel(sport: PlayerSport, level: string): void {
+    this.run(this.scouting.updateSport(sport.id, { level }), 'Playing level saved.');
+  }
+
+  regionLabel(key: string): string {
+    return (this.catalog()?.regions ?? []).find((item) => item.key === key)?.label ?? '';
   }
 
   onTeamFocus(): void {

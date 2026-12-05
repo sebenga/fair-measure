@@ -104,7 +104,7 @@ const OPS: Array<{ key: FilterOp; label: string }> = [
         </div>
         <div class="row">
           <label class="field">
-            Province / region
+            Province
             <select (change)="region.set($any($event.target).value)">
               <option value="">Anywhere</option>
               @for (item of catalog()?.regions ?? []; track item.key) {
@@ -122,6 +122,10 @@ const OPS: Array<{ key: FilterOp; label: string }> = [
             </select>
           </label>
         </div>
+        <label class="field">
+          District / municipality
+          <input [value]="district()" (input)="district.set($any($event.target).value)" placeholder="e.g. Johannesburg" />
+        </label>
         <label class="check"><input type="checkbox" [checked]="hasVideo()" (change)="hasVideo.set($any($event.target).checked)" /> Has highlight video</label>
 
         @if (sportInfo(); as info) {
@@ -219,17 +223,36 @@ const OPS: Array<{ key: FilterOp; label: string }> = [
         <p class="lede">{{ results().length }} player(s) match. Under-18s appear only with a guardian's consent.</p>
         <ul class="list section">
           @for (row of results(); track row.id) {
-            <li class="fm-card result">
+            <li class="fm-card result athlete-result">
               <label class="pick" [class.disabled]="!picked().has(row.id) && picked().size >= 4">
                 <input type="checkbox" [checked]="picked().has(row.id)" [disabled]="!picked().has(row.id) && picked().size >= 4" (change)="togglePick(row.id)" aria-label="Compare" />
               </label>
               <button type="button" class="grow open" (click)="open(row.id)">
-                <strong>{{ row.name }}</strong>
-                <small>{{ row.sport?.sport_label ?? '' }}{{ row.sport?.primary_position_label ? ' · ' + row.sport?.primary_position_label : '' }}{{ row.age_group ? ' · ' + row.age_group : '' }}</small>
-                <span class="chips">
-                  @for (fact of facts(row); track fact) {
-                    <span class="badge">{{ fact }}</span>
+                <span class="avatar">
+                  @if (row.photo_url) {
+                    <img [src]="row.photo_url" alt="" />
+                  } @else {
+                    {{ initials(row.name) }}
                   }
+                </span>
+                <span>
+                  <strong>{{ row.name }}</strong>
+                  @if (row.headline) {
+                    <small class="headline">{{ row.headline }}</small>
+                  }
+                  <small>
+                    {{ row.sport?.sport_label ?? '' }}{{ row.sport?.primary_position_label ? ' · ' + row.sport?.primary_position_label : '' }}
+                    {{ row.age_group ? ' · ' + row.age_group : '' }}
+                    {{ placeLine(row) }}
+                  </small>
+                  @if (row.school_or_club) {
+                    <small>{{ row.school_or_club }}</small>
+                  }
+                  <span class="chips">
+                    @for (fact of facts(row); track fact) {
+                      <span class="badge">{{ fact }}</span>
+                    }
+                  </span>
                 </span>
               </button>
               <button type="button" class="btn ghost small" (click)="shortlist(row)">Shortlist</button>
@@ -342,10 +365,11 @@ const OPS: Array<{ key: FilterOp; label: string }> = [
         margin-top: 14px;
       }
       .result {
-        display: flex;
+        display: grid;
+        grid-template-columns: auto 1fr auto;
         align-items: center;
-        gap: 8px;
-        padding: 10px 12px;
+        gap: 10px;
+        padding: 12px;
       }
       .pick input {
         width: 22px;
@@ -353,18 +377,33 @@ const OPS: Array<{ key: FilterOp; label: string }> = [
       }
       .open {
         display: grid;
-        gap: 3px;
+        grid-template-columns: auto 1fr;
+        gap: 10px;
+        align-items: center;
         border: 0;
         background: none;
         color: inherit;
         font: inherit;
         text-align: left;
       }
+      .open .avatar {
+        width: 48px;
+        height: 48px;
+        font-size: 0.9rem;
+      }
+      .open strong {
+        display: block;
+      }
       .open small {
+        display: block;
         color: var(--ion-color-medium);
+      }
+      .open .headline {
+        color: var(--ion-color-medium-shade);
       }
       .open .chips {
         gap: 4px;
+        margin-top: 4px;
       }
       .save-bar {
         display: flex;
@@ -391,6 +430,7 @@ export class TalentSearchPage {
   readonly ageGroup = signal('');
   readonly gender = signal('');
   readonly region = signal('');
+  readonly district = signal('');
   readonly level = signal('');
   readonly hasVideo = signal(false);
   readonly tests = signal<ValueRow[]>([]);
@@ -464,6 +504,7 @@ export class TalentSearchPage {
     if (this.ageGroup()) out.age_group = this.ageGroup();
     if (this.gender()) out.gender = this.gender();
     if (this.region()) out.region = this.region();
+    if (this.district().trim()) out.district = this.district().trim();
     if (this.level()) out.level = this.level();
     if (this.hasVideo()) out.has_video = true;
     const valued = (rows: ValueRow[]) =>
@@ -501,6 +542,7 @@ export class TalentSearchPage {
     this.ageGroup.set('');
     this.gender.set('');
     this.region.set('');
+    this.district.set('');
     this.level.set('');
     this.hasVideo.set(false);
     this.areaRows.set([]);
@@ -518,6 +560,7 @@ export class TalentSearchPage {
     this.ageGroup.set(filters.age_group ?? '');
     this.gender.set(filters.gender ?? '');
     this.region.set(filters.region ?? '');
+    this.district.set(filters.district ?? '');
     this.level.set(filters.level ?? '');
     this.hasVideo.set(!!filters.has_video);
     this.areaRows.set(toRows(filters.areas, 'gte'));
@@ -584,6 +627,22 @@ export class TalentSearchPage {
 
   open(id: string): void {
     void this.router.navigate(['/tabs/scouting/players', id]);
+  }
+
+  initials(name: string): string {
+    return name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('');
+  }
+
+  placeLine(row: SearchResult): string {
+    const region =
+      this.catalog()?.regions?.find((item) => item.key === row.region)?.label ?? row.region;
+    const bits = [region, row.city_town].filter(Boolean);
+    return bits.length ? ` · ${bits.join(', ')}` : '';
   }
 
   facts(row: SearchResult): string[] {

@@ -48,7 +48,7 @@ type Viewable = PlayerProfile | ScoutProfileView;
           <div class="notice info">{{ previewNote() }}</div>
         }
 
-        <section class="header fm-enter">
+        <section class="athlete-card fm-enter">
           <span class="avatar large">
             @if (p.photo_url) {
               <img [src]="p.photo_url" alt="" />
@@ -56,27 +56,38 @@ type Viewable = PlayerProfile | ScoutProfileView;
               {{ p.first_name.charAt(0) }}{{ p.last_name.charAt(0) }}
             }
           </span>
-          <h2>{{ p.first_name }} {{ p.last_name }}</h2>
-          <p>
-            @if (showAge(p)) {
-              {{ p.age }} years ·
+          <div class="athlete-meta">
+            <h2>{{ p.first_name }} {{ p.last_name }}</h2>
+            @if (headlineOf(p)) {
+              <p class="headline">{{ headlineOf(p) }}</p>
             }
-            {{ p.age_group?.label ?? '' }}
-            {{ regionLabel(p.region) ? '· ' + regionLabel(p.region) : '' }}
-          </p>
-          @if (teamsOf(p).length) {
-            <div class="chips centre">
-              @for (team of teamsOf(p); track team.id) {
-                <span class="badge">{{ team.name }} · {{ team.competition }}</span>
+            <p class="meta-line">
+              @for (sport of p.sports; track sport.id; let i = $index) {
+                @if (i < 2) {
+                  <span>{{ sport.sport_label }}{{ sport.primary_position_label ? ' · ' + sport.primary_position_label : '' }}{{ sport.level_label ? ' · ' + sport.level_label : '' }}</span>
+                }
               }
-            </div>
-          } @else if (p.school_or_club) {
-            <p class="sub">{{ p.school_or_club }}</p>
-          }
-          <p class="sub">{{ p.nationality }}</p>
-          <div class="chips centre">
-            @for (sport of p.sports; track sport.id) {
-              <span class="badge info">{{ sport.sport_label }}{{ sport.primary_position_label ? ' · ' + sport.primary_position_label : '' }}</span>
+            </p>
+            <p class="meta-line">
+              @if (showAge(p)) {
+                {{ p.age }} years ·
+              }
+              {{ p.age_group?.label ?? '' }}
+              @if (regionLabel(p.region)) {
+                · {{ regionLabel(p.region) }}
+              }
+              @if (cityOf(p)) {
+                · {{ cityOf(p) }}
+              }
+            </p>
+            @if (teamsOf(p).length) {
+              <div class="chips">
+                @for (team of teamsOf(p); track team.id) {
+                  <span class="badge">{{ team.name }} · {{ team.competition }}</span>
+                }
+              </div>
+            } @else if (p.school_or_club) {
+              <p class="meta-line club">{{ p.school_or_club }}</p>
             }
           </div>
         </section>
@@ -128,12 +139,31 @@ type Viewable = PlayerProfile | ScoutProfileView;
           <section class="fm-card section"><h3>About</h3><p class="body">{{ p.bio }}</p></section>
         }
 
+        @if (achievementsOf(p).length) {
+          <section class="fm-card section">
+            <h3>Achievements</h3>
+            <ul class="list">
+              @for (item of achievementsOf(p); track item.title + (item.year ?? '')) {
+                <li class="list-row">
+                  <div class="grow">
+                    <strong>{{ item.title }}</strong>
+                    <small>{{ item.year || '' }}{{ item.note ? (item.year ? ' · ' : '') + item.note : '' }}</small>
+                  </div>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
         @if (p.sports.length) {
           <section class="fm-card section">
             <h3>Positions</h3>
             @for (sport of p.sports; track sport.id) {
               <p class="body">
                 <strong>{{ sport.sport_label }}:</strong> {{ sport.primary_position_label || 'No main position' }}
+                @if (sport.level_label) {
+                  <span class="muted">· {{ sport.level_label }}</span>
+                }
                 @if (sport.secondary_positions.length) {
                   <span class="muted">· also {{ secondaryLabels(sport.sport, sport.secondary_positions) }}</span>
                 }
@@ -141,6 +171,12 @@ type Viewable = PlayerProfile | ScoutProfileView;
             }
           </section>
         }
+
+        <section class="fm-card section">
+          <h3>Verified Fair Measure results</h3>
+          <p class="hint">Competition scores from fixtures on Fair Measure appear on the Stats tab, marked verified when recorded in-app.</p>
+          <button type="button" class="btn ghost" (click)="tab.set('stats')">Open verified stats</button>
+        </section>
 
         @if (measurements().length) {
           <section class="fm-card section">
@@ -471,6 +507,20 @@ export class ScoutingPlayerViewPage {
 
   teamsOf(player: Viewable): ProfileTeam[] {
     return player.teams ?? [];
+  }
+
+  headlineOf(player: Viewable): string {
+    return ('headline' in player ? player.headline : '') || '';
+  }
+
+  cityOf(player: Viewable): string {
+    const city = 'city_town' in player ? player.city_town : '';
+    const district = 'district' in player ? player.district : '';
+    return [city, district].filter(Boolean).join(', ');
+  }
+
+  achievementsOf(player: Viewable) {
+    return ('achievements' in player ? player.achievements : null) ?? [];
   }
 
   showAge(player: Viewable): boolean {

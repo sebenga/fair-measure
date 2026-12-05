@@ -51,7 +51,8 @@ class SearchView(APIView):
         summary="Talent search",
         description=(
             "Body: {filters: {...}}. Filters: q, sport, position, age_group, gender, region, "
-            "level (minimum competition level), has_video, tests [{key, op, value}], stats "
+            "district (free-text substring), level (minimum self-declared or competition "
+            "level), has_video, tests [{key, op, value}], stats "
             "[{key, op, value}], percentiles [{key, min}], areas [{key, min}], potential_min, "
             "current_min, recommendation. op is lt, lte, gt, gte or eq. Ratings filters use your "
             "organisation's ratings. Private profiles and under-18s without guardian consent "
