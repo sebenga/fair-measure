@@ -37,30 +37,51 @@ const DOCUMENT_KINDS: Array<{ kind: IdentityDocumentKind; label: string; icon: s
       @if (loadingTalent()) {
         <div class="card fm-card"><span class="fm-skeleton" style="width: 55%; height: 18px"></span></div>
       } @else if (talent(); as t) {
-        <section class="card fm-card fm-enter">
+        <section class="card fm-card fm-enter athlete-preview">
           <div class="talent-head">
+            <span class="avatar">
+              @if (t.photo_url) {
+                <img [src]="t.photo_url" alt="" />
+              } @else {
+                {{ t.first_name.charAt(0) }}{{ t.last_name.charAt(0) }}
+              }
+            </span>
             <div>
               <strong>{{ t.first_name }} {{ t.last_name }}</strong>
+              @if (t.headline) {
+                <small class="headline">{{ t.headline }}</small>
+              }
               <small>
                 {{ t.age_group?.label ?? 'Add your date of birth above' }}
-                · {{ visibilityLabel(t.effective_visibility) }}
+                @if (t.city_town || t.region) {
+                  · {{ t.city_town || t.region }}
+                }
+                @if (t.school_or_club) {
+                  · {{ t.school_or_club }}
+                }
               </small>
             </div>
             <span class="badge" [class.ok]="t.effective_visibility !== 'private'">
-              {{ t.effective_visibility === 'private' ? 'Hidden from scouts' : 'Visible to scouts' }}
+              {{ t.effective_visibility === 'private' ? 'Not discoverable' : 'Open to scouting' }}
             </span>
           </div>
+          @if (t.scout_readiness; as ready) {
+            <div class="completeness">
+              <span class="bar"><i [style.width.%]="ready.total ? (100 * ready.complete) / ready.total : 0"></i></span>
+              <small>{{ ready.complete }}/{{ ready.total }} complete for scouts</small>
+            </div>
+          }
           <fm-scout-eligibility
             [readiness]="t.scout_readiness"
             (openAccount)="openAccountDetails()"
             (openScouting)="go('/tabs/scouting/profile')"
           />
-          <p class="muted">Scouts use this profile: name, age and the details you save on this page.</p>
+          <p class="muted">Scouts see this athlete card. Contact stays on Fair Measure — never phone or email.</p>
           @if (t.sports.length) {
             <div class="chips">
               @for (sport of t.sports; track sport.id) {
                 <span class="chip-mini">
-                  {{ sport.sport_label }}{{ sport.primary_position_label ? ' · ' + sport.primary_position_label : '' }}
+                  {{ sport.sport_label }}{{ sport.primary_position_label ? ' · ' + sport.primary_position_label : '' }}{{ sport.level_label ? ' · ' + sport.level_label : '' }}
                 </span>
               }
             </div>
@@ -68,7 +89,7 @@ const DOCUMENT_KINDS: Array<{ kind: IdentityDocumentKind; label: string; icon: s
             <p class="muted">No sport added yet.</p>
           }
           <div class="actions">
-            <button type="button" class="btn" (click)="go('/tabs/scouting/profile')">Sports and visibility</button>
+            <button type="button" class="btn" (click)="go('/tabs/scouting/profile')">Edit athlete profile</button>
             <button type="button" class="btn ghost" (click)="go('/tabs/scouting/players/' + t.id + '/report')">
               My scouting report
             </button>
@@ -191,18 +212,67 @@ const DOCUMENT_KINDS: Array<{ kind: IdentityDocumentKind; label: string; icon: s
       }
 
       .talent-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: start;
         gap: 10px;
 
         div {
           display: grid;
           gap: 2px;
+          min-width: 0;
         }
 
         small {
           color: var(--ion-color-medium);
+        }
+
+        .headline {
+          color: var(--ion-color-medium-shade);
+        }
+
+        .avatar {
+          display: grid;
+          place-items: center;
+          width: 48px;
+          height: 48px;
+          border-radius: 50%;
+          overflow: hidden;
+          font-weight: 800;
+          color: #fff;
+          background: var(--fm-gradient, #0f766e);
+
+          img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+          }
+        }
+      }
+
+      .completeness {
+        display: grid;
+        gap: 4px;
+        margin: 10px 0 6px;
+
+        .bar {
+          display: block;
+          height: 6px;
+          border-radius: 99px;
+          background: var(--ion-color-step-100, #e6e8eb);
+          overflow: hidden;
+
+          i {
+            display: block;
+            height: 100%;
+            border-radius: inherit;
+            background: var(--fm-gradient, var(--ion-color-primary));
+          }
+        }
+
+        small {
+          color: var(--ion-color-medium);
+          font-size: 0.75rem;
         }
       }
 

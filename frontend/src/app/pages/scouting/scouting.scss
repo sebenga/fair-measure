@@ -1,5 +1,91 @@
 // Shared look for the scouting screens: big touch targets, one column, thumb-friendly.
 
+.athlete-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  align-items: start;
+  margin: 12px 16px;
+  padding: 16px;
+  border-radius: 18px;
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--ion-color-primary) 10%, transparent), transparent 55%),
+    var(--ion-background-color, #fff);
+  border: 1px solid var(--ion-color-step-100, #e6e8eb);
+}
+
+.athlete-meta {
+  min-width: 0;
+
+  h2 {
+    margin: 0 0 4px;
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .headline {
+    margin: 0 0 8px;
+    color: var(--ion-color-medium-shade);
+    font-size: 0.95rem;
+    line-height: 1.35;
+  }
+
+  .meta-line {
+    margin: 0 0 4px;
+    color: var(--ion-color-medium);
+    font-size: 0.86rem;
+    line-height: 1.4;
+
+    &.club {
+      font-weight: 650;
+      color: var(--ion-text-color);
+    }
+  }
+}
+
+.completeness {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 8px;
+
+  .bar {
+    display: block;
+    height: 6px;
+    border-radius: 99px;
+    background: var(--ion-color-step-100, #e6e8eb);
+    overflow: hidden;
+
+    i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--fm-gradient, var(--ion-color-primary));
+    }
+  }
+
+  small {
+    color: var(--ion-color-medium);
+    font-size: 0.75rem;
+  }
+}
+
+.athlete-result {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+
+  .avatar {
+    width: 52px;
+    height: 52px;
+  }
+
+  .open {
+    text-align: left;
+  }
+}
+
 .lede {
   margin: 12px 20px 4px;
   color: var(--ion-color-medium);

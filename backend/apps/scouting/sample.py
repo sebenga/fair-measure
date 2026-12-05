@@ -71,7 +71,20 @@ def fill_sample_profile(
     if changed:
         user.save(update_fields=[*changed, "updated_at"])
 
-    scouting = {"gender_category": gender, "region": region}
+    name = " ".join(
+        part for part in (profile.first_name, profile.last_name) if part
+    ) or (user.display_name or "Player")
+    if not (user.headline or "").strip():
+        user.headline = f"{name} · {sport.replace('_', ' ')}"[:160]
+        user.save(update_fields=["headline", "updated_at"])
+
+    scouting = {
+        "gender_category": gender,
+        "region": region,
+        "country": profile.country or user.country or "South Africa",
+        "city_town": profile.city_town or user.city or "Johannesburg",
+        "headline": profile.headline or user.headline or f"{name} · {sport.replace('_', ' ')}",
+    }
     if not profile.school_or_club and not profile.teams.exists():
         scouting["school_or_club"] = club
     filled = [field for field, value in scouting.items() if not getattr(profile, field)]
