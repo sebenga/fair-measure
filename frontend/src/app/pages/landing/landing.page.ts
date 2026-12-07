@@ -418,12 +418,23 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                 @for (competition of competitions(); track competition.id; let i = $index) {
                     <article
                       class="comp"
+                      [class.has-banner]="!!competition.banner_url"
                       role="button"
                       tabindex="0"
                       (click)="openCompetition(competition.id)"
                       (keydown.enter)="openCompetition(competition.id)"
                     >
-                      <div class="stripe" [style.background]="stripe(i + 3)"></div>
+                      @if (competition.banner_url; as banner) {
+                        <img
+                          class="banner-bg"
+                          [src]="banner"
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      } @else {
+                        <div class="stripe" [style.background]="stripe(i + 3)"></div>
+                      }
                       <p class="meta">
                         {{ competition.sport || 'Multi-sport' }} ·
                         {{ formatLabel(competition.format) }}
@@ -735,11 +746,11 @@ export class LandingPage {
 
   startCompetition(): void {
     if (this.auth.isAuthenticated()) {
-      void this.router.navigateByUrl('/tabs/competitions/new');
+      void this.router.navigate(['/tabs/competitions/new'], { queryParams: { entry: 'landing' } });
       return;
     }
     void this.router.navigate(['/register'], {
-      queryParams: { next: '/tabs/competitions/new' },
+      queryParams: { next: '/tabs/competitions/new?entry=landing' },
       replaceUrl: true,
     });
   }

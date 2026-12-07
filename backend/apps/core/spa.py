@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import mimetypes
+import re
 import secrets
 from pathlib import Path
 
@@ -68,7 +69,21 @@ def serve_spa_asset(path: str) -> FileResponse | None:
     content_type, _ = mimetypes.guess_type(str(candidate))
     if candidate.suffix == ".webmanifest":
         content_type = "application/manifest+json"
-    return FileResponse(candidate.open("rb"), content_type=content_type or "application/octet-stream")
+    response = FileResponse(candidate.open("rb"), content_type=content_type or "application/octet-stream")
+    cache = _asset_cache_control(candidate.name)
+    if cache:
+        response["Cache-Control"] = cache
+    return response
+
+
+def _asset_cache_control(filename: str) -> str | None:
+    """Hashed build files can sit at the edge for a year. They change name on deploy."""
+
+    if re.search(r"-[A-Za-z0-9_]{8,}\.(?:js|css|woff2?)$", filename):
+        return "public, max-age=31536000, immutable"
+    if filename.endswith((".js", ".css", ".woff", ".woff2", ".svg", ".png", ".webp", ".jpg", ".jpeg")):
+        return "public, max-age=86400"
+    return None
 
 
 def not_found(request: HttpRequest, exception=None) -> HttpResponse:

@@ -1,7 +1,7 @@
 import { Routes } from '@angular/router';
 
 import { authGuard, guestGuard, landingGuard } from './core/auth.guard';
-import { competitionIdCanMatch } from './core/competition-id.guard';
+import { competitionPageMatcher } from './core/competition-id.guard';
 import { featureGuard, platformAdminGuard } from './core/releases.service';
 
 export const routes: Routes = [
@@ -41,11 +41,18 @@ export const routes: Routes = [
           import('./pages/landing/landing.page').then((m) => m.LandingPage),
       },
       {
+        path: 'competitions/sample',
+        loadComponent: () =>
+          import('./pages/competitions/competition-sample.page').then(
+            (m) => m.CompetitionSamplePage,
+          ),
+      },
+      {
         path: 'competitions/new',
         canActivate: [authGuard],
         loadComponent: () =>
-          import('./pages/competitions/competition-create.page').then(
-            (m) => m.CompetitionCreatePage,
+          import('./pages/competitions/competition-start.page').then(
+            (m) => m.CompetitionCreateEntry,
           ),
       },
       {
@@ -105,8 +112,7 @@ export const routes: Routes = [
           import('./pages/fixtures/fixture-detail.page').then((m) => m.FixtureDetailPage),
       },
       {
-        path: 'competitions/:id',
-        canMatch: [competitionIdCanMatch],
+        matcher: competitionPageMatcher,
         loadComponent: () =>
           import('./pages/competitions/competition-detail.page').then(
             (m) => m.CompetitionDetailPage,
@@ -323,21 +329,49 @@ export const routes: Routes = [
   { path: 'commercial', redirectTo: 'tabs/commercial', pathMatch: 'full' },
   { path: 'pricing', redirectTo: 'tabs/commercial', pathMatch: 'full' },
   { path: 'competitions/new', redirectTo: 'tabs/competitions/new', pathMatch: 'full' },
-  { path: 'competitions/:id/setup', redirectTo: 'tabs/competitions/:id/setup' },
-  { path: 'competitions/:id/score', redirectTo: 'tabs/competitions/:id/score' },
+  { path: 'competitions/:id/setup', redirectTo: 'tabs/competitions/:id/setup', pathMatch: 'full' },
+  { path: 'competitions/:id/squad', redirectTo: 'tabs/competitions/:id/squad', pathMatch: 'full' },
+  { path: 'competitions/:id/score', redirectTo: 'tabs/competitions/:id/score', pathMatch: 'full' },
+  { path: 'competitions/:id/cleanup', redirectTo: 'tabs/competitions/:id/cleanup', pathMatch: 'full' },
+  { path: 'competitions/:id/kids', redirectTo: 'tabs/competitions/:id/kids', pathMatch: 'full' },
   {
     path: 'competitions/:id/teams/:participantId',
     redirectTo: 'tabs/competitions/:id/teams/:participantId',
+    pathMatch: 'full',
   },
   {
     path: 'competitions/:id/players/:userId',
     redirectTo: 'tabs/competitions/:id/players/:userId',
+    pathMatch: 'full',
+  },
+  {
+    path: 'competitions/:competitionId/fixtures/:fixtureId/report',
+    redirectTo: 'tabs/competitions/:competitionId/fixtures/:fixtureId/report',
+    pathMatch: 'full',
   },
   {
     path: 'competitions/:competitionId/fixtures/:fixtureId',
     redirectTo: 'tabs/competitions/:competitionId/fixtures/:fixtureId',
+    pathMatch: 'full',
   },
-  { path: 'competitions/:id', redirectTo: 'tabs/competitions/:id' },
+  {
+    path: 'competitions/:competitionId/events/:fixtureId',
+    redirectTo: 'tabs/competitions/:competitionId/events/:fixtureId',
+    pathMatch: 'full',
+  },
+  {
+    matcher: competitionPageMatcher,
+    redirectTo: ({ params }) => {
+      const id = String(params['id'] ?? '');
+      const section = params['section'];
+      return section ? `/tabs/competitions/${id}/${section}` : `/tabs/competitions/${id}`;
+    },
+  },
+
+  {
+    path: 'invite/:token',
+    loadComponent: () => import('./pages/invite/invite-join.page').then((m) => m.InviteJoinPage),
+  },
 
   {
     path: 'ref/watch/:matchId',
@@ -345,5 +379,8 @@ export const routes: Routes = [
       import('./pages/watch/ref-watch.page').then((m) => m.RefWatchPage),
   },
 
-  { path: '**', redirectTo: 'tabs/competitions' },
+  {
+    path: '**',
+    loadComponent: () => import('./pages/not-found/not-found.page').then((m) => m.NotFoundPage),
+  },
 ];

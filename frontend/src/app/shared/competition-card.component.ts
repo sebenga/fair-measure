@@ -8,6 +8,8 @@ import {
 } from '@angular/core';
 import { TitleCasePipe } from '@angular/common';
 import { Router } from '@angular/router';
+
+import { competitionTabCommands } from '../core/competition-id.guard';
 import { IonBadge, IonButton, IonIcon } from '@ionic/angular/standalone';
 
 import type { Competition, LiveMatchSummary } from '../core/models';
@@ -81,7 +83,7 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
           </div>
         </div>
 
-        @if (!canDelete()) {
+        @if (!showMenu()) {
           <ion-icon name="chevron-forward-outline" class="chevron" aria-hidden="true" />
         }
       </button>
@@ -128,15 +130,14 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
         </button>
       }
 
-      @if (canDelete()) {
+      @if (showMenu()) {
         <ion-button
           fill="clear"
-          color="danger"
           size="small"
           type="button"
-          (click)="onDelete($event)"
+          (click)="onMenu($event)"
         >
-          <ion-icon slot="icon-only" name="trash-outline" aria-label="Delete competition" />
+          <ion-icon slot="icon-only" name="ellipsis-horizontal" aria-label="Competition actions" />
         </ion-button>
       }
     </div>
@@ -549,13 +550,14 @@ export class CompetitionCardComponent {
 
   readonly competition = input.required<Competition>();
   readonly size = input<'default' | 'large'>('default');
-  readonly canDelete = input(false);
+  /** My leagues: Share, Settings, and Delete live in this menu, not on the card face. */
+  readonly showMenu = input(false);
   /** Discover: jump straight into fixtures, table, cup, feed, or a live match. */
   readonly shortcuts = input(false, { transform: booleanAttribute });
   readonly promo = input<CompetitionCardPromo | null>(null);
   readonly open = output<void>();
   readonly promoClick = output<void>();
-  readonly deleteClick = output<void>();
+  readonly menuClick = output<void>();
 
   liveMatches(): LiveMatchSummary[] {
     return this.competition().live_matches ?? [];
@@ -577,9 +579,8 @@ export class CompetitionCardComponent {
   goTab(tab: CompetitionCardTab, event: Event): void {
     event.preventDefault();
     event.stopPropagation();
-    void this.router.navigate(['/tabs/competitions', this.competition().id], {
-      queryParams: { tab },
-    });
+    const commands = competitionTabCommands(this.competition().id, tab);
+    void this.router.navigate(commands);
   }
 
   goLive(match: LiveMatchSummary, event: Event): void {
@@ -610,10 +611,10 @@ export class CompetitionCardComponent {
     this.promoClick.emit();
   }
 
-  onDelete(event: Event): void {
+  onMenu(event: Event): void {
     event.preventDefault();
     event.stopPropagation();
-    this.deleteClick.emit();
+    this.menuClick.emit();
   }
 
   initials(): string {

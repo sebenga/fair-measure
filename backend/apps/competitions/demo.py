@@ -536,6 +536,84 @@ def _seed_kids_try_demo(competition: Competition, actor) -> dict:
     }
 
 
+def _sample_owner():
+    """One shared account owns the teaching league, so it never lands in someone's My leagues."""
+
+    email = f"sample@{DEMO_EMAIL_DOMAIN}"
+    user = User.objects.filter(email=email).first()
+    if user is not None:
+        return user
+    return User.objects.create_user(
+        email=email,
+        password=None,
+        display_name="Fair Measure",
+        given_name="Fair",
+        family_name="Measure",
+        headline="Sample league",
+    )
+
+
+def _drop_empty_stages(competition: Competition) -> None:
+    """A cup with no matches would become the table, so a finished league looks empty."""
+
+    for stage in list(competition.stages.all()):
+        if not stage.fixtures.exists():
+            stage.delete()
+
+
+def ensure_sample_league() -> Competition:
+    """The public finished league the empty list opens. Created once, then reused."""
+
+    existing = (
+        Competition.objects.filter(settings_json__sample_league=True, deleted_at__isnull=True)
+        .order_by("created_at")
+        .first()
+    )
+    if existing is not None and existing.participants.filter(is_active=True).exists():
+        _drop_empty_stages(existing)
+        return existing
+
+    from .serializers import CompetitionWriteSerializer
+
+    owner = _sample_owner()
+
+    class _Request:
+        def __init__(self, actor):
+            self.user = actor
+
+    serializer = CompetitionWriteSerializer(
+        data={**_try_demo_body("soccer"), "name": "A finished league"},
+        context={"request": _Request(owner)},
+    )
+    serializer.is_valid(raise_exception=True)
+    competition = serializer.save()
+    generate_demo_league(competition, owner, finished=True)
+    competition.refresh_from_db()
+    settings = dict(competition.settings_json or {})
+    info = dict(settings.get("demo_league") or {})
+    # A teaching league stays put. The one-hour purge is for personal try-demos.
+    info["active"] = False
+    settings["demo_league"] = info
+    settings["sample_league"] = True
+    competition.settings_json = settings
+    competition.name = "A finished league"
+    competition.is_private = False
+    competition.show_on_landing = False
+    competition.platform_hidden = False
+    competition.save(
+        update_fields=[
+            "settings_json",
+            "name",
+            "is_private",
+            "show_on_landing",
+            "platform_hidden",
+            "updated_at",
+        ]
+    )
+    _drop_empty_stages(competition)
+    return competition
+
+
 def start_try_demo(user, kind: str) -> dict:
     """One-tap landing demos: soccer, custom VS, custom points, or Kids — live for one hour.
 
@@ -556,9 +634,11 @@ def start_try_demo(user, kind: str) -> dict:
     if guest:
         user = _guest_demo_owner()
     else:
-        active = Competition.objects.filter(
-            owner=user, settings_json__demo_league__active=True
-        ).count()
+        active = (
+            Competition.objects.filter(owner=user, settings_json__demo_league__active=True)
+            .alive()
+            .count()
+        )
         if active >= MAX_ACTIVE_TRY_DEMOS:
             raise ValidationError(
                 {

@@ -82,6 +82,7 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.middleware.gzip.GZipMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -101,6 +102,13 @@ LEAGUE_RESET_EMAILS = env_list("LEAGUE_RESET_EMAILS", "sebengamt@gmail.com")
 # A sport with no release switch yet stays hidden, so new sports roll out one at a time.
 RELEASES_SPORTS_LIVE_BY_DEFAULT = env_bool("RELEASES_SPORTS_LIVE_BY_DEFAULT", False)
 RELEASES_CACHE_SECONDS = env_int("RELEASES_CACHE_SECONDS", 15)
+# WhatsApp and SMS stay under this many sends per competition per day unless the
+# organiser has saved a higher paid_message_daily_limit.
+PAID_CHANNEL_DAILY_CAP = env_int("PAID_CHANNEL_DAILY_CAP", 20)
+# South African WhatsApp list prices, in cents. Utility is a fixture-style
+# notice; marketing is a promotional send.
+WHATSAPP_UTILITY_CENTS = env_int("WHATSAPP_UTILITY_CENTS", 12)
+WHATSAPP_MARKETING_CENTS = env_int("WHATSAPP_MARKETING_CENTS", 62)
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -205,6 +213,7 @@ REST_FRAMEWORK = {
         "auth": "5/min",
         "try_demo": "3/hour",
         "client_errors": "30/min",
+        "funnel": "60/min",
     },
     "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",
 }

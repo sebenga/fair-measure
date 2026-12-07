@@ -1,13 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  OnDestroy,
   OnInit,
   computed,
-  effect,
   inject,
   signal,
-  untracked,
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -19,9 +16,11 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToggle, IonToolbar, AlertController, NavController, IonBackButton } from '@ionic/angular/standalone';
+import { IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToolbar, AlertController, NavController, IonBackButton } from '@ionic/angular/standalone';
 
 import { ApiService } from '../../core/api.service';
+import { ENTRY_POINT_KEY } from '../../core/funnel.service';
+import { competitionTabCommands } from '../../core/competition-id.guard';
 import { COMMERCIAL, randAmount } from '../../core/commercial';
 import { extractErrorMessage } from '../../core/error-message';
 import { PaystackService } from '../../core/paystack.service';
@@ -30,7 +29,6 @@ import { ScoutingService, scoutingSportFor } from '../../core/scouting.service';
 import type { CompetitionFormat, Preset, PresetKind } from '../../core/models';
 import { isPointsPreset } from '../../core/models';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
-import { DemoGuideService } from '../../core/demo-guide.service';
 import {
   saveCreateFixturePlan,
   type CreateFixturePlanMode,
@@ -104,6 +102,8 @@ interface FormatOption {
   label: string;
   blurb: string;
   icon: string;
+  /** League season that ends with a table playoff. */
+  playoffs?: boolean;
 }
 
 interface ScoringDraft {
@@ -207,7 +207,6 @@ function presetKind(preset: Preset): PresetKind {
     ReactiveFormsModule,
     NgTemplateOutlet,
     IonHeader,
-    IonToggle,
     IonToolbar,
     IonTitle,
     IonButtons, IonContent,
@@ -233,16 +232,6 @@ function presetKind(preset: Preset): PresetKind {
           <ion-back-button [defaultHref]="'/tabs/competitions' | backHref" />
         </ion-buttons>
         <ion-title>New competition</ion-title>
-        <ion-buttons slot="end">
-          <ion-toggle
-            class="guide-switch"
-            labelPlacement="start"
-            [checked]="guide.createGuideOn()"
-            (ionChange)="guide.setCreateGuide($any($event).detail.checked === true)"
-          >
-            Guide
-          </ion-toggle>
-        </ion-buttons>
       </ion-toolbar>
       <ion-toolbar>
         <nav class="steps" aria-label="Create competition steps">
@@ -910,21 +899,24 @@ function presetKind(preset: Preset): PresetKind {
 
               @if (!pointsTable()) {
                 <h3 id="create-structure" class="fm-section-title">Format</h3>
-                <p class="hint">Choose league, knockout, or both. You must pick one.</p>
+                <p class="hint">
+                  Choose league only, cup only, league and cup, groups and knockout, or league and
+                  playoffs. You must pick one.
+                </p>
                 <div class="formats">
-                  @for (option of structureFormats; track option.value) {
+                  @for (option of structureFormats; track option.label) {
                     <button
                       type="button"
                       class="format"
-                      [class.selected]="form.controls.format.value === option.value"
-                      (click)="chooseFormat(option.value)"
+                      [class.selected]="structureSelected(option)"
+                      (click)="chooseStructure(option)"
                     >
                       <ion-icon [name]="option.icon" aria-hidden="true" />
                       <div>
                         <strong>{{ option.label }}</strong>
                         <p>{{ option.blurb }}</p>
                       </div>
-                      @if (form.controls.format.value === option.value) {
+                      @if (structureSelected(option)) {
                         <ion-icon name="checkmark-outline" class="tick" aria-hidden="true" />
                       }
                     </button>
@@ -942,19 +934,19 @@ function presetKind(preset: Preset): PresetKind {
               <p class="hint">{{ lockedStructureHint() }}</p>
               @if (!pointsTable()) {
                 <div class="formats">
-                  @for (option of structureChoices(); track option.value) {
+                  @for (option of structureChoices(); track option.label) {
                     <button
                       type="button"
                       class="format"
-                      [class.selected]="form.controls.format.value === option.value"
-                      (click)="chooseFormat(option.value)"
+                      [class.selected]="structureSelected(option)"
+                      (click)="chooseStructure(option)"
                     >
                       <ion-icon [name]="option.icon" aria-hidden="true" />
                       <div>
                         <strong>{{ option.label }}</strong>
                         <p>{{ option.blurb }}</p>
                       </div>
-                      @if (form.controls.format.value === option.value) {
+                      @if (structureSelected(option)) {
                         <ion-icon name="checkmark-outline" class="tick" aria-hidden="true" />
                       }
                     </button>
@@ -983,19 +975,19 @@ function presetKind(preset: Preset): PresetKind {
               }
             } @else {
               <div class="formats">
-                @for (option of structureChoices(); track option.value) {
+                @for (option of structureChoices(); track option.label) {
                   <button
                     type="button"
                     class="format"
-                    [class.selected]="form.controls.format.value === option.value"
-                    (click)="chooseFormat(option.value)"
+                    [class.selected]="structureSelected(option)"
+                    (click)="chooseStructure(option)"
                   >
                     <ion-icon [name]="option.icon" aria-hidden="true" />
                     <div>
                       <strong>{{ option.label }}</strong>
                       <p>{{ option.blurb }}</p>
                     </div>
-                    @if (form.controls.format.value === option.value) {
+                    @if (structureSelected(option)) {
                       <ion-icon name="checkmark-outline" class="tick" aria-hidden="true" />
                     }
                   </button>
@@ -1407,17 +1399,34 @@ function presetKind(preset: Preset): PresetKind {
               }
             </div>
 
-            @if (scoutable()) {
-              <h3 id="create-scouting" class="fm-section-title">Scouting</h3>
+            @if (offersScouting()) {
+              <h3 id="create-scouting" class="fm-section-title">
+                Can scouts see your players' profiles and stats?
+              </h3>
+              <p class="hint">
+                Off by default. Turning this on makes player names, stats and results visible to
+                verified scouts and clubs.
+              </p>
               <div class="visibility">
-                <button type="button" class="vis selected" disabled>
+                <button
+                  type="button"
+                  class="vis"
+                  [class.selected]="!form.controls.open_to_scouts.value"
+                  (click)="form.controls.open_to_scouts.setValue(false)"
+                >
+                  <ion-icon name="eye-off-outline" aria-hidden="true" />
+                  <strong>No</strong>
+                  <p>Scouts cannot see this competition's players.</p>
+                </button>
+                <button
+                  type="button"
+                  class="vis"
+                  [class.selected]="form.controls.open_to_scouts.value"
+                  (click)="form.controls.open_to_scouts.setValue(true)"
+                >
                   <ion-icon name="ribbon-outline" aria-hidden="true" />
-                  <strong>Open to scouts</strong>
-                  <p>
-                    Sport competitions are open to scouts. They can follow it, its results feed scouting
-                    reports, and it can name its own squad of the best players. Players still decide who
-                    sees their profile.
-                  </p>
+                  <strong>Yes</strong>
+                  <p>Verified scouts and clubs can see player names, stats and results.</p>
                 </button>
               </div>
             }
@@ -1533,10 +1542,16 @@ function presetKind(preset: Preset): PresetKind {
                   <dt>Visibility</dt>
                   <dd>{{ visibilityLabel() }}</dd>
                 </div>
-                @if (scoutable()) {
+                @if (offersScouting()) {
                   <div>
                     <dt>Scouts</dt>
-                    <dd>Open: can name its own squad</dd>
+                    <dd>
+                      {{
+                        form.controls.open_to_scouts.value
+                          ? 'On: verified scouts and clubs can see players'
+                          : 'Off'
+                      }}
+                    </dd>
                   </div>
                 }
               </dl>
@@ -1614,9 +1629,8 @@ function presetKind(preset: Preset): PresetKind {
     </ion-footer>
   `,
 })
-export class CompetitionCreatePage implements OnInit, OnDestroy {
+export class CompetitionCreatePage implements OnInit {
   private readonly fb = inject(FormBuilder);
-  readonly guide = inject(DemoGuideService);
   private readonly api = inject(ApiService);
   private readonly paystack = inject(PaystackService);
   private readonly navCtrl = inject(NavController);
@@ -1637,25 +1651,25 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
   readonly formats: FormatOption[] = [
     {
       value: 'league',
-      label: 'League',
+      label: 'League only',
       blurb: 'Everyone plays everyone. Ranked on a table from match results.',
       icon: 'podium-outline',
     },
     {
       value: 'knockout',
-      label: 'Knockout',
+      label: 'Cup only',
       blurb: 'Single elimination. Lose and you are out. There is no league table.',
       icon: 'git-network-outline',
     },
     {
       value: 'league_knockout',
-      label: 'League and knockout',
+      label: 'League and cup',
       blurb: 'A league table plus named cups. Cups run one at a time after every few league match days.',
       icon: 'git-merge-outline',
     },
     {
       value: 'group_knockout',
-      label: 'Groups then knockout',
+      label: 'Groups and knockout',
       blurb: 'Group stage first, then a knockout from the top finishers.',
       icon: 'grid-outline',
     },
@@ -1672,15 +1686,28 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
       icon: 'sparkles-outline',
     }];
 
-  readonly structureFormats = this.formats.filter((option) =>
-    option.value === 'league' || option.value === 'knockout' || option.value === 'league_knockout',
-  );
+  /** Match competitions must offer these five structures when producing. */
+  readonly structureFormats: FormatOption[] = [
+    this.formats[0],
+    this.formats[1],
+    this.formats[2],
+    this.formats[3],
+    {
+      value: 'league',
+      label: 'League and playoffs',
+      blurb: 'A full league season, then a playoff from the table order.',
+      icon: 'trophy-outline',
+      playoffs: true,
+    },
+  ];
 
   readonly versusFormats = this.formats.filter((option) => option.value !== 'freeform');
 
   readonly winPoints = signal('3');
   readonly drawPoints = signal('1');
   readonly lossPoints = signal('0');
+  /** League-only structure that continues into table playoffs. */
+  readonly playoffsAfterLeague = signal(false);
   /** Who takes part in a custom competition, in points or VS mode. */
   readonly versusEntrants = signal<EntrantType>('team');
   readonly entrantOptions = ENTRANT_OPTIONS;
@@ -1703,16 +1730,22 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
   readonly error = signal<string | null>(null);
 
   readonly everydayPresets = computed(() =>
-    this.presets().filter((preset) => {
-      if (presetKind(preset) === 'sport') return false;
-      if (preset.key === 'kids' && !this.releases.isOpen('kids')) return false;
-      if (preset.key === 'clean_and_proud' && !this.releases.isOpen('cleanup')) return false;
-      return true;
-    }),
+    this.presets()
+      .filter((preset) => {
+        if (presetKind(preset) === 'sport') return false;
+        if (preset.key === 'kids' && !this.releases.isOpen('kids')) return false;
+        if (preset.key === 'clean_and_proud' && !this.releases.isOpen('cleanup')) return false;
+        return true;
+      })
+      .slice()
+      .sort((a, b) => (b.competitions ?? 0) - (a.competitions ?? 0) || a.label.localeCompare(b.label)),
   );
 
   readonly sportPresets = computed(() =>
-    this.presets().filter((preset) => presetKind(preset) === 'sport'),
+    this.presets()
+      .filter((preset) => presetKind(preset) === 'sport')
+      .slice()
+      .sort((a, b) => (b.competitions ?? 0) - (a.competitions ?? 0) || a.label.localeCompare(b.label)),
   );
 
   readonly sportQuery = signal('');
@@ -1743,6 +1776,11 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
       list.push(preset);
       buckets.set(key, list);
       if (!labels.has(key)) labels.set(key, preset.group_label || 'Other');
+    }
+    for (const list of buckets.values()) {
+      list.sort(
+        (a, b) => (b.competitions ?? 0) - (a.competitions ?? 0) || a.label.localeCompare(b.label),
+      );
     }
     const keys = [
       ...order.filter((key) => buckets.has(key)),
@@ -1937,7 +1975,7 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
       timezone: [localTimezone()],
       is_private: [false],
       show_on_landing: [false],
-      open_to_scouts: [true],
+      open_to_scouts: [false],
       match_weekdays: [[] as number[]],
     },
     { validators: datesInOrder },
@@ -1972,7 +2010,6 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.guide.offerCreate();
     this.paystack.refreshConfig();
     void this.paystack.config().then((config) => {
       this.paymentsEnabled.set(!!config.enabled);
@@ -1990,19 +2027,6 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
       },
       error: () => this.presets.set([]),
     });
-  }
-
-  ngOnDestroy(): void {
-    this.guide.leaveCreate();
-  }
-
-  /** Ionic keeps the page alive behind the next one; the guide must not follow you there. */
-  ionViewWillLeave(): void {
-    this.guide.leaveCreate();
-  }
-
-  ionViewDidEnter(): void {
-    this.guide.offerCreate();
   }
 
   readonly unitCount = signal<number | null>(null);
@@ -2039,6 +2063,7 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
       this.ensureCompatibleFormat();
     }
     if (key === 'kids') {
+      this.form.controls.open_to_scouts.setValue(false);
       this.setPrivate(true);
       if (!this.form.controls.name.value?.trim()) {
         this.form.controls.name.setValue('Our family');
@@ -2306,8 +2331,12 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
   }
 
   structureChoices(): FormatOption[] {
+    if (this.selectedPreset() === 'clean_and_proud') return this.structureFormats;
     const allowed = new Set(this.formatChoices().map((option) => option.value));
-    const choices = this.structureFormats.filter((option) => allowed.has(option.value));
+    const choices = this.structureFormats.filter((option) => {
+      if (option.playoffs) return allowed.has('league');
+      return allowed.has(option.value);
+    });
     return choices.length ? choices : this.structureFormats;
   }
 
@@ -2338,8 +2367,24 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
     return this.formatShort(preset.format);
   }
 
+  structureSelected(option: FormatOption): boolean {
+    if (option.playoffs) {
+      return this.form.controls.format.value === 'league' && this.playoffsAfterLeague();
+    }
+    if (option.value === 'league' && !option.playoffs) {
+      return this.form.controls.format.value === 'league' && !this.playoffsAfterLeague();
+    }
+    return this.form.controls.format.value === option.value && !this.playoffsAfterLeague();
+  }
+
+  chooseStructure(option: FormatOption): void {
+    this.playoffsAfterLeague.set(Boolean(option.playoffs));
+    this.chooseFormat(option.value);
+  }
+
   chooseFormat(value: CompetitionFormat): void {
     this.form.controls.format.setValue(value);
+    if (value !== 'league') this.playoffsAfterLeague.set(false);
     if (value !== 'freeform') {
       this.ensureMatchEventDrafts();
     }
@@ -2491,18 +2536,6 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
   );
   readonly isLastStep = computed(() => this.stepIndex() === this.visibleSteps().length - 1);
 
-  /** The guide covers exactly the pages this competition shows, and follows the one in view. */
-  private shownStage: StepKey | null = null;
-  private readonly guideFollows = effect(() => {
-    const stages = this.visibleSteps().map((item) => item.key);
-    const stage = this.step();
-    untracked(() => {
-      this.guide.createStages.set(stages);
-      if (this.shownStage !== null && stage !== this.shownStage) this.guide.followCreateStage(stage);
-      this.shownStage = stage;
-    });
-  });
-
   latestEnd(): string {
     return addDays(this.form.controls.starts_on.value || this.today, MAX_DAYS_AHEAD);
   }
@@ -2626,6 +2659,13 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
     return scoutingSportFor(this.form.controls.sport.value, this.scoutingCatalog()) !== null;
   }
 
+  /** Kids boards never offer the question. Other scoutable sports ask once, and start off. */
+  offersScouting(): boolean {
+    if (this.selectedPreset() === 'kids') return false;
+    if (this.form.controls.sport.value.trim().toLowerCase() === 'kids') return false;
+    return this.scoutable();
+  }
+
   submit(): void {
     if (this.form.invalid || this.saving()) {
       this.form.markAllAsTouched();
@@ -2670,6 +2710,7 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
     this.api
       .createCompetition({
         name: raw.name.trim(),
+        entry_point: sessionStorage.getItem(ENTRY_POINT_KEY) || 'direct',
         description: raw.description.trim(),
         sport: raw.sport.trim(),
         format: raw.format,
@@ -2706,7 +2747,13 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
                 loss: Number(this.lossPoints() || 0),
               },
               table_bonus: this.tableBonusPayload(),
+              ...(this.playoffsAfterLeague()
+                ? { settings_json: { playoffs_after_league: true } }
+                : {}),
             }
+          : {}),
+        ...(!this.isCustom() && this.playoffsAfterLeague()
+          ? { settings_json: { playoffs_after_league: true } }
           : {}),
         // When Paystack is on, create public/hidden first; Setup starts checkout from intent.
         // Kids defaults to private on the form, but a public family board is allowed.
@@ -2714,7 +2761,7 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
         show_on_landing: this.paymentsEnabled()
           ? false
           : !raw.is_private && raw.show_on_landing,
-        open_to_scouts: preset === 'kids' ? false : this.scoutable(),
+        open_to_scouts: this.offersScouting() && raw.open_to_scouts,
         starts_on: raw.starts_on || null,
         ends_on: raw.ends_on || null,
         timezone: raw.timezone,
@@ -2763,8 +2810,7 @@ export class CompetitionCreatePage implements OnInit, OnDestroy {
             const goTable = () => {
               this.saving.set(false);
               this.progress.set('');
-              void this.navCtrl.navigateForward(`/tabs/competitions/${competition.id}`, {
-                queryParams: { tab: 'standings' },
+              void this.navCtrl.navigateForward(competitionTabCommands(competition.id, 'standings'), {
                 replaceUrl: true,
               });
             };

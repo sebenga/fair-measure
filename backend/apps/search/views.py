@@ -75,7 +75,7 @@ def _released_only(hits: list[dict]) -> list[dict]:
     ids = valid_uuids({hit.get("id") for hit in hits})
     allowed = {
         str(pk)
-        for pk in Competition.objects.filter(released_competitions(), pk__in=ids).values_list(
+        for pk in Competition.objects.filter(released_competitions(), pk__in=ids).alive().values_list(
             "pk", flat=True
         )
     }

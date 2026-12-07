@@ -10,6 +10,7 @@ from .views import (
     LoginView,
     MeView,
     ProfileListView,
+    ClaimAccountView,
     RegisterView,
     SafeTokenRefreshView,
 )
@@ -18,6 +19,7 @@ app_name = "accounts"
 
 urlpatterns = [
     path("register", RegisterView.as_view(), name="register"),
+    path("claim", ClaimAccountView.as_view(), name="claim-account"),
     path("login", LoginView.as_view(), name="login"),
     path("google", GoogleLoginView.as_view(), name="google-login"),
     path("refresh", SafeTokenRefreshView.as_view(), name="token-refresh"),

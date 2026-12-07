@@ -37,6 +37,7 @@ import type {
 } from '../../core/models';
 import { teamSheetOf } from '../../core/models';
 import { RealtimeService, fixtureRoom } from '../../core/realtime.service';
+import { ScoreNotSaved, ScoreQueueService } from '../../core/score-queue.service';
 import { MatchAwardsComponent } from './match-awards.component';
 import { FixtureOverviewComponent } from './fixture-overview.component';
 import { FixtureTimelineComponent } from './fixture-timeline.component';
@@ -175,6 +176,11 @@ interface Celebration {
           }
         </div>
       } @else if (fixture(); as fx) {
+        @if (waitingToSync() > 0) {
+          <p class="sync-wait" role="status">
+            {{ waitingToSync() }} {{ waitingToSync() === 1 ? 'event' : 'events' }} waiting to sync
+          </p>
+        }
         <section class="scoreboard fm-enter" [class.live]="fx.status === 'live'">
           <div class="status">
             @if (fx.status === 'live') {
@@ -730,9 +736,15 @@ export class FixtureDetailPage implements OnInit, OnDestroy {
   private readonly matchDay = viewChild(MatchDayComponent);
   private readonly alerts = inject(AlertController);
   private readonly toasts = inject(ToastController);
+  private readonly scoreQueue = inject(ScoreQueueService);
 
   private competitionId = '';
   private fixtureId = '';
+  private readonly fixtureKey = signal('');
+  private hadQueue = false;
+  readonly waitingToSync = computed(() =>
+    this.scoreQueue.pending().filter((row) => row.fixtureId === this.fixtureKey()).length,
+  );
 
   readonly fixture = signal<FixtureDetail | null>(null);
   readonly competition = signal<CompetitionDetail | null>(null);
@@ -765,6 +777,19 @@ export class FixtureDetailPage implements OnInit, OnDestroy {
 
   constructor() {
     effect(() => {
+      const key = this.fixtureKey();
+      const waiting = this.scoreQueue.pending().filter((row) => row.fixtureId === key).length;
+      if (!key) return;
+      if (waiting > 0) {
+        this.hadQueue = true;
+        return;
+      }
+      if (this.hadQueue) {
+        this.hadQueue = false;
+        this.reloadFixture();
+      }
+    });
+    effect(() => {
       const fixture = this.fixture();
       if (!fixture) return;
       const key = `${fixture.id}:${fixture.duration_minutes}:${fixture.overtime_minutes}`;
@@ -780,6 +805,7 @@ export class FixtureDetailPage implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.competitionId = this.route.snapshot.paramMap.get('competitionId') ?? '';
     this.fixtureId = this.route.snapshot.paramMap.get('fixtureId') ?? '';
+    this.fixtureKey.set(this.fixtureId);
     const requested = this.route.snapshot.queryParamMap.get('tab') as FixtureTab | null;
     if (requested && FIXTURE_TABS.includes(requested)) {
       this.selectedTab.set(requested);
@@ -1452,12 +1478,21 @@ export class FixtureDetailPage implements OnInit, OnDestroy {
   }
 
   scoreCount(side: FixtureSide, category: ScoringCategory, playerId = ''): number {
-    return (this.fixture()?.events ?? []).reduce((total, event) => {
+    const recorded = (this.fixture()?.events ?? []).reduce((total, event) => {
       if (event.side !== side.id || event.scoring_category !== category.id) return total;
       if (playerId ? event.player !== playerId : event.player) return total;
       const qty = Number(event.quantity);
       return total + (Number.isFinite(qty) ? qty : 1);
     }, 0);
+    const waiting = this.scoreQueue.pending().reduce((total, row) => {
+      if (row.fixtureId !== this.fixtureId) return total;
+      if (row.body['side'] !== side.id || row.body['scoring_category'] !== category.id) return total;
+      const player = String(row.body['player'] ?? '');
+      if (playerId ? player !== playerId : player) return total;
+      const qty = Number(row.body['quantity'] ?? 1);
+      return total + (Number.isFinite(qty) ? qty : 1);
+    }, 0);
+    return recorded + waiting;
   }
 
   lastScoreEvent(side: FixtureSide, category: ScoringCategory, playerId = ''): ScoreEvent | undefined {
@@ -1990,18 +2025,18 @@ export class FixtureDetailPage implements OnInit, OnDestroy {
     const minute = this.clockMinute(category);
     if (minute !== null) body['minute'] = minute;
 
-    this.api
-      .recordEvent(this.fixtureId, body)
-      .subscribe({
-        next: () => {
-          this.saving.set(false);
-          this.reloadFixture();
-        },
-        error: async (err: unknown) => {
-          this.saving.set(false);
-          await this.showToast(extractErrorMessage(err, 'Could not record that.'), 'danger');
-        },
-      });
+    try {
+      const outcome = await this.scoreQueue.submit(this.fixtureId, body);
+      this.saving.set(false);
+      if (outcome === 'synced') this.reloadFixture();
+    } catch (err) {
+      this.saving.set(false);
+      const message =
+        err instanceof ScoreNotSaved
+          ? 'Could not save that score on this phone. It was not recorded.'
+          : extractErrorMessage(err, 'Could not record that.');
+      await this.showToast(message, 'danger');
+    }
   }
 
   private async askPlayerName(category: ScoringCategory): Promise<string> {

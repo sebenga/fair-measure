@@ -1,11 +1,12 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/standalone';
 import { TimeoutError, timeout, retry, timer, catchError, throwError } from 'rxjs';
 
 import { isApiUrl } from './api-url';
 import { ClientErrorsService } from './client-errors.service';
-import { extractErrorMessage, isServerRestarting } from './error-message';
+import { describeApiError, isServerRestarting, type ErrorFix } from './error-message';
 
 const TIMEOUT_MS = 15_000;
 // A sleeping free Render instance can take close to a minute to answer the first write.
@@ -18,6 +19,7 @@ const QUIET = [
   '/auth/google',
   '/healthz',
   '/realtime/events',
+  '/invites/open',
 ];
 const AUTH = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/google'];
 // Ordinary failures get two quick retries. While the host restarts the server (about
@@ -27,6 +29,7 @@ const RESTART_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 
 export const reliabilityInterceptor: HttpInterceptorFn = (request, next) => {
   const toasts = inject(ToastController);
+  const router = inject(Router);
   const reports = inject(ClientErrorsService);
   const isApi = isApiUrl(request.url);
   const quiet = QUIET.some((path) => request.url.includes(path));
@@ -54,23 +57,49 @@ export const reliabilityInterceptor: HttpInterceptorFn = (request, next) => {
       },
     }),
     catchError((error: unknown) => {
-      if (isApi) reports.request(request.method, request.url, error);
+      // Auth refresh/login 401/429 and other quiet paths are expected; do not log them as
+      // client errors (that looked like the enquiry itself had failed).
+      const status = error instanceof HttpErrorResponse ? error.status : undefined;
+      const expectedAuth =
+        quiet &&
+        error instanceof HttpErrorResponse &&
+        (status === 401 || status === 429);
+      if (isApi && !expectedAuth) reports.request(request.method, request.url, error);
       // Pages show their own "not found" state for a missing record, so a read 404 needs no toast.
       const missing = error instanceof HttpErrorResponse && error.status === 404 && isRead;
       const shown =
         (error instanceof HttpErrorResponse && error.status !== 401 && !missing) ||
         error instanceof TimeoutError;
       if (isApi && !quiet && shown) {
-        void showToast(toasts, extractErrorMessage(error));
+        void showToast(toasts, router, describeApiError(error, 'Something went wrong.', request.url));
       }
       return throwError(() => error);
     }),
   );
 };
 
-async function showToast(toasts: ToastController, message: string): Promise<void> {
+async function showToast(
+  toasts: ToastController,
+  router: Router,
+  described: { message: string; fix: ErrorFix | null },
+): Promise<void> {
+  const fix = described.fix?.url ? described.fix : null;
   try {
-    const toast = await toasts.create({ message, duration: 2800, color: 'danger' });
+    const toast = await toasts.create({
+      message: described.message,
+      duration: fix ? 6500 : 2800,
+      color: 'danger',
+      buttons: fix
+        ? [
+            {
+              text: fix.label,
+              handler: () => {
+                void router.navigateByUrl(fix.url);
+              },
+            },
+          ]
+        : undefined,
+    });
     await toast.present();
   } catch {
     // Ionic is not ready during the first boot request.

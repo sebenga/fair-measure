@@ -281,6 +281,9 @@ def create_child(
         short_name=name[:40],
         metadata={"kids": True},
     )
+    from apps.core.funnel import record_entrants
+
+    record_entrants(competition)
     child = ChildProfile.objects.create(
         participant=participant,
         age=age,

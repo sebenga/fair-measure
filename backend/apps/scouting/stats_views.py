@@ -25,10 +25,14 @@ def _player_competitions(profile: PlayerProfile):
 
     from apps.competitions.models import Competition
 
-    return Competition.objects.filter(
-        Q(participants__roster__user=profile.user, participants__roster__is_active=True)
-        | Q(participants__managed_by=profile.user)
-    ).distinct()
+    return (
+        Competition.objects.filter(
+            Q(participants__roster__user=profile.user, participants__roster__is_active=True)
+            | Q(participants__managed_by=profile.user)
+        )
+        .alive()
+        .distinct()
+    )
 
 
 def test_source(user, profile: PlayerProfile) -> str | None:

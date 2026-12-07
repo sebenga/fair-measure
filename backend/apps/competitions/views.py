@@ -43,6 +43,7 @@ from .models import (
     CompetitionSponsor,
     Membership,
     Participant,
+    PartnershipMessage,
     PointsPolicy,
     RosterMember,
     Rule,
@@ -60,7 +61,9 @@ from .serializers import (
     CompetitionSponsorSerializer,
     CompetitionInviteSerializer,
     CompetitionWriteSerializer,
+    PartnershipMessageSerializer,
     MembershipSerializer,
+    ParticipantBulkSerializer,
     ParticipantSerializer,
     TeamPickSerializer,
     accept_team_pick,
@@ -114,7 +117,7 @@ def member_of(user) -> Q:
 def visible_competitions(user) -> QuerySet[Competition]:
     """Released public competitions, plus any the user belongs to."""
 
-    queryset = Competition.objects.select_related("owner")
+    queryset = Competition.objects.select_related("owner").alive()
     if not user or not user.is_authenticated:
         return queryset.filter(released_competitions())
     return queryset.filter(released_competitions() | member_of(user))
@@ -135,6 +138,11 @@ def visible_competitions(user) -> QuerySet[Competition]:
                 description="Only competitions featured on the marketing landing page.",
             ),
             OpenApiParameter("mine", bool, description="Only competitions you are a member of."),
+            OpenApiParameter(
+                "deleted",
+                bool,
+                description="Only competitions you own that you have deleted, so you can restore them.",
+            ),
             OpenApiParameter("search", str, description="Search name, description and sport."),
         ],
     ),
@@ -165,9 +173,24 @@ class CompetitionViewSet(viewsets.ModelViewSet):
             .annotate(total=Count("pk"))
             .values("total")
         )
-        queryset = visible_competitions(self.request.user).annotate(
-            participant_count=Coalesce(Subquery(entrants), 0)
-        )
+        def counted(queryset: QuerySet[Competition]) -> QuerySet[Competition]:
+            return queryset.annotate(participant_count=Coalesce(Subquery(entrants), 0))
+        user = self.request.user
+        if self.action == "restore":
+            if not user or not user.is_authenticated:
+                return Competition.objects.none()
+            return counted(Competition.objects.filter(owner=user, deleted_at__isnull=False))
+        if self.action == "list" and self.request.query_params.get("deleted", "").lower() in {
+            "1",
+            "true",
+            "yes",
+        }:
+            if not user or not user.is_authenticated:
+                return Competition.objects.none()
+            return counted(
+                Competition.objects.filter(owner=user, deleted_at__isnull=False)
+            ).order_by("-deleted_at")
+        queryset = counted(visible_competitions(user))
         if self.request.query_params.get("mine") in {"1", "true", "yes"}:
             # Anonymous callers hit Discover with mine=true; never pass AnonymousUser
             # into a UUID FK filter (that raises and surfaces as Search unavailable).
@@ -196,7 +219,10 @@ class CompetitionViewSet(viewsets.ModelViewSet):
             # Each roster row names its account and each entrant lists its stages: fetch
             # those alongside, or a 16-team league costs one query per player.
             queryset = queryset.prefetch_related(
-                "sponsors",
+                Prefetch(
+                    "sponsors",
+                    queryset=CompetitionSponsor.objects.select_related("contact_user"),
+                ),
                 "scoring_categories",
                 "rules",
                 "stages",
@@ -216,13 +242,21 @@ class CompetitionViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance: Competition) -> None:
         if instance.owner_id != self.request.user.id:
             raise PermissionDenied("Only the owner can delete a competition.")
-        # A logged point protects its scoring category so that criterion cannot
-        # be removed on its own. Deleting the league removes that history too.
-        from apps.fixtures.models import ScoreEvent
+        # Hide the competition. Scores, fixtures and the feed stay so they can be restored.
+        instance.soft_delete()
 
-        with transaction.atomic():
-            ScoreEvent.objects.filter(scoring_category__competition=instance).delete()
-            instance.delete()
+    @extend_schema(
+        tags=["Competitions"],
+        summary="Restore a competition you deleted",
+        responses={200: CompetitionListSerializer},
+    )
+    @action(detail=True, methods=["post"])
+    def restore(self, request: Request, pk: str | None = None) -> Response:
+        competition = self.get_object()
+        competition.restore()
+        return Response(
+            CompetitionListSerializer(competition, context=self.get_serializer_context()).data
+        )
 
     @extend_schema(
         tags=["Competitions"],
@@ -231,11 +265,18 @@ class CompetitionViewSet(viewsets.ModelViewSet):
     )
     @action(detail=False, methods=["get"], permission_classes=[])
     def presets(self, request: Request) -> Response:
-        from apps.releases.services import sport_is_live
+        from apps.releases.services import preset_usage_counts, sport_is_live
 
-        return Response(
-            [public_preset(key, preset) for key, preset in PRESETS.items() if sport_is_live(key)]
-        )
+        counts = preset_usage_counts()
+        rows = []
+        for key, preset in PRESETS.items():
+            if not sport_is_live(key):
+                continue
+            row = public_preset(key, preset)
+            row["competitions"] = counts.get(key, 0)
+            rows.append(row)
+        rows.sort(key=lambda item: (-item["competitions"], item["label"].casefold()))
+        return Response(rows)
 
     @extend_schema(
         tags=["Competitions"],
@@ -546,6 +587,7 @@ class CompetitionViewSet(viewsets.ModelViewSet):
 
         from .season import schedule_next
 
+        was_open = competition.status == Competition.Status.ACTIVE
         stage, created = schedule_next(
             competition,
             kind=data["kind"],
@@ -558,6 +600,11 @@ class CompetitionViewSet(viewsets.ModelViewSet):
             advance=data.get("advance"),
         )
         competition.refresh_from_db()
+        from apps.core.funnel import record_fixtures, record_opened
+
+        record_fixtures(competition, actor=request.user)
+        if not was_open:
+            record_opened(competition, actor=request.user)
         publish_event(
             "fixtures.generated",
             {"competition_id": str(competition.id), "count": len(created), "stage_id": str(stage.id)},
@@ -697,7 +744,7 @@ class ScoringCategoryViewSet(CompetitionScopedViewSet):
     destroy=extend_schema(tags=["Competitions"], summary="Remove a sponsor"),
 )
 class CompetitionSponsorViewSet(CompetitionScopedViewSet):
-    queryset = CompetitionSponsor.objects.all()
+    queryset = CompetitionSponsor.objects.select_related("contact_user").all()
     serializer_class = CompetitionSponsorSerializer
     basename = "sponsor"
 
@@ -707,6 +754,61 @@ class CompetitionSponsorViewSet(CompetitionScopedViewSet):
         if has_at_least(self.get_competition(), self.request.user, Role.ADMIN):
             return queryset
         return queryset.filter(visible=True)
+
+
+@extend_schema_view(
+    list=extend_schema(tags=["Competitions"], summary="List competition inbox messages"),
+    create=extend_schema(tags=["Competitions"], summary="Post to the competition inbox"),
+)
+class PartnershipMessageViewSet(viewsets.ModelViewSet):
+    """Group inbox for the owner, admins, sponsors and signed-in profiles."""
+
+    serializer_class = PartnershipMessageSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "post", "head", "options"]
+    basename = "partnership-message"
+
+    def get_competition(self) -> Competition:
+        if not hasattr(self, "_competition"):
+            self._competition = get_object_or_404(
+                visible_competitions(self.request.user),
+                pk=self.kwargs["competition_pk"],
+            )
+        return self._competition
+
+    def get_queryset(self):
+        from .partnership import can_read_partners, can_start_partners
+
+        competition = self.get_competition()
+        user = self.request.user
+        if not can_read_partners(competition, user) and not can_start_partners(competition, user):
+            raise PermissionDenied("Sign in to open the inbox for this competition.")
+        if not can_read_partners(competition, user):
+            # First visit before posting: empty thread until they write.
+            return PartnershipMessage.objects.none()
+        return (
+            PartnershipMessage.objects.filter(competition=competition)
+            .select_related("author")
+            .order_by("created_at")
+        )
+
+    def perform_create(self, serializer) -> None:
+        from .partnership import can_post_partners
+
+        competition = self.get_competition()
+        if not can_post_partners(competition, self.request.user):
+            raise PermissionDenied("You cannot message the inbox on this competition.")
+        message = serializer.save(competition=competition, author=self.request.user)
+        publish_event(
+            "partnership.message",
+            {
+                "id": str(message.id),
+                "competition_id": str(competition.id),
+                "author_id": str(message.author_id),
+                "body": message.body,
+            },
+            [competition_room(competition.id)],
+        )
 
 
 class RuleViewSet(CompetitionScopedViewSet):
@@ -761,7 +863,11 @@ class ParticipantViewSet(CompetitionScopedViewSet):
 
     def perform_create(self, serializer) -> None:
         self._assert_can_write()
-        serializer.save(competition=self.get_competition())
+        competition = self.get_competition()
+        serializer.save(competition=competition)
+        from apps.core.funnel import record_entrants
+
+        record_entrants(competition, actor=self.request.user)
         enqueue_job(
             Queues.SEARCH,
             "index-participant",
@@ -775,6 +881,46 @@ class ParticipantViewSet(CompetitionScopedViewSet):
         # late joiner that never fielded a squad). Fixture catch-up is done by
         # regenerating with replace_existing on Setup → Schedule.
         super().perform_destroy(instance)
+
+    @extend_schema(
+        tags=["Participants"],
+        summary="Add many entrants from a pasted list or a spreadsheet",
+        request=ParticipantBulkSerializer,
+        responses=ParticipantSerializer(many=True),
+    )
+    @action(detail=False, methods=["post"], url_path="bulk")
+    def bulk(self, request: Request, **kwargs) -> Response:
+        self._assert_can_write()
+        incoming = ParticipantBulkSerializer(data=request.data)
+        incoming.is_valid(raise_exception=True)
+        competition = self.get_competition()
+        taken = {
+            name.casefold()
+            for name in competition.participants.values_list("name", flat=True)
+        }
+        created = []
+        skipped: list[str] = []
+        with transaction.atomic():
+            for raw in incoming.validated_data["names"]:
+                name = " ".join(str(raw).split()).strip()
+                if not name:
+                    continue
+                key = name.casefold()
+                if key in taken:
+                    skipped.append(name)
+                    continue
+                serializer = self.get_serializer(data={"name": name})
+                serializer.is_valid(raise_exception=True)
+                self.perform_create(serializer)
+                taken.add(key)
+                created.append(serializer.instance)
+        return Response(
+            {
+                "created": self.get_serializer(created, many=True).data,
+                "skipped": skipped,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
 
 
 @extend_schema(
@@ -944,6 +1090,12 @@ class CompetitionInviteListView(APIView):
             status=CompetitionInvite.Status.PENDING
         ).select_related("user", "invited_by", "competition")
         return Response(CompetitionInviteSerializer(invites, many=True).data)
+
+    @extend_schema(tags=["Members"], summary="Create a signed invite link")
+    def post(self, request: Request, competition_pk) -> Response:
+        from .invite_link_views import create_invite_link_response
+
+        return create_invite_link_response(request, self._competition(request, competition_pk))
 
 
 class CompetitionInviteCancelView(CompetitionInviteListView):
@@ -1311,6 +1463,25 @@ class TeamDraftView(APIView):
     request={"application/json": {"type": "object", "properties": {"kind": {"type": "string"}}}},
     responses={201: dict},
 )
+class SampleLeagueView(APIView):
+    """The finished league a new organiser can open before they create their own."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["Competitions"],
+        summary="Open the shared finished sample league",
+        responses={200: None},
+    )
+    def get(self, request: Request) -> Response:
+        from .demo import ensure_sample_league
+
+        competition = ensure_sample_league()
+        return Response(
+            {"competition_id": str(competition.id), "name": competition.name}
+        )
+
+
 class TryDemoView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [TryDemoRateThrottle]

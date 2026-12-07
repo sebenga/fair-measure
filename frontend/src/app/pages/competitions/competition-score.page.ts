@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+
+import { competitionTabCommands } from '../../core/competition-id.guard';
 import { AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonList, IonNote, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToolbar, ToastController, IonLabel, IonBackButton } from '@ionic/angular/standalone';
 
 import { ApiService } from '../../core/api.service';
@@ -886,8 +888,11 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
           scoring_category: this.categoryId,
           note: this.note.trim(),
           entries: Object.entries(this.roundQuantities)
-            .filter(([ value]) => Number(value))
-            .map(([participant, quantity]) => ({ participant, quantity })),
+            .filter(([, value]) => Number(value))
+            .map(([participant, quantity]) => ({
+              participant,
+              quantity: Number(quantity),
+            })),
         }
       : this.criteriaLeague()
         ? {
@@ -933,9 +938,7 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
         if (criteria) {
           const delay = hits.length ? 2200 : 0;
           setTimeout(() => {
-            void this.router.navigate(['/tabs/competitions', this.competitionId], {
-              queryParams: { tab: 'standings' },
-            });
+            void this.router.navigate(competitionTabCommands(this.competitionId, 'standings'));
           }, delay);
           return;
         }

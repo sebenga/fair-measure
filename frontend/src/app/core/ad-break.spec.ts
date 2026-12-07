@@ -145,13 +145,25 @@ describe('AdBreakGate', () => {
     expect(gate.show).toBeFalse();
   });
 
-  it('skips private competitions', () => {
+  it('skips private competitions and member visits', () => {
     const gate = new AdBreakGate();
     gate.start();
     gate.enter();
     gate.consider(false);
     expect(gate.show).toBeFalse();
     gate.consider(false);
+    expect(gate.show).toBeFalse();
+  });
+
+  it('dismisses a break that started before membership was known', () => {
+    const gate = new AdBreakGate();
+    gate.start();
+    gate.enter();
+    gate.consider(true);
+    expect(gate.show).toBeTrue();
+    gate.dismiss();
+    expect(gate.show).toBeFalse();
+    gate.consider(true);
     expect(gate.show).toBeFalse();
   });
 

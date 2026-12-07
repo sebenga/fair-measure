@@ -55,6 +55,7 @@ class CompetitionAdmin(admin.ModelAdmin):
         "owner",
         "is_private",
         "show_on_landing",
+        "deleted_at",
         "created_at",
     ]
     list_filter = ["status", "format", "is_private", "show_on_landing", "sport"]

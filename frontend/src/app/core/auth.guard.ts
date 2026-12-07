@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 
 import { AuthService } from './auth.service';
+import { safeReturnUrl } from './return-url';
 
 export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
@@ -14,11 +15,13 @@ export const authGuard: CanActivateFn = (_route, state) => {
   return router.createUrlTree(['/login'], { queryParams: { next: state.url } });
 };
 
-export const guestGuard: CanActivateFn = () => {
+export const guestGuard: CanActivateFn = (route) => {
   const auth = inject(AuthService);
   const router = inject(Router);
 
-  return auth.isAuthenticated() ? router.createUrlTree(['/tabs/competitions']) : true;
+  if (!auth.isAuthenticated()) return true;
+  const next = safeReturnUrl(route.queryParamMap.get('next'));
+  return next ? router.parseUrl(next) : router.createUrlTree(['/tabs/competitions']);
 };
 
 /** Navigation state that opens the landing page for a signed-in user too. */

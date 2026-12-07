@@ -133,7 +133,11 @@ def notify_users(
     category: str = "feed_activity",
     data: dict | None = None,
 ) -> int:
-    """Record an in-app notification and push it to every opted-in device."""
+    """Record an in-app notification and push it to every opted-in device.
+
+    This path is free: in-app and web push only. WhatsApp and SMS go through
+    ``apps.notifications.channels.send_paid_messages``.
+    """
 
     recipients = [user for user in users if wants_notification(user, competition, category)]
     if not recipients:

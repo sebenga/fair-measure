@@ -1069,7 +1069,12 @@ CATALOG: dict[str, dict] = {
         kind="community",
         contest_type="accumulation",
         participant_type="team",
-        formats_allowed=["league"],
+        formats_allowed=[
+            "league",
+            "knockout",
+            "league_knockout",
+            "groups_knockout",
+        ],
         locked=False,
         lock_when_started=False,
         description=(

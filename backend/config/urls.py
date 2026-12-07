@@ -11,7 +11,9 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 
+from apps.competitions.public_page import public_competition_page
 from apps.core.spa import spa_index
+from apps.core.funnel_views import FunnelEventView
 from apps.core.views import client_error, health_check, realtime_events, version
 
 api_v1 = [
@@ -43,6 +45,7 @@ urlpatterns = [
     path("api/v1/version", version, name="version"),
     path("api/v1/realtime/events", realtime_events, name="realtime-events"),
     path("api/v1/client-errors", client_error, name="client-errors"),
+    path("api/v1/funnel", FunnelEventView.as_view(), name="funnel"),
     path("api/v1/", include(api_v1)),
     # Called by the BullMQ workers only; protected by INTERNAL_API_TOKEN and
     # excluded from the public schema.
@@ -55,6 +58,12 @@ urlpatterns = [
         name="swagger-ui",
     ),
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
+    # Public table and fixtures paint from this HTML. The app stays on /tabs/.
+    re_path(
+        r"^competitions/(?P<competition_id>[0-9a-fA-F-]{36})(?:/(?P<section>table|standings|fixtures))?/?$",
+        public_competition_page,
+        name="public-competition",
+    ),
     path("", spa_index, name="spa"),
 ]
 

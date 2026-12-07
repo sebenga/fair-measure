@@ -268,6 +268,21 @@ def test_owner_can_delete_a_competition(api):
     assert deleted.status_code == 204
     assert api.get(f"/api/v1/competitions/{competition_id}").status_code == 404
 
+    from apps.competitions.models import Competition
+
+    row = Competition.objects.get(pk=competition_id)
+    assert row.deleted_at is not None
+    listed = api.get("/api/v1/competitions", {"mine": True})
+    assert competition_id not in {item["id"] for item in listed.data["results"]}
+    hidden = api.get("/api/v1/competitions", {"deleted": True})
+    assert competition_id in {item["id"] for item in hidden.data["results"]}
+
+    restored = api.post(f"/api/v1/competitions/{competition_id}/restore")
+    assert restored.status_code == 200
+    assert api.get(f"/api/v1/competitions/{competition_id}").status_code == 200
+    row.refresh_from_db()
+    assert row.deleted_at is None
+
 
 def test_owner_can_delete_a_league_that_already_has_points(api):
     from apps.competitions.models import Participant
@@ -304,6 +319,10 @@ def test_owner_can_delete_a_league_that_already_has_points(api):
     deleted = api.delete(f"/api/v1/competitions/{competition_id}")
     assert deleted.status_code == 204
     assert api.get(f"/api/v1/competitions/{competition_id}").status_code == 404
+
+    from apps.fixtures.models import ScoreEvent
+
+    assert ScoreEvent.objects.filter(scoring_category_id=category_id).exists()
 
 
 def test_a_team_is_named_then_a_player_accepts_the_pick(api, user, other_user):
@@ -755,6 +774,10 @@ def test_presets_include_kind_and_category_descriptions(anon_api):
     assert response.status_code == 200
 
     by_key = {item["key"]: item for item in response.data}
+    assert "competitions" in by_key["soccer"]
+    assert by_key["soccer"]["competitions"] >= 0
+    counts = [item["competitions"] for item in response.data]
+    assert counts == sorted(counts, reverse=True)
     assert by_key["kpi"]["lock_when_started"] is True
     assert [item["value"] for item in by_key["clean_and_proud"]["score_types"]] == [20, 20, 15, 10, 15, 10, 10]
     assert by_key["scrabble"]["locked"] is True

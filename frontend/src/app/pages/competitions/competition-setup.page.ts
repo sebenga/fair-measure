@@ -1,11 +1,31 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AlertController, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToggle, IonToolbar, ToastController, IonBackButton } from '@ionic/angular/standalone';
+
+import { competitionTabCommands, type CompetitionTab } from '../../core/competition-id.guard';
+import { AlertController, IonBackButton, IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToggle, IonToolbar, ToastController } from '@ionic/angular/standalone';
+import { addIcons } from 'ionicons';
+import {
+  briefcaseOutline,
+  businessOutline,
+  calendarOutline,
+  chatbubbleEllipsesOutline,
+  checkmarkCircle,
+  chevronForwardOutline,
+  ellipseOutline,
+  eyeOutline,
+  flagOutline,
+  imageOutline,
+  peopleOutline,
+  podiumOutline,
+  ribbonOutline,
+} from 'ionicons/icons';
 
 import { ApiService } from '../../core/api.service';
 import { COMMERCIAL, randAmount } from '../../core/commercial';
-import { extractErrorMessage } from '../../core/error-message';
+import { inspectEntrantCsv, inspectEntrantNames, parseEntrantNames } from '../../core/entrant-names';
+import { describeApiError, extractErrorMessage, type ErrorFix } from '../../core/error-message';
 import { takeCreateFixturePlan } from '../../core/fixture-plan';
 import { PaystackService } from '../../core/paystack.service';
 import type { CompetitionOfficial, Horse } from '../../core/results.models';
@@ -26,12 +46,17 @@ import type {
   VisibilityCheckoutKind,
 } from '../../core/models';
 import {
+  competitionProgramme,
+  isKidsBoard,
   isPointsTable,
   isScoringLocked,
   accumulatesAsVoteCount,
+  kidsHidesRanking,
   pointsByVoting,
   pointsMilestones,
   scoresAllOnCriterion,
+  showsFantasy,
+  type CompetitionProgramme,
   type PointsMilestoneDef,
   squadSizeOf,
   tableBonusOf,
@@ -39,11 +64,22 @@ import {
   votingOpenTo,
   votingVisibility,
 } from '../../core/models';
+import { ReleasesService } from '../../core/releases.service';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
 import { ImageUploadFieldComponent } from '../../shared/image-upload-field.component';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
-type Section = 'look' | 'entrants' | 'scoring' | 'schedule' | 'officials' | 'scouting';
+type Section = 'menu' | 'look' | 'entrants' | 'scoring' | 'schedule' | 'officials' | 'scouting' | 'messages' | 'danger';
+
+interface SetupCheck {
+  id: Exclude<Section, 'menu' | 'danger'>;
+  label: string;
+  /** Short blurb shown on every checklist card. */
+  description: string;
+  status: string;
+  done: boolean;
+  icon: string;
+}
 type ScheduleMode = 'generate' | 'add' | 'randomise';
 
 @Component({
@@ -58,8 +94,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
     IonTitle,
     IonButtons,
     IonContent,
-    IonSegment,
-    IonSegmentButton,
+    IonFooter,
     IonLabel,
     IonList,
     IonItem,
@@ -72,6 +107,8 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
     IonIcon,
     IonNote,
     IonSearchbar,
+    IonSegment,
+    IonSegmentButton,
     IonSpinner,
     IonToggle,
     CommercialNoteComponent,
@@ -85,40 +122,87 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
           <ion-back-button [defaultHref]="(backHref()) | backHref" />
         </ion-buttons>
         <ion-title>Setup</ion-title>
-        <ion-buttons slot="end">
-          <ion-button (click)="openCompetition()" title="Open competition">
-            <ion-icon slot="icon-only" name="trophy-outline" aria-label="Open competition" />
-          </ion-button>
-        </ion-buttons>
       </ion-toolbar>
-      <ion-toolbar>
-        <ion-segment [value]="section()" [scrollable]="true" (ionChange)="setSection($any($event).detail.value)">
-          <ion-segment-button value="look"><ion-label>Look</ion-label></ion-segment-button>
-          <ion-segment-button value="entrants"><ion-label>Entrants</ion-label></ion-segment-button>
-          <ion-segment-button value="scoring"><ion-label>Scoring</ion-label></ion-segment-button>
-          @if (!pointsTable()) {
-            <ion-segment-button value="schedule">
-              <ion-label>Schedule</ion-label>
+      @if (canManage()) {
+        <ion-toolbar>
+          <ion-segment value="setup" [scrollable]="true">
+            <ion-segment-button value="feed" (click)="openCompetitionTab('feed')">
+              <ion-label>Feed</ion-label>
             </ion-segment-button>
-          }
-          <ion-segment-button value="officials"><ion-label>Officials</ion-label></ion-segment-button>
-          @if (competition()?.scouting_eligible) {
-            <ion-segment-button value="scouting"><ion-label>Scouting</ion-label></ion-segment-button>
-          }
-        </ion-segment>
-      </ion-toolbar>
+            @if (showsFixtures()) {
+              <ion-segment-button value="fixtures" (click)="openCompetitionTab('fixtures')">
+                <ion-label>Fixtures</ion-label>
+              </ion-segment-button>
+            }
+            @if (showsCup()) {
+              <ion-segment-button value="cup" (click)="openCompetitionTab('cup')">
+                <ion-label>Cup</ion-label>
+              </ion-segment-button>
+            }
+            @if (competition()?.format !== 'knockout') {
+              <ion-segment-button value="standings" (click)="openCompetitionTab('standings')">
+                <ion-label>{{ growthBoard() ? 'Growth' : 'Table' }}</ion-label>
+              </ion-segment-button>
+            }
+            @if (showsFantasyTab()) {
+              <ion-segment-button value="fantasy" (click)="openCompetitionTab('fantasy')">
+                <ion-label>Fantasy</ion-label>
+              </ion-segment-button>
+            }
+            <ion-segment-button value="setup">
+              <ion-label>Setup</ion-label>
+            </ion-segment-button>
+          </ion-segment>
+        </ion-toolbar>
+      }
     </ion-header>
 
     <ion-content>
       @if (loading()) {
         <div class="centered"><ion-spinner name="crescent" /></div>
       } @else if (competition(); as comp) {
-        <div class="setup-nav">
-          <ion-button expand="block" (click)="openCompetition()">
-            <ion-icon slot="start" name="trophy-outline" aria-hidden="true" />
-            Open competition
-          </ion-button>
-        </div>
+        @if (section() === 'menu') {
+          <div class="checklist">
+            <p class="group-label">Required</p>
+            @for (row of requiredRows(); track row.id) {
+              <button type="button" class="check-row" (click)="setSection(row.id)">
+                <ion-icon [name]="row.icon" aria-hidden="true" />
+                <span class="copy">
+                  <strong>{{ row.label }}</strong>
+                  <small class="description">{{ row.description }}</small>
+                  <small class="status">{{ row.status }}</small>
+                </span>
+                @if (row.done) {
+                  <ion-icon class="tick" name="checkmark-circle" aria-label="Done" />
+                } @else {
+                  <ion-icon class="open-mark" name="ellipse-outline" aria-hidden="true" />
+                }
+                <ion-icon class="chevron" name="chevron-forward-outline" aria-hidden="true" />
+              </button>
+            }
+            <p class="group-label">Optional</p>
+            @for (row of optionalRows(); track row.id) {
+              <button type="button" class="check-row" (click)="setSection(row.id)">
+                <ion-icon [name]="row.icon" aria-hidden="true" />
+                <span class="copy">
+                  <strong>{{ row.label }}</strong>
+                  <small class="description">{{ row.description }}</small>
+                  <small class="status">{{ row.status }}</small>
+                </span>
+                @if (row.done) {
+                  <ion-icon class="tick" name="checkmark-circle" aria-label="Done" />
+                } @else {
+                  <ion-icon class="open-mark" name="ellipse-outline" aria-hidden="true" />
+                }
+                <ion-icon class="chevron" name="chevron-forward-outline" aria-hidden="true" />
+              </button>
+            }
+            @if (isOwner()) {
+              <button type="button" class="danger-link" (click)="setSection('danger')">Delete this competition</button>
+            }
+          </div>
+        } @else {
+          <button type="button" class="back-to-list" (click)="showChecklist()">All sections</button>
         @if (canManage() && (section() === 'look' || section() === 'entrants')) {
           <section class="branding">
             <h3 class="fm-section-title">Competition photos</h3>
@@ -228,7 +312,18 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
             @if (!canManage()) {
               <section class="branding">
                 <h3 class="fm-section-title">Competition photos</h3>
-                <p class="hint">Only a competition owner or admin can change these photos.</p>
+                <p class="hint">
+                  Only a competition owner or admin can change these photos. Sponsors and signed-in
+                  profiles can message you in the competition inbox.
+                </p>
+                <ion-button
+                  fill="outline"
+                  size="small"
+                  type="button"
+                  (click)="openPartnersInbox()"
+                >
+                  Open competition inbox
+                </ion-button>
                 <div class="photo-preview-row">
                   <div class="photo-preview">
                     <span>Logo</span>
@@ -454,20 +549,61 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                     }
                   </ion-list>
                 } @else {
-                  <div class="add-name">
-                    <ion-input
+                  <div class="paste-box">
+                    <ion-textarea
                       [(ngModel)]="newParticipantName"
                       name="participant"
-                      [placeholder]="entrantKind() === 'individual' ? 'Player name' : 'Team name'"
-                      maxlength="200"
+                      [placeholder]="entrantKind() === 'individual' ? 'Player name, or paste a list' : 'Team name, or paste a list'"
+                      [autoGrow]="true"
+                      rows="3"
+                      (ionInput)="onEntrantInput($any($event.detail.value) ?? '')"
                     />
-                    <ion-button
-                      type="submit"
-                      size="small"
-                      [disabled]="!canAddParticipant() || busy()"
-                    >
-                      Add
-                    </ion-button>
+                    <p class="hint">One name per line, or separated by commas. Blank lines and repeats are left out.</p>
+                    @if (listPreview()) {
+                      <p class="preview-count">
+                        {{ pastedNames().length }}
+                        {{ entrantNoun(pastedNames().length) }} found
+                      </p>
+                      @if (pasteNote()) {
+                        <p class="hint">{{ pasteNote() }}</p>
+                      }
+                      <ul class="paste-preview">
+                        @for (name of pastedNames(); track $index) {
+                          <li>
+                            <input
+                              [value]="name"
+                              [attr.aria-label]="'Entrant ' + ($index + 1)"
+                              maxlength="200"
+                              (change)="renamePasted($index, $any($event.target).value)"
+                            />
+                            <button type="button" (click)="removePasted($index)">Remove</button>
+                          </li>
+                        }
+                      </ul>
+                    }
+                    <div class="add-name">
+                      <ion-button
+                        type="submit"
+                        size="small"
+                        [disabled]="!canAddParticipant() || busy()"
+                      >
+                        @if (listPreview() && pastedNames().length) {
+                          Add {{ pastedNames().length }} {{ entrantNoun(pastedNames().length) }}
+                        } @else {
+                          Add
+                        }
+                      </ion-button>
+                      <label class="csv-import">
+                        Import CSV
+                        <input
+                          type="file"
+                          accept=".csv,text/csv,text/plain"
+                          aria-label="Import a CSV of entrants"
+                          (change)="importEntrantCsv($event)"
+                        />
+                      </label>
+                    </div>
+                    <p class="hint">For a club or organisation spreadsheet. A column named Name, Team, Club or Organisation is used. Otherwise the first column.</p>
                   </div>
                 }
               </form>
@@ -1180,7 +1316,12 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                 </ion-list>
 
                 @if (error()) {
-                  <p class="fm-form-error" role="alert">{{ error() }}</p>
+                  <p class="fm-form-error" role="alert">
+                    {{ error() }}
+                    @if (errorFix(); as fix) {
+                      <button type="button" class="fix-link" (click)="openErrorFix(fix)">{{ fix.label }}</button>
+                    }
+                  </p>
                 }
 
                 <ion-button
@@ -1276,6 +1417,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
 
                   <ion-item>
                     <ion-input
+                      id="fixture-starts-on"
                       [label]="scheduleMode() === 'randomise' ? 'From date' : 'First match day'"
                       labelPlacement="stacked"
                       type="date"
@@ -1287,6 +1429,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   @if (scheduleMode() === 'randomise') {
                     <ion-item>
                       <ion-input
+                        id="fixture-ends-on"
                         label="To date"
                         labelPlacement="stacked"
                         type="date"
@@ -1296,6 +1439,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                     </ion-item>
                     <ion-item>
                       <ion-input
+                        id="fixture-kickoff"
                         label="Earliest kick-off"
                         labelPlacement="stacked"
                         type="time"
@@ -1315,6 +1459,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   } @else {
                     <ion-item>
                       <ion-input
+                        id="fixture-kickoff"
                         label="Kick-off time"
                         labelPlacement="stacked"
                         type="time"
@@ -1374,7 +1519,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   so the schedule rebuilds for the full league. Finished matches stay on the table.
                 </p>
 
-                <div class="weekdays">
+                <div class="weekdays" id="fixture-weekdays">
                   <p class="label">Match days</p>
                   <div class="days">
                     @for (day of weekdays; track day.value) {
@@ -1391,7 +1536,12 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                 </div>
 
                 @if (error()) {
-                  <p class="fm-form-error" role="alert">{{ error() }}</p>
+                  <p class="fm-form-error" role="alert">
+                    {{ error() }}
+                    @if (errorFix(); as fix) {
+                      <button type="button" class="fix-link" (click)="openErrorFix(fix)">{{ fix.label }}</button>
+                    }
+                  </p>
                 }
 
                 <ion-button
@@ -1415,6 +1565,16 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   Add at least two entrants first.
                 </ion-note>
               }
+            } @else {
+              <h3 class="fm-section-title">When it runs</h3>
+              <p class="hint">
+                This board keeps a running total, so there is no match list.
+                @if (comp.starts_on) {
+                  It starts {{ comp.starts_on }}.
+                } @else {
+                  Set a start date and it counts as scheduled.
+                }
+              </p>
             }
           }
           @case ('officials') {
@@ -1494,6 +1654,32 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
             @if (comp.is_private) {
               <p class="hint">Private competitions stay off the landing page. Make it public first.</p>
             }
+
+            <h3 class="fm-section-title">Programme</h3>
+            <p class="hint">
+              Mark this competition as a corporate, government, or national and provincial programme
+              when it belongs in those spaces. Leave it as community when it is a local or club league.
+            </p>
+            <div class="programme-list" role="radiogroup" aria-label="Programme">
+              @for (option of programmeOptions; track option.value) {
+                <button
+                  type="button"
+                  class="programme"
+                  role="radio"
+                  [attr.aria-checked]="selectedProgramme() === option.value"
+                  [class.on]="selectedProgramme() === option.value"
+                  [disabled]="busy() || !canManage()"
+                  (click)="setProgramme(option.value)"
+                >
+                  <ion-icon [name]="option.icon" aria-hidden="true" />
+                  <span>
+                    <strong>{{ option.label }}</strong>
+                    <small>{{ option.blurb }}</small>
+                  </span>
+                </button>
+              }
+            </div>
+
             <fm-commercial-note />
 
             <h3 class="fm-section-title">Game time</h3>
@@ -1652,13 +1838,24 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
             }
           }
           @case ('scouting') {
-            <h3 class="fm-section-title">Open to scouts</h3>
+            @if (showScouting()) {
+            <h3 class="fm-section-title">Can scouts see your players' profiles and stats?</h3>
             <p class="hint">
-              Sport competitions are open to scouts. They can follow this league, its results feed scouting
-              reports, and it can name its own squad of the best players, picked by position like a national
-              team. Players still decide who sees their profile, and under-18s stay hidden until a guardian
-              agrees. The feed and table stay as private or public as they are now.
+              Off by default. Turning this on makes player names, stats and results visible to verified
+              scouts and clubs.
             </p>
+            <ion-list inset="true">
+              <ion-item>
+                <ion-toggle
+                  [checked]="comp.open_to_scouts"
+                  [disabled]="busy() || !canManage()"
+                  (ionChange)="setOpenToScouts($any($event).detail.checked === true)"
+                >
+                  Open to scouts
+                </ion-toggle>
+              </ion-item>
+            </ion-list>
+            @if (comp.open_to_scouts) {
             <ion-list inset="true">
               <ion-item>
                 <ion-select
@@ -1726,10 +1923,135 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                 <ion-button type="submit" size="small" [disabled]="busy() || !scoutEmail.trim()">Add scout</ion-button>
               </form>
             }
+            }
+            } @else {
+              <p class="hint">Scouting is not used for this competition.</p>
+            }
           }
+          @case ('messages') {
+            <section>
+              <h3 class="fm-section-title">Messages</h3>
+              <p class="hint">
+                Reminders stay in the app and on web push, which are free. WhatsApp and SMS stay
+                off until you turn them on here. If you do, Fair Measure sends you one digest a
+                week. It does not send a message every time someone scores.
+              </p>
+              @if (comp.message_policy; as policy) {
+                <p class="hint">
+                  WhatsApp utility messages are {{ cents(policy.whatsapp_utility_cents) }} each.
+                  Marketing messages are {{ cents(policy.whatsapp_marketing_cents) }}. A weekly
+                  digest is about {{ cents(policy.whatsapp_utility_cents * 4) }} a month.
+                  Fair Measure stops at {{ policy.effective_daily_cap }} paid messages a day for
+                  this league
+                  @if (policy.daily_limit === null) {
+                    unless you set a higher limit.
+                  } @else {
+                    (the limit you set).
+                  }
+                  Sent today: {{ policy.sent_today }}.
+                </p>
+                @if (canManage()) {
+                  <div class="add-row">
+                    <ion-button [disabled]="busy()" (click)="setPaidChannel('whatsapp', !policy.whatsapp)">
+                      {{ policy.whatsapp ? 'Turn off WhatsApp' : 'Turn on WhatsApp' }}
+                    </ion-button>
+                    <ion-button fill="outline" [disabled]="busy()" (click)="setPaidChannel('sms', !policy.sms)">
+                      {{ policy.sms ? 'Turn off SMS' : 'Turn on SMS' }}
+                    </ion-button>
+                  </div>
+                  @if (policy.whatsapp || policy.sms) {
+                    <form class="add-row" (submit)="savePaidLimit($event)">
+                      <ion-input
+                        type="number"
+                        inputmode="numeric"
+                        label="Daily paid-message limit"
+                        labelPlacement="stacked"
+                        fill="outline"
+                        [value]="paidLimitDraft()"
+                        (ionInput)="paidLimitDraft.set($any($event).detail.value ?? '')"
+                      />
+                      <p class="hint">
+                        Leave this empty to keep the cap at {{ policy.platform_daily_cap }}.
+                        @if (raisedLimitCost(); as cost) {
+                          {{ cost }}
+                        }
+                      </p>
+                      <ion-button type="submit" size="small" [disabled]="busy()">Save limit</ion-button>
+                    </form>
+                  }
+                }
+              }
+            </section>
+          }
+          @case ('danger') {
+            @if (isOwner()) {
+              <section class="danger-zone">
+                <h3 class="fm-section-title">Danger zone</h3>
+                <p class="hint">
+                  Deleting hides {{ comp.name }} from My leagues, Discover and search. Scores, fixtures
+                  and the feed are kept, and you can restore it from My leagues.
+                </p>
+                <p class="hint">
+                  Type <strong>{{ comp.name }}</strong> below to unlock delete.
+                </p>
+                <ion-input
+                  label="Competition name"
+                  labelPlacement="stacked"
+                  fill="outline"
+                  [ngModel]="deleteName()"
+                  (ngModelChange)="setDeleteName($event)"
+                  (ionInput)="setDeleteName($any($event).detail?.value)"
+                  [placeholder]="comp.name"
+                  autocomplete="off"
+                  enterkeyhint="done"
+                />
+                @if (deleteName().trim() && !nameMatches()) {
+                  <p class="hint err-hint" role="status">That does not match {{ comp.name }}.</p>
+                }
+                <ion-button
+                  expand="block"
+                  color="danger"
+                  type="button"
+                  [disabled]="busy() || !nameMatches()"
+                  (click)="deleteCompetition()"
+                >
+                  Delete competition
+                </ion-button>
+              </section>
+            }
+          }
+        }
         }
       }
     </ion-content>
+    @if (!loading() && competition()) {
+      <ion-footer>
+        <div class="next-bar">
+          <p class="progress">{{ progressLine() }}</p>
+          @if (explainOpen() && openBlockers().length) {
+            <ul class="readiness">
+              @for (row of openBlockers(); track row.id) {
+                <li>
+                  <strong>{{ row.label }}.</strong>
+                  {{ row.status }}. {{ row.why }}
+                </li>
+              }
+            </ul>
+          }
+          @if (openError()) {
+            <p class="open-error" role="alert">{{ openError() }}</p>
+          }
+          <ion-button
+            expand="block"
+            [class.waiting]="!readyToOpen()"
+            [attr.aria-disabled]="readyToOpen() ? null : 'true'"
+            (click)="openOrExplain()"
+          >
+            Open competition
+          </ion-button>
+        </div>
+      </ion-footer>
+    }
   `,
   styleUrl: './competition-setup.page.scss',
 })
@@ -1738,12 +2060,65 @@ export class CompetitionSetupPage implements OnInit {
   private readonly paystack = inject(PaystackService);
   private readonly scouting = inject(ScoutingService);
   private readonly results = inject(ResultsService);
+  private readonly releases = inject(ReleasesService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly alerts = inject(AlertController);
   private readonly toasts = inject(ToastController);
 
+  readonly programmeOptions: Array<{
+    value: CompetitionProgramme;
+    label: string;
+    blurb: string;
+    icon: string;
+  }> = [
+    {
+      value: '',
+      label: 'Community',
+      blurb: 'Local clubs, friends and everyday leagues.',
+      icon: 'people-outline',
+    },
+    {
+      value: 'corporate',
+      label: 'Corporate',
+      blurb: 'Workplace leagues, brand, kit and broadcast boards.',
+      icon: 'briefcase-outline',
+    },
+    {
+      value: 'government',
+      label: 'Government',
+      blurb: 'Schools, municipalities and public-sector competitions.',
+      icon: 'business-outline',
+    },
+    {
+      value: 'national_provincial',
+      label: 'National and provincial programmes',
+      blurb: 'Ward to provincial and national pathways with public tables.',
+      icon: 'flag-outline',
+    },
+  ];
+
+  constructor() {
+    addIcons({
+      briefcaseOutline,
+      businessOutline,
+      peopleOutline,
+      podiumOutline,
+      calendarOutline,
+      flagOutline,
+      imageOutline,
+      ribbonOutline,
+      eyeOutline,
+      chatbubbleEllipsesOutline,
+      checkmarkCircle,
+      ellipseOutline,
+      chevronForwardOutline,
+    });
+  }
+
   competitionId = '';
+  private requestedSection: Section | null = null;
 
   readonly paymentsEnabled = signal(false);
   readonly privatePrice = signal(randAmount(COMMERCIAL.payments.privateCents));
@@ -1778,7 +2153,21 @@ export class CompetitionSetupPage implements OnInit {
   readonly sponsorVisible = signal(true);
   readonly sponsorBusy = signal<string | null>(null);
   readonly error = signal<string | null>(null);
-  readonly section = signal<Section>('look');
+  readonly errorFix = signal<ErrorFix | null>(null);
+  readonly section = signal<Section>('menu');
+  readonly fixtureCount = signal<number | null>(null);
+  readonly kidsCount = signal<number | null>(null);
+  readonly deleteName = signal('');
+  readonly nameMatches = computed(() => {
+    const expected = (this.competition()?.name ?? '').trim();
+    const typed = this.deleteName().trim();
+    if (!expected || !typed) return false;
+    return typed.localeCompare(expected, undefined, { sensitivity: 'accent' }) === 0;
+  });
+
+  setDeleteName(value: string | null | undefined): void {
+    this.deleteName.set(value == null ? '' : String(value));
+  }
   readonly leagueScouts = signal<LeagueScout[]>([]);
   scoutEmail = '';
   readonly selectedWeekdays = signal<number[]>([5]);
@@ -1787,6 +2176,40 @@ export class CompetitionSetupPage implements OnInit {
     const competition = this.competition();
     return competition ? isPointsTable(competition) : false;
   });
+
+  readonly entrantCount = computed(() => {
+    if (this.isKidsCompetition()) return this.kidsCount() ?? this.participants().length;
+    return this.participants().length;
+  });
+
+  readonly requiredRows = computed((): SetupCheck[] => [
+    this.entrantCheck(),
+    this.scoringCheck(),
+    this.scheduleCheck(),
+  ]);
+
+  readonly optionalRows = computed((): SetupCheck[] => [
+    this.lookCheck(),
+    this.officialsCheck(),
+    this.scoutingCheck(),
+    this.messagesCheck(),
+  ]);
+
+  readonly progressLine = computed(() => {
+    const rows = this.requiredRows();
+    const done = rows.filter((row) => row.done).length;
+    return `${done} of ${rows.length} required done`;
+  });
+
+  readonly readyToOpen = computed(() => this.requiredRows().every((row) => row.done));
+  readonly explainOpen = signal(false);
+  readonly paidLimitDraft = signal('');
+  readonly openError = signal<string | null>(null);
+  readonly openBlockers = computed(() =>
+    this.requiredRows()
+      .filter((row) => !row.done)
+      .map((row) => ({ ...row, why: this.whyItMatters(row.id) })),
+  );
 
   readonly isCustom = computed(() => {
     const competition = this.competition();
@@ -2058,6 +2481,9 @@ export class CompetitionSetupPage implements OnInit {
     { value: 6, label: 'Sun' }];
 
   newParticipantName = '';
+  readonly pastedNames = signal<string[]>([]);
+  readonly listPreview = signal(false);
+  readonly pasteNote = signal('');
   timeLimit = '';
   overtimeLimit = '';
   newCategoryName = '';
@@ -2101,15 +2527,33 @@ export class CompetitionSetupPage implements OnInit {
       this.landingPrice.set(randAmount(config.landing_cents || COMMERCIAL.payments.landingCents));
     });
     this.load();
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      if (this.loading()) return;
+      const next = params.get('section');
+      if (!next) return;
+      this.setSection(next);
+      const anchor = params.get('focus') ?? '';
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { section: null, focus: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+      this.focusAnchor(anchor);
+    });
     const section = this.route.snapshot.queryParamMap.get('section');
     if (
+      section === 'look' ||
       section === 'schedule' ||
       section === 'entrants' ||
       section === 'scoring' ||
       section === 'officials' ||
-      section === 'scouting'
+      section === 'scouting' ||
+      section === 'messages' ||
+      section === 'danger'
     ) {
       this.section.set(section);
+      this.requestedSection = section;
       void this.router.navigate([], {
         relativeTo: this.route,
         queryParams: { section: null },
@@ -2152,8 +2596,9 @@ export class CompetitionSetupPage implements OnInit {
         this.policy.set(competition.points_policy);
         this.readBonus(competition);
         if (this.isCombination() && this.section() === 'entrants') this.loadHorses();
-        if (isPointsTable(competition) && this.section() === 'schedule') {
-          this.section.set('entrants');
+        if (this.requestedSection === 'danger') {
+          this.section.set(competition.my_role === 'owner' ? 'danger' : 'menu');
+          this.requestedSection = null;
         }
         if (competition.match_weekdays.length) {
           this.selectedWeekdays.set(competition.match_weekdays);
@@ -2188,6 +2633,12 @@ export class CompetitionSetupPage implements OnInit {
         this.timeLimit = limit === undefined || limit === null ? '' : String(limit);
         this.overtimeLimit = overtime === undefined || overtime === null ? '' : String(overtime);
         this.loading.set(false);
+        if (!this.canManage()) {
+          void this.router.navigate(competitionTabCommands(this.competitionId, 'feed'), {
+            replaceUrl: true,
+          });
+          return;
+        }
         if (this.teamEntry() === 'draft' || this.teamEntry() === 'pick' || this.profileEntrants()) {
           this.ensureProfiles();
         }
@@ -2195,12 +2646,11 @@ export class CompetitionSetupPage implements OnInit {
         this.api.listMembers(this.competitionId).subscribe({
           next: (page) => this.memberships.set(page.results),
         });
-        if (this.canManage()) {
-          this.api.competitionInvites(this.competitionId).subscribe({
-            next: (invites) => this.pendingInvites.set(invites),
-            error: () => this.pendingInvites.set([]),
-          });
-        }
+        this.api.competitionInvites(this.competitionId).subscribe({
+          next: (invites) => this.pendingInvites.set(invites),
+          error: () => this.pendingInvites.set([]),
+        });
+        this.refreshChecklistCounts();
       },
       error: async (err: unknown) => {
         this.loading.set(false);
@@ -2209,15 +2659,50 @@ export class CompetitionSetupPage implements OnInit {
     });
   }
 
+  showsFixtures(): boolean {
+    const competition = this.competition();
+    const structure = competition?.settings_json?.['match_structure'];
+    if (Array.isArray(structure) && structure.length > 0) return true;
+    return competition ? !isPointsTable(competition) : true;
+  }
+
+  showsCup(): boolean {
+    const competition = this.competition();
+    if (competition && kidsHidesRanking(competition)) return false;
+    const format = competition?.format;
+    return format === 'league' || format === 'league_knockout' || format === 'group_knockout';
+  }
+
+  showsFantasyTab(): boolean {
+    const competition = this.competition();
+    return competition ? showsFantasy(competition) && this.releases.isOpen('fantasy') : false;
+  }
+
+  growthBoard(): boolean {
+    const competition = this.competition();
+    return Boolean(competition && kidsHidesRanking(competition) && this.releases.isOpen('kids'));
+  }
+
+  openCompetitionTab(tab: CompetitionTab): void {
+    void this.router.navigate(competitionTabCommands(this.competitionId, tab));
+  }
+
+  openErrorFix(fix: ErrorFix): void {
+    this.setSection(fix.section);
+    this.focusAnchor(fix.anchor);
+  }
+
   setSection(value: string | undefined): void {
-    if (value === 'schedule' && this.pointsTable()) return;
+    if (value === 'danger' && !this.isOwner()) return;
     if (
       value === 'look' ||
       value === 'entrants' ||
       value === 'scoring' ||
       value === 'schedule' ||
       value === 'officials' ||
-      value === 'scouting'
+      value === 'scouting' ||
+      value === 'messages' ||
+      value === 'danger'
     ) {
       this.section.set(value);
       if (value === 'officials') {
@@ -2226,7 +2711,207 @@ export class CompetitionSetupPage implements OnInit {
       }
       if (value === 'entrants' && this.isCombination()) this.loadHorses();
       if (value === 'scouting') this.loadScouts();
+      if (value === 'messages') {
+        const limit = this.competition()?.message_policy?.daily_limit;
+        this.paidLimitDraft.set(limit === null || limit === undefined ? '' : String(limit));
+      }
     }
+  }
+
+  showChecklist(): void {
+    this.section.set('menu');
+    this.refreshChecklistCounts();
+  }
+
+  openOrExplain(): void {
+    if (!this.readyToOpen()) {
+      this.explainOpen.set(true);
+      this.openError.set(null);
+      return;
+    }
+    const competition = this.competition();
+    if (!competition || this.busy()) return;
+    if (competition.status !== 'draft') {
+      this.openCompetition();
+      return;
+    }
+    this.busy.set(true);
+    this.openError.set(null);
+    this.api.updateCompetition(this.competitionId, { status: 'active' }).subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.competition.set({ ...competition, ...updated, status: 'active' });
+        this.openCompetition();
+      },
+      error: (err: unknown) => {
+        this.busy.set(false);
+        this.explainOpen.set(true);
+        this.openError.set(
+          extractErrorMessage(err, 'Add at least one entrant before opening this competition.'),
+        );
+      },
+    });
+  }
+
+  private refreshChecklistCounts(): void {
+    this.api.listFixtures(this.competitionId, { page_size: 1 }).subscribe({
+      next: (page) => this.fixtureCount.set(page.count),
+      error: () => this.fixtureCount.set(0),
+    });
+    this.loadOfficials();
+    if (this.isKidsCompetition()) {
+      this.api.kidsChildren(this.competitionId).subscribe({
+        next: (rows) => this.kidsCount.set(rows.length),
+        error: () => this.kidsCount.set(this.participants().length),
+      });
+    }
+    if (this.competition()?.open_to_scouts) this.loadScouts();
+  }
+
+  private entrantCheck(): SetupCheck {
+    const count = this.entrantCount();
+    const status = count === 0 ? 'No entrants yet' : count === 1 ? '1 entrant' : `${count} entrants`;
+    return {
+      id: 'entrants',
+      label: 'Entrants',
+      description: this.sectionDescription('entrants'),
+      status,
+      done: count > 0,
+      icon: 'people-outline',
+    };
+  }
+
+  private scoringCheck(): SetupCheck {
+    const row: SetupCheck = {
+      id: 'scoring',
+      label: 'Scoring',
+      description: this.sectionDescription('scoring'),
+      status: 'No scoring yet',
+      done: false,
+      icon: 'podium-outline',
+    };
+    if (this.votingEnabled() && this.voteCountTable()) {
+      return { ...row, status: 'Vote count', done: true };
+    }
+    const win = Number(this.policy()?.win_points);
+    if (!this.pointsTable() && Number.isFinite(win) && win > 0) {
+      const points = Number.isInteger(win) ? String(win) : String(win);
+      return { ...row, status: `Win = ${points} pts`, done: true };
+    }
+    const count = this.categories().length;
+    if (count > 0) {
+      return { ...row, status: count === 1 ? '1 scoring type' : `${count} scoring types`, done: true };
+    }
+    return row;
+  }
+
+  private scheduleCheck(): SetupCheck {
+    const row: SetupCheck = {
+      id: 'schedule',
+      label: 'Schedule',
+      description: this.sectionDescription('schedule'),
+      status: 'Not scheduled',
+      done: false,
+      icon: 'calendar-outline',
+    };
+    if (this.pointsTable()) {
+      const starts = this.competition()?.starts_on;
+      return starts ? { ...row, status: `Starts ${this.shortDate(starts)}`, done: true } : row;
+    }
+    const count = this.fixtureCount() ?? 0;
+    if (!count) return row;
+    return { ...row, status: count === 1 ? '1 fixture' : `${count} fixtures`, done: true };
+  }
+
+  private lookCheck(): SetupCheck {
+    const competition = this.competition();
+    const sponsors = competition?.sponsors?.length ?? 0;
+    const logo = !!competition?.logo_url;
+    const banner = !!competition?.banner_url;
+    const sponsorLabel = sponsors === 1 ? '1 sponsor' : `${sponsors} sponsors`;
+    let status = 'No logo yet';
+    if (logo && sponsors) status = `Logo · ${sponsorLabel}`;
+    else if (logo) status = 'Logo added';
+    else if (banner && sponsors) status = `Banner · ${sponsorLabel}`;
+    else if (banner) status = 'Banner added';
+    else if (sponsors) status = sponsorLabel;
+    return {
+      id: 'look',
+      label: 'Look & sponsors',
+      description: this.sectionDescription('look'),
+      status,
+      done: logo || banner || sponsors > 0,
+      icon: 'image-outline',
+    };
+  }
+
+  private officialsCheck(): SetupCheck {
+    const count = this.officials().length;
+    return {
+      id: 'officials',
+      label: 'Officials & visibility',
+      description: this.sectionDescription('officials'),
+      status: count === 0 ? 'None added' : count === 1 ? '1 official' : `${count} officials`,
+      done: count > 0,
+      icon: 'ribbon-outline',
+    };
+  }
+
+  private messagesCheck(): SetupCheck {
+    const policy = this.competition()?.message_policy;
+    const on = [policy?.whatsapp ? 'WhatsApp' : '', policy?.sms ? 'SMS' : ''].filter(Boolean);
+    return {
+      id: 'messages',
+      label: 'Messages',
+      description: this.sectionDescription('messages'),
+      status: on.length ? `${on.join(' and ')} weekly digest` : 'In-app and web push',
+      done: true,
+      icon: 'chatbubble-ellipses-outline',
+    };
+  }
+
+  private scoutingCheck(): SetupCheck {
+    const row: SetupCheck = {
+      id: 'scouting',
+      label: 'Scouting',
+      description: this.sectionDescription('scouting'),
+      status: 'Closed to scouts',
+      done: false,
+      icon: 'eye-outline',
+    };
+    if (!this.showScouting()) return { ...row, status: 'Not used here' };
+    if (!this.competition()?.open_to_scouts) return row;
+    const count = this.leagueScouts().length;
+    const status = count === 0 ? 'Open to scouts' : count === 1 ? 'Open · 1 scout' : `Open · ${count} scouts`;
+    return { ...row, status, done: true };
+  }
+
+  private sectionDescription(id: SetupCheck['id']): string {
+    if (id === 'entrants') return 'Add the people or teams who take part and can be scored.';
+    if (id === 'scoring') return 'Set how points are earned so every result can build the table.';
+    if (id === 'schedule') {
+      return this.pointsTable()
+        ? 'Choose when this board starts so the season has a clear beginning.'
+        : 'Build fixtures or set match days so there is a season to play.';
+    }
+    if (id === 'look') return 'Add a logo, banner and sponsors so the league looks like yours.';
+    if (id === 'officials') {
+      return 'Appoint officials, set public or private, landing placement, and programme type.';
+    }
+    if (id === 'messages') return 'Choose how members get digests: in-app, push, WhatsApp or SMS.';
+    if (id === 'scouting') return 'Open the league to scouts and set the competition level they search by.';
+    return '';
+  }
+
+  private whyItMatters(id: SetupCheck['id']): string {
+    return this.sectionDescription(id);
+  }
+
+  private shortDate(iso: string): string {
+    const [, month, day] = iso.split('-').map(Number);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (!day || !month) return iso;
+    return `${day} ${months[month - 1] ?? ''}`.trim();
   }
 
   readonly competitionLevels = [
@@ -2235,6 +2920,35 @@ export class CompetitionSetupPage implements OnInit {
     { key: 'provincial', label: 'Provincial' },
     { key: 'national', label: 'National' },
     { key: 'international', label: 'International' }];
+
+  readonly selectedProgramme = computed(() => {
+    const competition = this.competition();
+    return competition ? competitionProgramme(competition) : '';
+  });
+
+  setProgramme(programme: CompetitionProgramme): void {
+    const competition = this.competition();
+    if (!competition || !this.canManage() || this.busy()) return;
+    if (competitionProgramme(competition) === programme) return;
+    this.busy.set(true);
+    const settings = {
+      ...(competition.settings_json ?? {}),
+      programme,
+    };
+    this.api.updateCompetition(this.competitionId, { settings_json: settings }).subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.competition.set(updated);
+        const label =
+          this.programmeOptions.find((option) => option.value === programme)?.label ?? 'Community';
+        void this.toast(`Programme set to ${label}.`, 'success');
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        await this.toast(extractErrorMessage(err, 'Could not save that programme.'), 'danger');
+      },
+    });
+  }
 
   setLevel(level: string): void {
     const competition = this.competition();
@@ -2382,25 +3096,116 @@ export class CompetitionSetupPage implements OnInit {
     }
   }
 
-  /** Scoutable leagues stay open; reopen any that were saved closed. */
-  ensureOpenToScouts(): void {
+  /** Kids boards have no scouting control. Other scoutable sports can opt in. */
+  showScouting(): boolean {
     const competition = this.competition();
-    if (!competition?.scouting_eligible || competition.open_to_scouts || this.busy()) return;
+    if (!competition?.scouting_eligible || this.isKidsCompetition()) return false;
+    return true;
+  }
+
+  isKidsCompetition(): boolean {
+    const competition = this.competition();
+    if (!competition) return false;
+    return isKidsBoard(competition) || competition.sport.trim().toLowerCase() === 'kids';
+  }
+
+  cents(value: number): string {
+    return randAmount(value);
+  }
+
+  raisedLimitCost(): string {
+    const policy = this.competition()?.message_policy;
+    const raw = Number(this.paidLimitDraft());
+    if (!policy || !Number.isInteger(raw) || raw <= policy.platform_daily_cap) return '';
+    return `That is about ${randAmount(raw * policy.whatsapp_utility_cents)} a day if every one of those is a WhatsApp utility message.`;
+  }
+
+  async setPaidChannel(channel: 'whatsapp' | 'sms', on: boolean): Promise<void> {
+    const competition = this.competition();
+    const policy = competition?.message_policy;
+    if (!competition || !policy || !this.canManage() || this.busy()) return;
+    const enabled = channel === 'whatsapp' ? policy.whatsapp : policy.sms;
+    if (enabled === on) return;
+    const name = channel === 'whatsapp' ? 'WhatsApp' : 'SMS';
+    if (on) {
+      const utility = randAmount(policy.whatsapp_utility_cents);
+      const marketing = randAmount(policy.whatsapp_marketing_cents);
+      const month = randAmount(policy.whatsapp_utility_cents * 4);
+      const message =
+        channel === 'whatsapp'
+          ? `WhatsApp utility messages cost about ${utility} each. Marketing messages cost about ${marketing}. Fair Measure will send you one digest a week, about ${month} a month, not a message every time someone scores. Nothing is sent until you turn this on. The daily cap stays at ${policy.platform_daily_cap} unless you set a higher limit.`
+          : `Each SMS is a paid message and counts toward the same daily cap of ${policy.platform_daily_cap}. Fair Measure will send you one a week, not a message every time someone scores. WhatsApp utility is ${utility}; SMS is charged by the network. Nothing is sent until you turn this on.`;
+      const alert = await this.alerts.create({
+        header: `Turn on ${name}?`,
+        message,
+        buttons: [
+          { text: 'Cancel', role: 'cancel' },
+          { text: `Turn on ${name}`, role: 'confirm' },
+        ],
+      });
+      await alert.present();
+      const { role } = await alert.onDidDismiss();
+      if (role !== 'confirm') return;
+    }
+    const body =
+      channel === 'whatsapp' ? { whatsapp_updates: on } : { sms_updates: on };
     this.busy.set(true);
-    this.api.updateCompetition(this.competitionId, { open_to_scouts: true }).subscribe({
+    this.api.updateCompetition(this.competitionId, body).subscribe({
       next: (updated) => {
-        this.competition.set({ ...competition, ...updated, open_to_scouts: true });
+        this.competition.set({ ...competition, ...updated });
         this.busy.set(false);
-        this.loadScouts();
       },
-      error: () => {
+      error: async (err: unknown) => {
         this.busy.set(false);
+        await this.toast(extractErrorMessage(err, `Could not change ${name}.`), 'danger');
+      },
+    });
+  }
+
+  savePaidLimit(event: Event): void {
+    event.preventDefault();
+    const competition = this.competition();
+    if (!competition || !this.canManage() || this.busy()) return;
+    const raw = this.paidLimitDraft().trim();
+    const value = raw === '' ? null : Number(raw);
+    if (value !== null && (!Number.isInteger(value) || value < 0 || value > 10000)) {
+      void this.toast('Use a whole number from 0 to 10000, or leave it empty.', 'danger');
+      return;
+    }
+    this.busy.set(true);
+    this.api.updateCompetition(this.competitionId, { paid_message_daily_limit: value }).subscribe({
+      next: (updated) => {
+        this.competition.set({ ...competition, ...updated });
+        this.busy.set(false);
+        void this.toast('Daily limit saved.', 'success');
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        await this.toast(extractErrorMessage(err, 'Could not save that limit.'), 'danger');
+      },
+    });
+  }
+
+  setOpenToScouts(on: boolean): void {
+    const competition = this.competition();
+    if (!competition || !this.canManage() || this.busy() || !this.showScouting()) return;
+    if (competition.open_to_scouts === on) return;
+    this.busy.set(true);
+    this.api.updateCompetition(this.competitionId, { open_to_scouts: on }).subscribe({
+      next: (updated) => {
+        this.competition.set({ ...competition, ...updated, open_to_scouts: on });
+        this.busy.set(false);
+        if (on) this.loadScouts();
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        this.competition.set({ ...competition });
+        await this.toast(extractErrorMessage(err, 'Could not change scouting.'), 'danger');
       },
     });
   }
 
   loadScouts(): void {
-    this.ensureOpenToScouts();
     this.scouting.leagueScouts(this.competitionId).subscribe({
       next: (result) => this.leagueScouts.set(result.scouts),
       error: () => this.leagueScouts.set([]),
@@ -2614,6 +3419,10 @@ export class CompetitionSetupPage implements OnInit {
     return role === 'owner' || role === 'admin';
   }
 
+  openPartnersInbox(): void {
+    void this.router.navigate(competitionTabCommands(this.competitionId, 'partners'));
+  }
+
   setLook(field: 'logo_url' | 'banner_url', url: string): void {
     if (this.lookBusy()) return;
     const previous = this.competition();
@@ -2706,6 +3515,23 @@ export class CompetitionSetupPage implements OnInit {
 
   isOwner(): boolean {
     return this.competition()?.my_role === 'owner';
+  }
+
+  deleteCompetition(): void {
+    const competition = this.competition();
+    if (!competition || !this.isOwner() || this.busy() || !this.nameMatches()) return;
+    this.busy.set(true);
+    this.api.deleteCompetition(this.competitionId).subscribe({
+      next: async () => {
+        this.busy.set(false);
+        await this.toast(`${competition.name} is hidden. Restore it from My leagues.`, 'success');
+        void this.router.navigate(['/tabs/competitions'], { replaceUrl: true });
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        await this.toast(extractErrorMessage(err, 'Could not delete that competition.'), 'danger');
+      },
+    });
   }
 
   readonly admins = computed(() =>
@@ -2849,7 +3675,63 @@ export class CompetitionSetupPage implements OnInit {
   });
 
   canAddParticipant(): boolean {
-    return !!this.newParticipantName.trim();
+    if (this.listPreview()) return this.pastedNames().some((name) => name.trim());
+    return !!parseEntrantNames(this.newParticipantName).length;
+  }
+
+  entrantNoun(count: number): string {
+    const plural = this.samplePeople();
+    if (count === 1) {
+      if (plural === 'teams') return 'team';
+      if (plural === 'players') return 'player';
+      if (plural === 'pairs') return 'pair';
+      if (plural === 'combinations') return 'combination';
+    }
+    return plural;
+  }
+
+  onEntrantInput(value: string): void {
+    this.newParticipantName = value;
+    if (!/[\n,;]/.test(value)) {
+      this.clearPastePreview();
+      return;
+    }
+    const report = inspectEntrantNames(value);
+    if (report.names.length < 2 && report.duplicate === 0 && report.blank === 0) {
+      this.clearPastePreview();
+      return;
+    }
+    this.applyPastePreview(report.names, report.blank, report.duplicate);
+  }
+
+  renamePasted(index: number, value: string): void {
+    const name = value.replace(/\s+/g, ' ').trim().slice(0, 200);
+    this.pastedNames.update((list) => list.map((item, i) => (i === index ? name : item)));
+  }
+
+  removePasted(index: number): void {
+    const next = this.pastedNames().filter((_, i) => i !== index);
+    this.pastedNames.set(next);
+    this.newParticipantName = next.join('\n');
+  }
+
+  importEntrantCsv(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.busy()) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const report = inspectEntrantCsv(String(reader.result ?? ''));
+      if (!report.names.length) {
+        this.clearPastePreview();
+        void this.toast('No names in that file.', 'danger');
+        return;
+      }
+      this.newParticipantName = report.names.join('\n');
+      this.applyPastePreview(report.names, report.blank, report.duplicate);
+    };
+    reader.readAsText(file);
   }
 
   addCupName(): void {
@@ -3164,9 +4046,70 @@ export class CompetitionSetupPage implements OnInit {
     });
   }
 
+  private clearPastePreview(): void {
+    this.pastedNames.set([]);
+    this.listPreview.set(false);
+    this.pasteNote.set('');
+  }
+
+  private applyPastePreview(names: string[], blank: number, duplicate: number): void {
+    const existing = new Set(
+      this.participants().map((participant) => participant.name.trim().toLowerCase()),
+    );
+    const fresh: string[] = [];
+    let already = 0;
+    for (const name of names) {
+      if (existing.has(name.toLowerCase())) already += 1;
+      else fresh.push(name);
+    }
+    this.pastedNames.set(fresh);
+    this.listPreview.set(true);
+    const notes: string[] = [];
+    if (blank) notes.push(blank === 1 ? '1 blank line dropped' : `${blank} blank lines dropped`);
+    if (duplicate) notes.push(duplicate === 1 ? '1 duplicate skipped' : `${duplicate} duplicates skipped`);
+    if (already) notes.push(already === 1 ? '1 already in this league' : `${already} already in this league`);
+    this.pasteNote.set(notes.join('. '));
+  }
+
+  private confirmPasted(): void {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const raw of this.pastedNames()) {
+      const name = raw.replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      names.push(name);
+    }
+    if (!names.length || this.busy()) return;
+    this.busy.set(true);
+    this.api.createParticipants(this.competitionId, names).subscribe({
+      next: async (result) => {
+        this.participants.update((current) => [...current, ...result.created]);
+        this.newParticipantName = '';
+        this.clearPastePreview();
+        this.busy.set(false);
+        const made = result.created.length;
+        const extra = result.skipped.length
+          ? ` ${result.skipped.length} already in the league.`
+          : '';
+        await this.toast(`${made} ${this.entrantNoun(made)} added.${extra}`, 'success');
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        await this.toast(extractErrorMessage(err, 'Could not add those entrants.'), 'danger');
+      },
+    });
+  }
+
   addParticipant(event: Event): void {
     event.preventDefault();
-    const name = this.newParticipantName.trim();
+    if (this.listPreview() && this.pastedNames().some((name) => name.trim())) {
+      this.confirmPasted();
+      return;
+    }
+    const name = parseEntrantNames(this.newParticipantName)[0] ?? '';
     if (!this.canAddParticipant() || this.busy()) return;
 
     this.busy.set(true);
@@ -3179,6 +4122,7 @@ export class CompetitionSetupPage implements OnInit {
       next: async (participant) => {
         this.participants.update((current) => [...current, participant]);
         this.newParticipantName = '';
+        this.clearPastePreview();
         this.selectedProfileIds.set([]);
         this.busy.set(false);
         if (this.teamEntry() && this.entryOpen() && participant.kind === 'team') {
@@ -3400,9 +4344,7 @@ export class CompetitionSetupPage implements OnInit {
   }
 
   openFixtures(): void {
-    void this.router.navigate(['/tabs/competitions', this.competitionId], {
-      queryParams: { tab: 'fixtures' },
-    });
+    void this.router.navigate(competitionTabCommands(this.competitionId, 'fixtures'));
   }
 
   addManualFixture(): void {
@@ -3410,20 +4352,21 @@ export class CompetitionSetupPage implements OnInit {
     const homeId = this.manual.homeId;
     const awayId = this.manual.awayId;
     if (!homeId || !awayId) {
-      this.error.set('Choose home and away.');
+      this.fail('Choose home and away.');
       return;
     }
     if (homeId === awayId) {
-      this.error.set('Home and away must be different.');
+      this.fail('Home and away must be different.');
       return;
     }
     if (!this.manual.matchDate || !this.manual.kickoff) {
-      this.error.set('Set a match date and kick-off time.');
+      this.fail('Set a match date and kick-off time.');
       return;
     }
 
     this.busy.set(true);
     this.error.set(null);
+    this.errorFix.set(null);
     const kickoff = this.manual.kickoff.length === 5 ? `${this.manual.kickoff}:00` : this.manual.kickoff;
     const scheduledAt = new Date(`${this.manual.matchDate}T${kickoff}`).toISOString();
 
@@ -3440,12 +4383,13 @@ export class CompetitionSetupPage implements OnInit {
       .subscribe({
         next: async () => {
           this.busy.set(false);
+          this.fixtureCount.update((count) => (count ?? 0) + 1);
           await this.toast('Fixture added.', 'success');
           this.manual.label = '';
         },
         error: (err: unknown) => {
           this.busy.set(false);
-          this.error.set(extractErrorMessage(err, 'Could not add that fixture.'));
+          this.showApiError(err, 'Could not add that fixture.');
         },
       });
   }
@@ -3456,47 +4400,50 @@ export class CompetitionSetupPage implements OnInit {
     const randomise = this.scheduleMode() === 'randomise';
     if (randomise) {
       if (!this.generate.ends_on) {
-        this.error.set('Set a to date for the random window.');
+        this.fail('Set a to date for the random window.');
         return;
       }
-      if (this.generate.ends_on < this.generate.starts_on) {
-        this.error.set('The to date must be on or after the from date.');
+      if (this.generate.starts_on && this.generate.ends_on < this.generate.starts_on) {
+        this.fail('The to date must be on or after the from date.');
         return;
       }
     }
 
     this.busy.set(true);
     this.error.set(null);
+    this.errorFix.set(null);
 
     const kickoff =
       this.generate.kickoff.length === 5 ? `${this.generate.kickoff}:00` : this.generate.kickoff;
     const latestRaw = this.generate.kickoff_latest || this.generate.kickoff;
     const kickoffLatest = latestRaw.length === 5 ? `${latestRaw}:00` : latestRaw;
 
+    const body: GenerateFixturesRequest = {
+      method: this.generate.method,
+      kickoff,
+      weekdays: this.selectedWeekdays(),
+      location: this.generate.location,
+      minutes_between_fixtures: Number(this.generate.minutes_between_fixtures) || 0,
+      double_round: this.generate.double_round,
+      replace_existing: this.generate.replace_existing,
+      ...(this.generate.starts_on ? { starts_on: this.generate.starts_on } : {}),
+      ...(randomise
+        ? {
+            randomise_times: true,
+            ends_on: this.generate.ends_on,
+            kickoff_latest: kickoffLatest,
+          }
+        : {}),
+      ...(this.generate.method === 'league_knockout'
+        ? {
+            cup_every_league_rounds: Number(this.generate.cup_every_league_rounds) || 3,
+            cups: this.normalizedCups(),
+          }
+        : {}),
+    };
+
     this.api
-      .generateFixtures(this.competitionId, {
-        method: this.generate.method,
-        starts_on: this.generate.starts_on,
-        kickoff,
-        weekdays: this.selectedWeekdays(),
-        location: this.generate.location,
-        minutes_between_fixtures: Number(this.generate.minutes_between_fixtures) || 0,
-        double_round: this.generate.double_round,
-        replace_existing: this.generate.replace_existing,
-        ...(randomise
-          ? {
-              randomise_times: true,
-              ends_on: this.generate.ends_on,
-              kickoff_latest: kickoffLatest,
-            }
-          : {}),
-        ...(this.generate.method === 'league_knockout'
-          ? {
-              cup_every_league_rounds: Number(this.generate.cup_every_league_rounds) || 3,
-              cups: this.normalizedCups(),
-            }
-          : {}),
-      })
+      .generateFixtures(this.competitionId, body)
       .subscribe({
         next: async (fixtures) => {
           this.busy.set(false);
@@ -3506,20 +4453,38 @@ export class CompetitionSetupPage implements OnInit {
               : `Created ${fixtures.length} fixtures.`,
             'success',
           );
-          void this.router.navigate(['/tabs/competitions', this.competitionId], {
-            queryParams: { tab: 'fixtures' },
-          });
+          void this.router.navigate(competitionTabCommands(this.competitionId, 'fixtures'));
         },
         error: (err: unknown) => {
           this.busy.set(false);
-          this.error.set(
-            extractErrorMessage(
-              err,
-              randomise ? 'Could not randomise the schedule.' : 'Could not generate the schedule.',
-            ),
+          this.showApiError(
+            err,
+            randomise ? 'Could not randomise the schedule.' : 'Could not generate the schedule.',
           );
         },
       });
+  }
+
+  private fail(message: string): void {
+    this.error.set(message);
+    this.errorFix.set(null);
+  }
+
+  private showApiError(err: unknown, fallback: string): void {
+    const described = describeApiError(
+      err,
+      fallback,
+      `/api/v1/competitions/${this.competitionId}/fixtures/generate`,
+    );
+    this.error.set(described.message);
+    this.errorFix.set(described.fix);
+  }
+
+  private focusAnchor(anchor: string): void {
+    if (!anchor) return;
+    setTimeout(() => {
+      document.getElementById(anchor)?.scrollIntoView({ block: 'center' });
+    }, 60);
   }
 
   trim(value: string): string {

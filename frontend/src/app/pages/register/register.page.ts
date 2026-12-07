@@ -7,6 +7,7 @@ import { arrowForwardOutline, logoGoogle } from 'ionicons/icons';
 
 import { AuthService } from '../../core/auth.service';
 import { extractErrorMessage } from '../../core/error-message';
+import { safeReturnUrl } from '../../core/return-url';
 import { GoogleIdentityService } from '../../core/google-identity.service';
 import { AuthShellComponent } from '../login/auth-shell.component';
 
@@ -21,8 +22,8 @@ import { AuthShellComponent } from '../login/auth-shell.component';
     <ion-content [fullscreen]="true">
       <fm-auth-shell
         eyebrow="Join free"
-        title="Join as a player, fan, or organiser."
-        subtitle="From the township league to the provincial final and the office KPI cup: one account for the match, the conversation and the admin."
+        title="Start a competition in three minutes."
+        subtitle="Free for community leagues. No card, no trial, no team limit."
         [photos]="photos"
       >
         <h2>Create account</h2>
@@ -96,6 +97,10 @@ export class RegisterPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
+  private returnUrl(): string {
+    return safeReturnUrl(this.route.snapshot.queryParamMap.get('next')) ?? '/tabs/competitions';
+  }
+
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly googleEnabled = this.googleIdentity.isConfigured();
@@ -116,7 +121,11 @@ export class RegisterPage {
   });
 
   goLogin(): void {
-    void this.router.navigateByUrl('/login', { replaceUrl: true });
+    const next = safeReturnUrl(this.route.snapshot.queryParamMap.get('next'));
+    void this.router.navigate(['/login'], {
+      queryParams: next ? { next } : {},
+      replaceUrl: true,
+    });
   }
 
   continueWithGoogle(): void {
@@ -135,8 +144,7 @@ export class RegisterPage {
         this.auth.loginWithGoogleCode(code).subscribe({
           next: () => {
             this.loading.set(false);
-            const next = this.route.snapshot.queryParamMap.get('next');
-            void this.router.navigateByUrl(next ?? '/tabs/competitions', { replaceUrl: true });
+            void this.router.navigateByUrl(this.returnUrl(), { replaceUrl: true });
           },
           error: (err: unknown) => {
             this.loading.set(false);
@@ -171,8 +179,7 @@ export class RegisterPage {
     this.auth.register(email.trim(), password, displayName.trim()).subscribe({
       next: () => {
         this.loading.set(false);
-        const next = this.route.snapshot.queryParamMap.get('next');
-        void this.router.navigateByUrl(next ?? '/tabs/competitions', { replaceUrl: true });
+        void this.router.navigateByUrl(this.returnUrl(), { replaceUrl: true });
       },
       error: (err: unknown) => {
         this.loading.set(false);

@@ -29,6 +29,7 @@ REST_FRAMEWORK = {
         "auth": "10000/min",
         "try_demo": "10000/min",
         "client_errors": "10000/min",
+        "funnel": "10000/min",
     },
 }
 

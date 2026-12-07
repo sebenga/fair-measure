@@ -7,11 +7,19 @@ from .voting import (
     VotingRoundDetailView,
     VotingRoundListCreateView,
 )
+from .invite_link_views import (
+    InviteLinkJoinView,
+    InviteLinkPreviewView,
+    InviteLinkQrView,
+    InviteLinkRequestView,
+)
+from .share_code import CompetitionShareCodeView
 from .views import (
     CompetitionInviteCancelView,
     CompetitionInviteListView,
     CompetitionSponsorViewSet,
     CompetitionViewSet,
+    PartnershipMessageViewSet,
     InviteAcceptView,
     InviteDeclineView,
     MembershipViewSet,
@@ -29,6 +37,7 @@ from .views import (
     TeamPickDeclineView,
     TeamPickListCreateView,
     TeamDraftView,
+    SampleLeagueView,
     TryDemoView,
 )
 
@@ -45,6 +54,11 @@ competition_router.register(
 )
 competition_router.register("rules", RuleViewSet, basename="rule")
 competition_router.register("sponsors", CompetitionSponsorViewSet, basename="sponsor")
+competition_router.register(
+    "partnership-messages",
+    PartnershipMessageViewSet,
+    basename="partnership-message",
+)
 competition_router.register("stages", StageViewSet, basename="stage")
 competition_router.register("participants", ParticipantViewSet, basename="participant")
 competition_router.register("members", MembershipViewSet, basename="membership")
@@ -55,8 +69,29 @@ participant_router = routers.NestedSimpleRouter(
 participant_router.register("roster", RosterMemberViewSet, basename="roster-member")
 
 urlpatterns = [
+    path("demos/sample", SampleLeagueView.as_view(), name="sample-league"),
     path("demos/try", TryDemoView.as_view(), name="try-demo"),
     path("me/invites", MyInviteListView.as_view(), name="my-invites"),
+    path(
+        "invites/open/qr.svg",
+        InviteLinkQrView.as_view(),
+        name="invite-link-qr",
+    ),
+    path(
+        "invites/open/<str:token>",
+        InviteLinkPreviewView.as_view(),
+        name="invite-link-preview",
+    ),
+    path(
+        "invites/open/<str:token>/join",
+        InviteLinkJoinView.as_view(),
+        name="invite-link-join",
+    ),
+    path(
+        "invites/open/<str:token>/request",
+        InviteLinkRequestView.as_view(),
+        name="invite-link-request",
+    ),
     path("invites/<uuid:invite_pk>/accept", InviteAcceptView.as_view(), name="invite-accept"),
     path("invites/<uuid:invite_pk>/decline", InviteDeclineView.as_view(), name="invite-decline"),
     path(
@@ -78,6 +113,11 @@ urlpatterns = [
         "competitions/<uuid:competition_pk>/points-policy",
         PointsPolicyView.as_view(),
         name="points-policy",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/share-code.png",
+        CompetitionShareCodeView.as_view(),
+        name="competition-share-code",
     ),
     path(
         "competitions/<uuid:competition_pk>/players/<uuid:user_pk>",

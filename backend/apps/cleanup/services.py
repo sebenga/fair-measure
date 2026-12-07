@@ -366,6 +366,9 @@ def register_team(
                 managed_by=user,
                 metadata={"cleanup": True},
             )
+            from apps.core.funnel import record_entrants
+
+            record_entrants(challenge.competition, actor=user)
     except IntegrityError:
         raise ValidationError({"name": "A team with this name is already registered."}) from None
     TeamProfile.objects.create(

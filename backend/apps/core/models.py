@@ -55,6 +55,10 @@ class SoftDeleteModel(models.Model):
         self.deleted_at = timezone.now()
         self.save(update_fields=["deleted_at"])
 
+    def restore(self) -> None:
+        self.deleted_at = None
+        self.save(update_fields=["deleted_at"])
+
 
 def unique_slugify(instance: models.Model, value: str, field_name: str = "slug") -> str:
     """Slugify `value`, appending a counter until it is unique for the model."""
@@ -71,6 +75,54 @@ def unique_slugify(instance: models.Model, value: str, field_name: str = "slug")
         candidate = f"{base}-{counter}"
         counter += 1
     return candidate
+
+
+class FunnelEvent(BaseModel):
+    """One row per organiser step, so drop-off is a single grouped query.
+
+    The row keeps the competition id even after the league is deleted. It does
+    not store a phone number, email, or address.
+    """
+
+    name = models.CharField(max_length=40)
+    competition_id = models.UUIDField(null=True, blank=True)
+    sport = models.CharField(max_length=80, blank=True, default="")
+    entry_point = models.CharField(max_length=40, blank=True, default="")
+    channel = models.CharField(max_length=40, blank=True, default="")
+    occurred_at = models.DateTimeField()
+    elapsed_ms = models.PositiveBigIntegerField(null=True, blank=True)
+    actor = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="funnel_events",
+    )
+
+    class Meta:
+        ordering = ["occurred_at", "created_at"]
+        indexes = [
+            models.Index(fields=["name", "occurred_at"], name="funnel_name_time_idx"),
+            models.Index(fields=["competition_id", "occurred_at"], name="funnel_comp_time_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["competition_id", "name"],
+                condition=models.Q(
+                    name__in=[
+                        "competition_draft_created",
+                        "entrants_added",
+                        "fixtures_generated",
+                        "competition_opened",
+                        "first_score_entered",
+                    ]
+                ),
+                name="uniq_funnel_milestone",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.name
 
 
 class CompanyLegalDetails(BaseModel):

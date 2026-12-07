@@ -49,13 +49,25 @@ export class ClientErrorsService {
     if (url.includes(CLIENT_ERRORS_PATH)) return;
     const status = error instanceof HttpErrorResponse ? error.status : undefined;
     const isRead = method === 'GET' || method === 'HEAD';
+    const path = pathOf(url);
+    // Sign-in refresh throttles and expired tokens are normal; they are not product bugs.
+    if (status === 401 || status === 429) {
+      if (
+        path.includes('/auth/refresh') ||
+        path.includes('/auth/login') ||
+        path.includes('/auth/register') ||
+        path.includes('/auth/google')
+      ) {
+        return;
+      }
+    }
     if (status === 401 || (status === 404 && isRead)) return;
     if (status !== undefined && status >= 400 && status < 500 && isRead) return;
     this.send({
       kind: 'request',
       message: error instanceof TimeoutError ? 'Request timed out' : `HTTP ${status ?? '?'}`,
       method,
-      endpoint: pathOf(url),
+      endpoint: path,
       status,
       detail: extractErrorMessage(error),
     });

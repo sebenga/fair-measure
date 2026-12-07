@@ -154,10 +154,16 @@ def _postgres_fallback(index_name: str, query: str, limit: int) -> list[dict]:
         from apps.competitions.models import Competition
         from apps.competitions.views import released_competitions
 
-        rows = Competition.objects.filter(
-            Q(name__icontains=query) | Q(description__icontains=query) | Q(sport__icontains=query),
-            released_competitions(),
-        ).select_related("owner")[:limit]
+        rows = (
+            Competition.objects.filter(
+                Q(name__icontains=query)
+                | Q(description__icontains=query)
+                | Q(sport__icontains=query),
+                released_competitions(),
+            )
+            .alive()
+            .select_related("owner")[:limit]
+        )
         return [competition_document(row) for row in rows]
 
     if index_name == PARTICIPANTS_INDEX:

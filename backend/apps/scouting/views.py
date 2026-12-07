@@ -1092,8 +1092,10 @@ class LeagueListView(APIView):
         run = Membership.objects.filter(
             user=request.user, role__in=[Role.OWNER, Role.ADMIN]
         ).values_list("competition_id", flat=True)
-        mine_closed = Competition.objects.filter(open_to_scouts=False).filter(
-            Q(owner=request.user) | Q(pk__in=list(run))
+        mine_closed = (
+            Competition.objects.filter(open_to_scouts=False)
+            .alive()
+            .filter(Q(owner=request.user) | Q(pk__in=list(run)))
         )
         mine_closed = [
             league for league in mine_closed if catalog.sport_for_competition(league.sport)
@@ -1101,6 +1103,7 @@ class LeagueListView(APIView):
         open_ids = list(scouting_leagues(request.user).values_list("pk", flat=True))
         leagues = (
             Competition.objects.filter(pk__in=[*open_ids, *[c.pk for c in mine_closed]])
+            .alive()
             .annotate(
                 team_count=Count(
                     "participants",

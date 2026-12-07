@@ -11,7 +11,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSegment, IonSegmentButton, IonLabel, IonModal, IonSpinner, IonTitle, IonToolbar, ToastController, IonBackButton } from '@ionic/angular/standalone';
+import { ActionSheetController, AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSegment, IonSegmentButton, IonLabel, IonModal, IonSpinner, IonTitle, IonToolbar, ToastController, IonBackButton } from '@ionic/angular/standalone';
+import { addIcons } from 'ionicons';
+import { ellipsisHorizontal, shareSocialOutline } from 'ionicons/icons';
 
 import { forkJoin, of } from 'rxjs';
 
@@ -23,6 +25,7 @@ import {
 } from '../../core/ad-break';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { competitionTabCommands, type CompetitionTab } from '../../core/competition-id.guard';
 import { ReleasesService } from '../../core/releases.service';
 import { DemoGuideService } from '../../core/demo-guide.service';
 import { extractErrorMessage } from '../../core/error-message';
@@ -37,10 +40,13 @@ import {
 } from '../../core/models';
 import { registerKidsIcons } from '../../core/kids-ui';
 import { RealtimeService, competitionRoom } from '../../core/realtime.service';
+import { TableShareService } from '../../core/table-share.service';
+import { InviteSheetComponent } from './invite-sheet.component';
 import { CompetitionCupComponent } from './tabs/competition-cup.component';
 import { CompetitionFantasyComponent } from './tabs/competition-fantasy.component';
 import { CompetitionFeedComponent } from './tabs/competition-feed.component';
 import { CompetitionFixturesComponent } from './tabs/competition-fixtures.component';
+import { CompetitionPartnersComponent } from './tabs/competition-partners.component';
 import { CompetitionStandingsComponent } from './tabs/competition-standings.component';
 import { AdBreakComponent } from '../../shared/ad-break.component';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
@@ -50,7 +56,25 @@ import { MatchCentreComponent } from './match-centre.component';
 import { KidsGrowthBoardComponent } from '../kids/kids-growth-board.component';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
-type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
+type Tab = CompetitionTab;
+
+const FOLLOW_KEY = 'fm.follow';
+
+function tabFromSection(section: string | null): Tab | null {
+  switch (section) {
+    case 'feed':
+    case 'fixtures':
+    case 'cup':
+    case 'fantasy':
+    case 'partners':
+      return section;
+    case 'table':
+    case 'standings':
+      return 'standings';
+    default:
+      return null;
+  }
+}
 
 @Component({
   selector: 'fm-competition-detail',
@@ -67,14 +91,16 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
     IonSegment,
     IonSegmentButton,
     IonLabel,
-    IonSpinner,
-    IonModal,
-    IonTitle,
+  IonSpinner,
+  IonModal,
+  IonTitle,
+  InviteSheetComponent,
     CompetitionFeedComponent,
     CompetitionFixturesComponent,
     CompetitionCupComponent,
     CompetitionStandingsComponent,
     CompetitionFantasyComponent,
+    CompetitionPartnersComponent,
     AdBreakComponent,
     CommercialNoteComponent,
     LiveStripComponent,
@@ -86,60 +112,15 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
   template: `
     <ion-header [attr.inert]="adOpenings().length ? '' : null">
       <ion-toolbar>
-        <ion-buttons slot="start">
+        <div class="comp-bar">
           <ion-back-button [defaultHref]="(auth.isAuthenticated() ? '/tabs/competitions' : '/') | backHref" />
-        </ion-buttons>
-        <div class="title-cluster" slot="start">
-          @if (competition()?.logo_url; as logo) {
-            <img class="comp-logo" [src]="logo" alt="" />
-          }
-          <span class="name">{{ competition()?.name ?? 'Competition' }}</span>
-          @if (hasLiveMatch()) {
-            <span class="fm-live" title="A match is live">Live</span>
-          } @else if (competition()?.status === 'active') {
-            <span class="fm-live fm-active" title="Competition is active">Active</span>
+          <h1 class="comp-title">{{ competition()?.name ?? 'Competition' }}</h1>
+          @if (competition()) {
+            <ion-button class="more" fill="clear" (click)="openHeaderMenu()" aria-label="More">
+              <ion-icon slot="icon-only" name="ellipsis-horizontal" aria-hidden="true" />
+            </ion-button>
           }
         </div>
-        <ion-buttons slot="end">
-          @if (canOpenScore()) {
-            @if (pointsLeague()) {
-              <ion-button (click)="openScore()">
-                <ion-icon
-                  slot="icon-only"
-                  [name]="votingEnabled() && !canScore() ? 'people-outline' : 'add-outline'"
-                  [attr.aria-label]="votingEnabled() && !canScore() ? 'Vote' : 'Add points'"
-                />
-              </ion-button>
-            } @else {
-              <ion-button (click)="openScore()">
-                <ion-icon slot="icon-only" name="create-outline" aria-label="Record scores" />
-              </ion-button>
-            }
-          }
-          @if (isKidsBoard() && releases.isOpen('kids')) {
-            <ion-button (click)="openKids()">
-              <ion-icon slot="start" name="happy-outline" aria-hidden="true" />
-              Kids
-            </ion-button>
-          }
-          @if (isCleanup() && releases.isOpen('cleanup')) {
-            <ion-button (click)="openCleanup()">
-              <ion-icon slot="start" name="leaf-outline" aria-hidden="true" />
-              Challenge
-            </ion-button>
-          }
-          @if (canManage()) {
-            <ion-button (click)="openSetup()">
-              <ion-icon slot="start" name="options-outline" aria-hidden="true" />
-              Setup
-            </ion-button>
-          }
-          @if (isOwner()) {
-            <ion-button color="danger" (click)="confirmDelete()">
-              <ion-icon slot="icon-only" name="trash-outline" aria-label="Delete competition" />
-            </ion-button>
-          }
-        </ion-buttons>
       </ion-toolbar>
 
       <ion-toolbar>
@@ -167,6 +148,16 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
               <ion-label>Fantasy</ion-label>
             </ion-segment-button>
           }
+          @if (showsPartners()) {
+            <ion-segment-button value="partners" (click)="selectTab('partners')">
+              <ion-label>Inbox</ion-label>
+            </ion-segment-button>
+          }
+          @if (canManage()) {
+            <ion-segment-button value="setup" (click)="selectTab('setup')">
+              <ion-label>Setup</ion-label>
+            </ion-segment-button>
+          }
         </ion-segment>
       </ion-toolbar>
       @if (competition(); as comp) {
@@ -184,6 +175,9 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
           <ion-icon name="alert-circle-outline" aria-hidden="true" />
           <h3>Could not load this competition</h3>
           <p>{{ error() }}</p>
+          @if (!auth.isAuthenticated()) {
+            <ion-button (click)="goLogin()">Sign in</ion-button>
+          }
           <ion-button fill="clear" (click)="load()">Try again</ion-button>
         </div>
       } @else if (competition(); as comp) {
@@ -227,10 +221,12 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
             </ion-button>
           </div>
         }
-        @if (!auth.isAuthenticated()) {
+        @if (showFollow()) {
           <div class="pick-banner">
-            <p>Public competition. Browse the table, fixtures and feed without an account.</p>
-            <ion-button size="small" (click)="goLogin()">Sign in</ion-button>
+            <p>Public league. The table, fixtures and feed are open to read.</p>
+            <ion-button size="small" (click)="follow()" [disabled]="following()">
+              Follow this league
+            </ion-button>
           </div>
         }
         @for (pick of myPicks(); track pick.id) {
@@ -380,6 +376,12 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
             }
           }
           @case ('standings') {
+            <div class="share-table">
+              <ion-button expand="block" (click)="shareTable()" [disabled]="tableShare.busy()">
+                <ion-icon slot="start" name="share-social-outline" aria-hidden="true" />
+                Share table
+              </ion-button>
+            </div>
             @if (pointsLeague() && canOpenScore()) {
               <div class="add-points">
                 <ion-button expand="block" (click)="openScore()">
@@ -396,9 +398,22 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
           @case ('fantasy') {
             <fm-competition-fantasy [competition]="comp" />
           }
+          @case ('partners') {
+            @if (showsPartners()) {
+              <fm-competition-partners [competition]="comp" />
+            }
+          }
         }
       }
     </ion-content>
+    @if (competition(); as invited) {
+      <fm-invite-sheet
+        [open]="inviteOpen()"
+        [competitionId]="invited.id"
+        [competitionName]="invited.name"
+        (closed)="inviteOpen.set(false)"
+      />
+    }
     @for (opening of adOpenings(); track opening) {
       <fm-ad-break [creative]="adCreative()" (finished)="finishAdBreak()" />
     }
@@ -409,43 +424,41 @@ type Tab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy';
         background: var(--ion-toolbar-background, var(--ion-background-color));
       }
 
-      .title-cluster {
+      .share-table {
+        margin: 12px 16px 0;
+
+        ion-button {
+          margin: 0;
+          --border-radius: 12px;
+        }
+      }
+
+      .comp-bar {
         display: flex;
         align-items: center;
-        gap: 8px;
-        min-width: 0;
-        max-width: min(52vw, 240px);
-        padding-inline-end: 6px;
+        gap: 2px;
+        width: 100%;
+        padding: 2px 4px 2px 0;
       }
 
-      .title-cluster .comp-logo {
-        flex: 0 0 auto;
-        width: 28px;
-        height: 28px;
-        border-radius: 8px;
-        object-fit: cover;
-        background: var(--ion-color-step-100, #eceff3);
-      }
-
-      .title-cluster .name {
+      .comp-title {
+        flex: 1 1 auto;
         min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        margin: 0;
+        padding: 6px 4px;
         font-size: 1.05rem;
-        font-weight: 600;
+        font-weight: 650;
+        line-height: 1.25;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: unset;
       }
 
-      @media (max-width: 479px) {
-        .title-cluster {
-          max-width: min(44vw, 168px);
-        }
-
-        .title-cluster .fm-live {
-          font-size: 0;
-          letter-spacing: 0;
-          gap: 0;
-        }
+      .comp-bar .more {
+        flex: 0 0 auto;
+        margin: 0;
+        --padding-start: 8px;
+        --padding-end: 8px;
       }
 
       .centered {
@@ -710,6 +723,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly alerts = inject(AlertController);
+  private readonly sheets = inject(ActionSheetController);
   private readonly toasts = inject(ToastController);
   private readonly destroyRef = inject(DestroyRef);
   readonly realtime = inject(RealtimeService);
@@ -728,41 +742,51 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   readonly competition = signal<CompetitionDetail | null>(null);
   readonly myPicks = signal<TeamPick[]>([]);
   readonly infoOpen = signal(false);
+  readonly inviteOpen = signal(false);
   readonly loading = signal(true);
+  readonly following = signal(false);
   readonly responding = signal(false);
   readonly error = signal<string | null>(null);
   readonly tab = signal<Tab>('feed');
   readonly scheduling = signal(false);
+  readonly tableShare = inject(TableShareService);
 
   readonly hasLiveMatch = computed(() => (this.competition()?.live_count ?? 0) > 0);
+  readonly showFollow = computed(() => {
+    const competition = this.competition();
+    return !!competition && !competition.is_private && !competition.my_role;
+  });
 
   constructor() {
     // The Kids toolbar button draws before the growth board does, so its icon is needed up front.
     registerKidsIcons();
+    addIcons({ ellipsisHorizontal, shareSocialOutline });
   }
 
   ngOnInit(): void {
     this.adGate.start();
-    this.competitionId = this.route.snapshot.paramMap.get('id') ?? '';
-    const requestedTab = this.route.snapshot.queryParamMap.get('tab');
-    if (
-      requestedTab === 'feed' ||
-      requestedTab === 'fixtures' ||
-      requestedTab === 'cup' ||
-      requestedTab === 'standings' ||
-      requestedTab === 'fantasy'
-    ) {
-      this.tab.set(requestedTab);
-    }
 
-    this.load();
-    this.realtime.subscribe(competitionRoom(this.competitionId));
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const sectionTab = tabFromSection(params.get('section'));
+      if (sectionTab) {
+        this.tab.set(sectionTab);
+      } else if (!params.get('section')) {
+        const queryTab = tabFromSection(this.route.snapshot.queryParamMap.get('tab'));
+        if (queryTab) this.tab.set(queryTab);
+      }
+      const id = params.get('id') ?? '';
+      if (id === this.competitionId) return;
+      if (this.competitionId) this.realtime.unsubscribe(competitionRoom(this.competitionId));
+      this.competitionId = id;
+      if (!id) return;
+      this.realtime.subscribe(competitionRoom(id));
+      this.load();
+    });
 
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const tab = params.get('tab');
-      if (tab === 'feed' || tab === 'fixtures' || tab === 'cup' || tab === 'standings' || tab === 'fantasy') {
-        this.tab.set(tab);
-      }
+      if (this.route.snapshot.paramMap.get('section')) return;
+      const tab = tabFromSection(params.get('tab'));
+      if (tab) this.tab.set(tab);
     });
 
     this.realtime
@@ -825,6 +849,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
         if (!this.showsCup() && this.tab() === 'cup') {
           this.selectTab('feed');
         }
+        this.consumeFollow(competition);
         this.loading.set(false);
       },
       error: (err: unknown) => {
@@ -923,27 +948,39 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     return competition ? showsFantasy(competition) && this.releases.isOpen('fantasy') : false;
   }
 
+  showsPartners(): boolean {
+    // Every competition has an inbox; guests are asked to sign in inside the tab.
+    return !!this.competition();
+  }
+
   selectTab(value: string | undefined): void {
+    if (value === 'setup') {
+      if (!this.canManage()) return;
+      this.openSetup();
+      return;
+    }
     if (value === 'fixtures' && !this.showsFixtures()) return;
     if (value === 'cup' && !this.showsCup()) return;
     if (value === 'fantasy' && !this.showsFantasyTab()) return;
-    if (
-      value !== 'feed' &&
-      value !== 'fixtures' &&
-      value !== 'cup' &&
-      value !== 'standings' &&
-      value !== 'fantasy'
-    ) {
+    if (value === 'partners' && !this.showsPartners()) return;
+    if (!tabFromSection(value ?? null) || !value) return;
+    const tab = tabFromSection(value);
+    if (!tab) return;
+    if (tab === this.tab() && tabFromSection(this.route.snapshot.paramMap.get('section')) === tab) {
       return;
     }
-    if (value === this.tab()) return;
-    this.tab.set(value);
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { tab: value },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    if (tab === this.tab() && !this.route.snapshot.paramMap.get('section') && tab === 'feed') return;
+    this.tab.set(tab);
+    void this.router.navigate(competitionTabCommands(this.competitionId, tab), { replaceUrl: true });
+  }
+
+  follow(): void {
+    if (!this.auth.isAuthenticated()) {
+      this.rememberFollow();
+      this.goLogin();
+      return;
+    }
+    this.join();
   }
 
   canScore(): boolean {
@@ -1064,6 +1101,103 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     void this.router.navigate(['/tabs/competitions', this.competitionId, 'setup']);
   }
 
+  shareTable(): void {
+    const competition = this.competition();
+    if (!competition) return;
+    void this.tableShare.share(competition);
+  }
+
+  async openHeaderMenu(): Promise<void> {
+    const competition = this.competition();
+    if (!competition) return;
+    const buttons: { text: string; role?: string; handler?: () => void }[] = [
+      { text: 'Share', handler: () => this.shareTable() },
+    ];
+    if (this.canOpenScore()) {
+      buttons.push({ text: this.scoreLabel(), handler: () => this.openScore() });
+    }
+    if (this.showsPartners()) {
+      buttons.push({ text: 'Competition inbox', handler: () => this.selectTab('partners') });
+    }
+    if (this.canManage()) {
+      buttons.push({ text: 'Invite', handler: () => this.inviteOpen.set(true) });
+      buttons.push({ text: 'Setup', handler: () => this.openSetup() });
+    }
+    if (this.isKidsBoard() && this.releases.isOpen('kids')) {
+      buttons.push({ text: 'Kids', handler: () => this.openKids() });
+    }
+    if (this.isCleanup() && this.releases.isOpen('cleanup')) {
+      buttons.push({ text: 'Challenge', handler: () => this.openCleanup() });
+    }
+    if (this.canManage() && this.scoutingAvailable()) {
+      buttons.push({
+        text: competition.open_to_scouts ? 'Close to scouts' : 'Open to scouts',
+        handler: () => this.toggleScouting(),
+      });
+    }
+    if (this.isOwner()) {
+      buttons.push({ text: 'Delete', role: 'destructive', handler: () => void this.confirmDelete() });
+    }
+    buttons.push({ text: 'Cancel', role: 'cancel' });
+    const sheet = await this.sheets.create({ header: competition.name, buttons });
+    await sheet.present();
+  }
+
+  private scoreLabel(): string {
+    if (this.pointsLeague() && this.votingEnabled() && !this.canScore()) return 'Vote';
+    if (this.pointsLeague()) return 'Add points';
+    return 'Record scores';
+  }
+
+  private scoutingAvailable(): boolean {
+    const competition = this.competition();
+    return Boolean(competition?.scouting_eligible && !this.isKidsBoard());
+  }
+
+  private toggleScouting(): void {
+    const competition = this.competition();
+    if (!competition || !this.canManage() || !this.scoutingAvailable()) return;
+    const on = !competition.open_to_scouts;
+    this.api.updateCompetition(this.competitionId, { open_to_scouts: on }).subscribe({
+      next: (updated) => {
+        this.competition.set({ ...competition, ...updated, open_to_scouts: on });
+        void this.toast(on ? 'Open to scouts.' : 'Scouting is off.', 'success');
+      },
+      error: (err: unknown) => {
+        void this.toast(extractErrorMessage(err, 'Could not change scouting.'), 'danger');
+      },
+    });
+  }
+
+  private async confirmDelete(): Promise<void> {
+    const competition = this.competition();
+    if (!competition || !this.isOwner()) return;
+    const alert = await this.alerts.create({
+      header: `Delete ${competition.name}?`,
+      message:
+        'It leaves My leagues. Scores, fixtures and the feed are kept, and you can restore it from My leagues.',
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Delete', role: 'destructive', handler: () => this.deleteCompetition() },
+      ],
+    });
+    await alert.present();
+  }
+
+  private deleteCompetition(): void {
+    const competition = this.competition();
+    if (!competition || !this.isOwner()) return;
+    this.api.deleteCompetition(this.competitionId).subscribe({
+      next: () => {
+        void this.toast(`${competition.name} is hidden. Restore it from My leagues.`, 'success');
+        void this.router.navigate(['/tabs/competitions'], { replaceUrl: true });
+      },
+      error: (err: unknown) => {
+        void this.toast(extractErrorMessage(err, 'Could not delete that competition.'), 'danger');
+      },
+    });
+  }
+
   backdrop(comp: CompetitionDetail): string {
     if (comp.banner_url) return comp.banner_url;
     return isKidsBoard(comp)
@@ -1140,37 +1274,6 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     else this.openSetup();
   }
 
-  async confirmDelete(): Promise<void> {
-    const name = this.competition()?.name ?? 'this competition';
-    const alert = await this.alerts.create({
-      header: `Delete ${name}?`,
-      message: 'Scoring, fixtures, and the feed are removed. This cannot be undone.',
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        { text: 'Delete', role: 'destructive' }],
-    });
-    await alert.present();
-
-    const { role } = await alert.onDidDismiss();
-    if (role !== 'destructive') {
-      return;
-    }
-
-    this.api.deleteCompetition(this.competitionId).subscribe({
-      next: () => {
-        void this.toast('Competition deleted.', 'success');
-        void this.router.navigate(['/tabs/competitions'], { replaceUrl: true });
-      },
-      error: (err: unknown) => {
-        this.error.set(extractErrorMessage(err, 'Could not delete that competition.'));
-        void this.toast(
-          extractErrorMessage(err, 'Could not delete that competition.'),
-          'danger',
-        );
-      },
-    });
-  }
-
   finishAdBreak(): void {
     this.adGate.complete();
     this.syncAdOpenings();
@@ -1179,15 +1282,24 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     this.focusTimer = window.setTimeout(() => this.focusAfterAd(), 0);
   }
 
-  /** Public competitions play the pre-roll. A refresh of the same opening does not restart it. */
+  /**
+   * Pre-roll only for a public board opened by a non-member.
+   * Owners, members, and private competitions go straight to the content.
+   * Discover and profile do not mount this break.
+   */
   private publishAd(): void {
     const competition = this.competition();
     if (!competition) {
       this.syncAdOpenings();
       return;
     }
+    if (!this.playsPublicVisitorAd(competition)) {
+      this.adGate.dismiss();
+      this.syncAdOpenings();
+      return;
+    }
     const wasShowing = this.adGate.show;
-    this.adGate.consider(!competition.is_private);
+    this.adGate.consider(true);
     if (this.adGate.show && !wasShowing) {
       this.adCreative.set(
         isKidsBoard(competition)
@@ -1196,6 +1308,10 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
       );
     }
     this.syncAdOpenings();
+  }
+
+  private playsPublicVisitorAd(competition: CompetitionDetail): boolean {
+    return !competition.is_private && !competition.my_role;
   }
 
   private syncAdOpenings(): void {
@@ -1216,8 +1332,56 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
 
   goLogin(): void {
     void this.router.navigate(['/login'], {
-      queryParams: { next: `/tabs/competitions/${this.competitionId}` },
+      queryParams: { next: this.router.url },
     });
+  }
+
+  private join(): void {
+    if (this.following() || !this.competitionId) return;
+    this.following.set(true);
+    this.api.joinCompetition(this.competitionId).subscribe({
+      next: () => {
+        this.following.set(false);
+        this.load(false);
+        void this.toast("You're following this league.", 'success');
+      },
+      error: (err: unknown) => {
+        this.following.set(false);
+        void this.toast(extractErrorMessage(err, 'Could not follow this league.'), 'danger');
+      },
+    });
+  }
+
+  /** Completes a Follow tap that had to wait for sign-in. */
+  private consumeFollow(competition: CompetitionDetail): void {
+    if (!this.auth.isAuthenticated() || !this.pendingFollow()) return;
+    this.clearFollow();
+    if (competition.my_role || competition.is_private) return;
+    this.join();
+  }
+
+  private pendingFollow(): boolean {
+    try {
+      return sessionStorage.getItem(FOLLOW_KEY) === this.competitionId;
+    } catch {
+      return false;
+    }
+  }
+
+  private rememberFollow(): void {
+    try {
+      sessionStorage.setItem(FOLLOW_KEY, this.competitionId);
+    } catch {
+      // Private browsing can refuse storage; sign-in still returns to this page.
+    }
+  }
+
+  private clearFollow(): void {
+    try {
+      sessionStorage.removeItem(FOLLOW_KEY);
+    } catch {
+      // Ignore.
+    }
   }
 
   private async toast(message: string, color: string): Promise<void> {

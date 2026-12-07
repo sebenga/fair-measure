@@ -20,11 +20,11 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from apps.core.models import BaseModel, unique_slugify
+from apps.core.models import BaseModel, SoftDeleteModel, unique_slugify
 from apps.core.permissions import Role
 
 
-class Competition(BaseModel):
+class Competition(SoftDeleteModel, BaseModel):
     class Format(models.TextChoices):
         LEAGUE = "league", _("League")
         KNOCKOUT = "knockout", _("Knockout")
@@ -80,9 +80,30 @@ class Competition(BaseModel):
     open_to_scouts = models.BooleanField(
         default=False,
         help_text=_(
-            "Sport competitions that scouting covers are always open. Scouts can follow the "
-            "league, its data feeds scouting reports, and it can name its own squad. Players "
-            "still choose their own visibility."
+            "Off unless the owner turns it on. Verified scouts and clubs can then see player "
+            "names, stats and results. Kids competitions cannot be opened."
+        ),
+    )
+    whatsapp_updates = models.BooleanField(
+        default=False,
+        help_text=_(
+            "Off unless the organiser turns it on. A weekly digest to the organiser, "
+            "never a WhatsApp for every goal."
+        ),
+    )
+    sms_updates = models.BooleanField(
+        default=False,
+        help_text=_(
+            "Off unless the organiser turns it on. A weekly digest to the organiser, "
+            "never an SMS for every goal."
+        ),
+    )
+    paid_message_daily_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=_(
+            "When set, this replaces the platform daily cap for WhatsApp and SMS. "
+            "Empty keeps the platform cap."
         ),
     )
     starts_on = models.DateField(null=True, blank=True)
@@ -108,6 +129,13 @@ class Competition(BaseModel):
             self.slug = unique_slugify(self, self.name)
         super().save(*args, **kwargs)
 
+    def soft_delete(self) -> None:
+        from django.utils import timezone
+
+        self.deleted_at = timezone.now()
+        self.show_on_landing = False
+        self.save(update_fields=["deleted_at", "show_on_landing", "updated_at"])
+
 
 class CompetitionSponsor(BaseModel):
     """A sponsor shown on the competition's background, when marked visible."""
@@ -123,12 +151,41 @@ class CompetitionSponsor(BaseModel):
         help_text=_("When off, the sponsor stays on the competition but is not shown to visitors."),
     )
     display_order = models.PositiveIntegerField(default=0)
+    contact_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sponsored_competitions",
+        help_text=_("Optional contact who may use the Partners inbox with the owner and admins."),
+    )
 
     class Meta:
         ordering = ["display_order", "name"]
 
     def __str__(self) -> str:
         return f"{self.name} · {self.competition}"
+
+
+class PartnershipMessage(BaseModel):
+    """Group inbox between a competition's owner, admins and partner contacts."""
+
+    competition = models.ForeignKey(
+        Competition, on_delete=models.CASCADE, related_name="partnership_messages"
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="partnership_messages",
+    )
+    body = models.TextField(max_length=4000)
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [models.Index(fields=["competition", "created_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.author} · {self.body[:40]}"
 
 
 class Membership(BaseModel):
@@ -483,6 +540,39 @@ class CompetitionInvite(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.user_id} → {self.competition_id} as {self.role} ({self.status})"
+
+
+class CompetitionInviteLink(BaseModel):
+    """A signed link an organiser shares. One person joins by name; no account yet."""
+
+    competition = models.ForeignKey(
+        Competition, on_delete=models.CASCADE, related_name="invite_links"
+    )
+    role = models.CharField(max_length=16, choices=Role.CHOICES)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    expires_at = models.DateTimeField(db_index=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+    used_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="invite_links_used",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="invite_links_sent",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"link to {self.competition_id} as {self.role}"
 
 
 class RosterMember(BaseModel):

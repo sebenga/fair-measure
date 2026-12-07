@@ -110,6 +110,27 @@ class RegisterSerializer(serializers.ModelSerializer):
         return User.objects.create_user(**validated_data)
 
 
+class ClaimAccountSerializer(serializers.Serializer):
+    """Turn a name-only invite join into an email and password."""
+
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, min_length=8)
+
+    def validate_email(self, value: str) -> str:
+        normalized = User.objects.normalize_email(value).lower()
+        if normalized.endswith("@join.fair-measure.invalid"):
+            raise serializers.ValidationError("Use an email address you can sign in with.")
+        if User.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError(
+                "That email is already registered. Sign in with it instead."
+            )
+        return normalized
+
+    def validate_password(self, value: str) -> str:
+        validate_password(value)
+        return value
+
+
 class FairMeasureTokenObtainPairSerializer(TokenObtainPairSerializer):
     """Adds profile claims so the client and the Socket.io gateway can avoid a round trip."""
 

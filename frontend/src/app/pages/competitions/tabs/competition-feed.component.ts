@@ -183,7 +183,8 @@ export class CompetitionFeedComponent implements OnInit {
   }
 
   canPost(): boolean {
-    return this.competition().my_role !== null;
+    const role = this.competition().my_role;
+    return role !== null && role !== 'viewer';
   }
 
   canModerate(): boolean {

@@ -544,7 +544,11 @@ class GenerateFixturesSerializer(serializers.Serializer):
         help_text="Defaults to every active participant in the competition.",
     )
     stage_id = serializers.UUIDField(required=False, allow_null=True)
-    starts_on = serializers.DateField()
+    starts_on = serializers.DateField(
+        required=False,
+        allow_null=True,
+        help_text="Defaults to the competition's start date when omitted.",
+    )
     ends_on = serializers.DateField(
         required=False,
         allow_null=True,
@@ -581,7 +585,26 @@ class GenerateFixturesSerializer(serializers.Serializer):
 
         return normalize_cup_names(value)
 
+    def to_internal_value(self, data):
+        # A blank date is the same as leaving it out, so the competition date can fill in.
+        if isinstance(data, dict) and data.get("starts_on") in ("", None):
+            data = data.copy()
+            data.pop("starts_on", None)
+        return super().to_internal_value(data)
+
     def validate(self, attrs: dict) -> dict:
+        if not attrs.get("starts_on"):
+            competition = self.context.get("competition")
+            saved = getattr(competition, "starts_on", None) if competition is not None else None
+            if saved is None:
+                raise serializers.ValidationError(
+                    {
+                        "starts_on": (
+                            "Set a start date on the competition before generating the schedule."
+                        )
+                    }
+                )
+            attrs["starts_on"] = saved
         starts = attrs.get("starts_on")
         ends = attrs.get("ends_on")
         if starts and ends and ends < starts:

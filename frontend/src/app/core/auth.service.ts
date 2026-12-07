@@ -127,6 +127,13 @@ export class AuthService {
     this.persist(response);
   }
 
+  /** Add an email and password after joining an invite with only a name. */
+  claimAccount(email: string, password: string): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>(`${this.base}/auth/claim`, { email, password })
+      .pipe(tap((response) => this.persist(response)));
+  }
+
   private persist(response: AuthResponse): void {
     if (!response?.access || !response?.refresh) {
       throw new Error('The server created the account but did not return a session. Sign in.');

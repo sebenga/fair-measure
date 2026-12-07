@@ -73,6 +73,14 @@ FEATURES: list[dict] = [
         ),
         "default": True,
     },
+    {
+        "key": "classic_wizard",
+        "label": "Classic create wizard",
+        "description": (
+            "The previous six-step competition wizard. Off uses the three-question start."
+        ),
+        "default": False,
+    },
 ]
 FEATURE_DEFAULTS = {row["key"]: row["default"] for row in FEATURES}
 
@@ -132,6 +140,23 @@ def hidden_sports() -> list[str]:
     from apps.competitions.presets import PRESETS
 
     return [key for key in PRESETS if not sport_is_live(key)]
+
+
+def preset_usage_counts() -> dict[str, int]:
+    """How many competitions use each preset. Soft-deleted leagues do not count."""
+
+    from django.db.models import Count
+    from django.db.models.fields.json import KT
+
+    from apps.competitions.models import Competition
+
+    rows = (
+        Competition.objects.alive()
+        .annotate(preset=KT("settings_json__preset"))
+        .values("preset")
+        .annotate(total=Count("id"))
+    )
+    return {row["preset"]: row["total"] for row in rows if row["preset"]}
 
 
 def feature_is_live(key: str) -> bool:

@@ -57,7 +57,7 @@ def _league(owner, *, open_to_scouts=False, private=False, sport=SPORT) -> Compe
     return competition
 
 
-def test_a_sport_competition_is_open_to_scouts_by_default(owner):
+def test_a_sport_competition_is_closed_to_scouts_until_the_owner_opens_it(owner):
     response = _client(owner).post(
         "/api/v1/competitions",
         {"name": "Scouted league", "preset": "soccer"},
@@ -65,11 +65,20 @@ def test_a_sport_competition_is_open_to_scouts_by_default(owner):
     )
     assert response.status_code == 201, response.data
     competition = Competition.objects.get(pk=response.data["id"])
-    assert competition.open_to_scouts is True
+    assert competition.open_to_scouts is False
 
     detail = _client(owner).get(f"/api/v1/competitions/{competition.id}").data
-    assert detail["open_to_scouts"] is True
+    assert detail["open_to_scouts"] is False
     assert detail["scouting_eligible"] is True
+
+    opened = _client(owner).patch(
+        f"/api/v1/competitions/{competition.id}",
+        {"open_to_scouts": True},
+        format="json",
+    )
+    assert opened.status_code == 200, opened.data
+    competition.refresh_from_db()
+    assert competition.open_to_scouts is True
 
 
 def test_non_sport_competitions_cannot_be_opened_to_scouts(owner):
@@ -93,14 +102,51 @@ def test_non_sport_competitions_cannot_be_opened_to_scouts(owner):
     assert _client(owner).get(f"/api/v1/competitions/{chess.id}").data["scouting_eligible"] is False
 
 
-def test_sport_competitions_cannot_be_closed_to_scouts(owner):
-    competition = _league(owner, open_to_scouts=False)
+def test_sport_competitions_can_stay_closed_to_scouts(owner):
+    competition = _league(owner, open_to_scouts=True)
     patched = _client(owner).patch(
         f"/api/v1/competitions/{competition.id}", {"open_to_scouts": False}, format="json"
     )
     assert patched.status_code == 200, patched.data
     competition.refresh_from_db()
-    assert competition.open_to_scouts is True
+    assert competition.open_to_scouts is False
+
+
+def test_kids_competitions_cannot_be_opened_to_scouts(owner):
+    created = _client(owner).post(
+        "/api/v1/competitions",
+        {"name": "Our family", "preset": "kids", "open_to_scouts": True},
+        format="json",
+    )
+    assert created.status_code == 400
+    assert "open_to_scouts" in created.data["error"]["detail"]
+
+    family = _client(owner).post(
+        "/api/v1/competitions",
+        {"name": "Our family", "preset": "kids"},
+        format="json",
+    )
+    assert family.status_code == 201, family.data
+    assert family.data["open_to_scouts"] is False
+    patched = _client(owner).patch(
+        f"/api/v1/competitions/{family.data['id']}",
+        {"open_to_scouts": True},
+        format="json",
+    )
+    assert patched.status_code == 400
+    assert "open_to_scouts" in patched.data["error"]["detail"]
+    assert (
+        _client(owner).get(f"/api/v1/competitions/{family.data['id']}").data["open_to_scouts"]
+        is False
+    )
+
+    named = _client(owner).post(
+        "/api/v1/competitions",
+        {"name": "Kids by sport", "sport": "kids", "open_to_scouts": True},
+        format="json",
+    )
+    assert named.status_code == 400
+    assert "open_to_scouts" in named.data["error"]["detail"]
 
 
 def test_closed_leagues_have_no_squad_and_are_hidden_from_scouts(owner):
@@ -118,7 +164,7 @@ def test_closed_leagues_have_no_squad_and_are_hidden_from_scouts(owner):
     scout_rows = _client(scout).get("/api/v1/scouting/leagues").data
     assert all(row["id"] != str(closed.id) for row in scout_rows)
 
-    # The owner still sees it listed, marked closed, until the next API save reopens it.
+    # The owner still sees it listed, marked closed. Saving the competition does not reopen it.
     owner_rows = _client(owner).get("/api/v1/scouting/leagues").data
     row = next(item for item in owner_rows if item["id"] == str(closed.id))
     assert row["open_to_scouts"] is False

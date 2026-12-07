@@ -57,7 +57,7 @@ def allowed_rooms(user, requested: Any) -> list[str]:
         str(competition.id): competition
         for competition in Competition.objects.filter(
             id__in=valid_uuids(competition_ids | set(fixture_to_competition.values()))
-        )
+        ).alive()
     }
 
     allowed = []
@@ -393,9 +393,12 @@ def run_periodic() -> None:
 
     from apps.competitions.demo import purge_expired_demos
 
+    from apps.notifications.channels import send_weekly_digests
+
     for label, task in (
         ("purge-demos", purge_expired_demos),
         ("saved-search-alerts", run_saved_search_alerts),
+        ("weekly-message-digests", send_weekly_digests),
     ):
         try:
             with transaction.atomic():

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import uuid
+
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
@@ -282,7 +284,9 @@ class FixtureViewSet(viewsets.ModelViewSet):
                 "generate one."
             )
 
-        serializer = GenerateFixturesSerializer(data=request.data)
+        serializer = GenerateFixturesSerializer(
+            data=request.data, context={"competition": competition}
+        )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
@@ -367,8 +371,11 @@ class FixtureViewSet(viewsets.ModelViewSet):
                 created = generate_round_robin(competition, participants, options)
 
         from apps.competitions.season import maybe_activate_competition
+        from apps.core.funnel import record_fixtures, record_opened
 
-        maybe_activate_competition(competition)
+        record_fixtures(competition, actor=request.user)
+        if maybe_activate_competition(competition):
+            record_opened(competition, actor=request.user)
         publish_event(
             "fixtures.generated",
             {"competition_id": str(competition.id), "count": len(created)},
@@ -555,7 +562,10 @@ class FixtureViewSet(viewsets.ModelViewSet):
             from apps.competitions.season import maybe_activate_competition
             from apps.social.live import publish_kickoff
 
-            maybe_activate_competition(fixture.competition)
+            if maybe_activate_competition(fixture.competition):
+                from apps.core.funnel import record_opened
+
+                record_opened(fixture.competition, actor=request.user)
             publish_kickoff(fixture)
         if (
             new_status
@@ -835,6 +845,33 @@ class ScoreEventViewSet(viewsets.ModelViewSet):
                 {"competition_id": str(fixture.competition_id)},
             )
 
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        existing = self._existing_client_event()
+        if existing is not None:
+            return Response(self.get_serializer(existing).data, status=status.HTTP_200_OK)
+        try:
+            return super().create(request, *args, **kwargs)
+        except IntegrityError:
+            existing = self._existing_client_event()
+            if existing is not None:
+                return Response(self.get_serializer(existing).data, status=status.HTTP_200_OK)
+            raise
+
+    def _existing_client_event(self) -> ScoreEvent | None:
+        raw = self.request.data.get("client_uuid") if hasattr(self.request.data, "get") else None
+        if raw in (None, ""):
+            return None
+        try:
+            client_uuid = uuid.UUID(str(raw))
+        except (TypeError, ValueError):
+            raise ValidationError({"client_uuid": "That is not a valid id."}) from None
+        existing = ScoreEvent.objects.filter(client_uuid=client_uuid).first()
+        if existing is None:
+            return None
+        if existing.fixture_id != self.get_fixture().id:
+            raise ValidationError({"client_uuid": "That score was already recorded on another match."})
+        return existing
+
     def perform_create(self, serializer) -> None:
         from .officials import LIVE_STATUSES, assert_can_live_score, log_match_action
 
@@ -879,6 +916,9 @@ class ScoreEventViewSet(viewsets.ModelViewSet):
                     fixture.started_at = timezone.now()
                 fixture.save(update_fields=["status", "started_at", "updated_at"])
             fixture.recalculate_scores()
+            from apps.core.funnel import record_first_score
+
+            record_first_score(fixture.competition, actor=self.request.user)
             if reason:
                 _log_amendment(fixture, self.request, reason, before)
             log_match_action(

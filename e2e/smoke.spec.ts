@@ -45,8 +45,9 @@ test("signed-in smoke: create competition → team → fixture → score", async
 
   await page.goto("/tabs/competitions/new");
   const stamp = `E2E ${Date.now()}`;
-  await page.getByLabel(/name/i).first().fill(stamp);
-  await page.getByRole("button", { name: /create/i }).click();
-  await page.waitForURL(/tabs\/competitions\/.+/, { timeout: 30_000 });
+  await page.getByRole("button", { name: "Football" }).click();
+  await page.getByLabel(/who is in it/i).fill(stamp);
+  await page.getByRole("button", { name: /create draft/i }).click();
+  await page.waitForURL(/tabs\/competitions\/[0-9a-f-]{36}/, { timeout: 30_000 });
   await expect(page.getByText(stamp).first()).toBeVisible();
 });

@@ -7,6 +7,7 @@ import { arrowForwardOutline, eyeOffOutline, eyeOutline, logoGoogle } from 'ioni
 
 import { AuthService } from '../../core/auth.service';
 import { extractErrorMessage } from '../../core/error-message';
+import { safeReturnUrl } from '../../core/return-url';
 import { GoogleIdentityService } from '../../core/google-identity.service';
 import { AuthShellComponent } from './auth-shell.component';
 
@@ -103,6 +104,10 @@ export class LoginPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
+  private returnUrl(): string {
+    return safeReturnUrl(this.route.snapshot.queryParamMap.get('next')) ?? '/tabs/competitions';
+  }
+
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly showPassword = signal(false);
@@ -128,7 +133,11 @@ export class LoginPage {
   }
 
   goRegister(): void {
-    void this.router.navigateByUrl('/register', { replaceUrl: true });
+    const next = safeReturnUrl(this.route.snapshot.queryParamMap.get('next'));
+    void this.router.navigate(['/register'], {
+      queryParams: next ? { next } : {},
+      replaceUrl: true,
+    });
   }
 
   continueWithGoogle(): void {
@@ -147,8 +156,7 @@ export class LoginPage {
         this.auth.loginWithGoogleCode(code).subscribe({
           next: () => {
             this.loading.set(false);
-            const next = this.route.snapshot.queryParamMap.get('next');
-            void this.router.navigateByUrl(next ?? '/tabs/competitions');
+            void this.router.navigateByUrl(this.returnUrl());
           },
           error: (err: unknown) => {
             this.loading.set(false);
@@ -182,8 +190,7 @@ export class LoginPage {
     this.auth.login(email.trim(), password).subscribe({
       next: () => {
         this.loading.set(false);
-        const next = this.route.snapshot.queryParamMap.get('next');
-        void this.router.navigateByUrl(next ?? '/tabs/competitions');
+        void this.router.navigateByUrl(this.returnUrl());
       },
       error: (err: unknown) => {
         this.loading.set(false);

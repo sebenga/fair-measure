@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from django.db.models import Count, Q
-from django.db.models.fields.json import KT
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -20,6 +19,7 @@ from .services import (
     feature_is_live,
     feature_map,
     is_platform_admin,
+    preset_usage_counts,
     set_live,
     sport_is_live,
 )
@@ -55,17 +55,8 @@ class ReleaseStateView(APIView):
         )
 
 
-def _preset_counts() -> dict[str, int]:
-    rows = (
-        Competition.objects.annotate(preset=KT("settings_json__preset"))
-        .values("preset")
-        .annotate(total=Count("id"))
-    )
-    return {row["preset"]: row["total"] for row in rows if row["preset"]}
-
-
 def _catalogue() -> dict:
-    counts = _preset_counts()
+    counts = preset_usage_counts()
     sports = []
     for key, preset in PRESETS.items():
         row = public_preset(key, preset)

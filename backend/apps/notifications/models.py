@@ -69,6 +69,37 @@ class NotificationPreference(BaseModel):
         ]
 
 
+class PaidMessage(BaseModel):
+    """One WhatsApp or SMS that was allowed to leave. This is the daily cap ledger."""
+
+    class Channel(models.TextChoices):
+        WHATSAPP = "whatsapp", _("WhatsApp")
+        SMS = "sms", _("SMS")
+
+    competition = models.ForeignKey(
+        Competition, on_delete=models.CASCADE, related_name="paid_messages"
+    )
+    channel = models.CharField(max_length=16, choices=Channel.choices)
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="paid_messages",
+    )
+    kind = models.CharField(max_length=40)
+    title = models.CharField(max_length=180)
+    body = models.CharField(max_length=400, blank=True)
+    sent_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-sent_at"]
+        indexes = [models.Index(fields=["competition", "sent_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.channel} {self.kind} for {self.competition}"
+
+
 class Notification(BaseModel):
     """An in-app notification, kept so users can see what they missed."""
 

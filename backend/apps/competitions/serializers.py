@@ -21,6 +21,7 @@ from .models import (
     CompetitionSponsor,
     Membership,
     Participant,
+    PartnershipMessage,
     PointsPolicy,
     RosterMember,
     Rule,
@@ -1159,6 +1160,16 @@ class ParticipantSerializer(serializers.ModelSerializer):
         return participant
 
 
+class ParticipantBulkSerializer(serializers.Serializer):
+    """A pasted list or a spreadsheet column. One request creates every new name."""
+
+    names = serializers.ListField(
+        child=serializers.CharField(allow_blank=True, max_length=200),
+        allow_empty=False,
+        max_length=200,
+    )
+
+
 def _as_profile_entrant(competition, attrs: dict) -> dict:
     """An individual entrant is a profile: its name comes from the profile."""
 
@@ -1322,6 +1333,7 @@ class CompetitionListSerializer(serializers.ModelSerializer):
             "demo_expires_at",
             "live_count",
             "live_matches",
+            "deleted_at",
             "created_at",
         ]
 
@@ -1383,16 +1395,69 @@ class CompetitionListSerializer(serializers.ModelSerializer):
 
 
 class CompetitionSponsorSerializer(serializers.ModelSerializer):
+    contact = UserSummarySerializer(source="contact_user", read_only=True)
+    contact_user_id = serializers.UUIDField(required=False, allow_null=True, write_only=True)
+
     class Meta:
         model = CompetitionSponsor
-        fields = ["id", "name", "logo_url", "href", "visible", "display_order"]
-        read_only_fields = ["id"]
+        fields = [
+            "id",
+            "name",
+            "logo_url",
+            "href",
+            "visible",
+            "display_order",
+            "contact",
+            "contact_user_id",
+        ]
+        read_only_fields = ["id", "contact"]
 
     def validate_name(self, value: str) -> str:
         name = value.strip()
         if not name:
             raise serializers.ValidationError("Give the sponsor a name.")
         return name
+
+    def validate_contact_user_id(self, value):
+        if value is None:
+            return None
+        user = User.objects.filter(pk=value, is_active=True).first()
+        if not user:
+            raise serializers.ValidationError("That person is not on Fair Measure.")
+        return value
+
+    def create(self, validated_data):
+        contact_id = validated_data.pop("contact_user_id", serializers.empty)
+        sponsor = super().create(validated_data)
+        if contact_id is not serializers.empty:
+            sponsor.contact_user_id = contact_id
+            sponsor.save(update_fields=["contact_user_id", "updated_at"])
+        return sponsor
+
+    def update(self, instance, validated_data):
+        contact_id = validated_data.pop("contact_user_id", serializers.empty)
+        sponsor = super().update(instance, validated_data)
+        if contact_id is not serializers.empty:
+            sponsor.contact_user_id = contact_id
+            sponsor.save(update_fields=["contact_user_id", "updated_at"])
+        return sponsor
+
+
+class PartnershipMessageSerializer(serializers.ModelSerializer):
+    author = UserSummarySerializer(read_only=True)
+
+    class Meta:
+        model = PartnershipMessage
+        fields = ["id", "author", "body", "created_at"]
+        read_only_fields = ["id", "author", "created_at"]
+
+    def validate_body(self, value: str) -> str:
+        body = value.strip()
+        if len(body) < 1:
+            raise serializers.ValidationError("Write a short message.")
+        if len(body) > 4000:
+            raise serializers.ValidationError("Keep the message under 4000 characters.")
+        return body
 
 
 class CompetitionDetailSerializer(CompetitionListSerializer):
@@ -1414,11 +1479,17 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
             "Empty when not a Kids board or no usable ages. Used to pick a Kids house ad."
         )
     )
+    message_policy = serializers.SerializerMethodField(
+        help_text="Paid-channel switches, today's sends, and the WhatsApp prices shown before opt-in."
+    )
     sponsors = serializers.SerializerMethodField(
         help_text=(
             "Sponsors on this competition. Visitors receive only those marked visible. "
             "Owners and admins also receive hidden ones, so they can turn visibility on."
         )
+    )
+    can_partner_chat = serializers.SerializerMethodField(
+        help_text="Whether the caller may open the Partners group inbox with owner and admins."
     )
 
     class Meta(CompetitionListSerializer.Meta):
@@ -1429,6 +1500,11 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
             "season_finished",
             "kids_ad_bands",
             "sponsors",
+            "can_partner_chat",
+            "message_policy",
+            "whatsapp_updates",
+            "sms_updates",
+            "paid_message_daily_limit",
             "timezone",
             "match_weekdays",
             "settings_json",
@@ -1461,12 +1537,25 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
 
         return kids_ad_bands(obj)
 
+    def get_message_policy(self, obj: Competition) -> dict:
+        from apps.notifications.channels import message_policy
+
+        return message_policy(obj)
+
     def get_sponsors(self, obj: Competition) -> list[dict]:
         rows = list(obj.sponsors.all())
         request = self.context.get("request")
         if not request or not has_at_least(obj, request.user, Role.ADMIN):
             rows = [row for row in rows if row.visible]
         return CompetitionSponsorSerializer(rows, many=True).data
+
+    def get_can_partner_chat(self, obj: Competition) -> bool:
+        from .partnership import can_open_inbox
+
+        request = self.context.get("request")
+        if not request:
+            return False
+        return can_open_inbox(obj, request.user)
 
 
 MAX_DAYS_AHEAD = 365
@@ -1538,6 +1627,30 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         write_only=True,
         help_text="Presets that offer it: how many periods a match has. Locked after creation.",
     )
+    message_policy = serializers.SerializerMethodField(
+        help_text="Paid-channel switches, today's sends, and the WhatsApp prices shown before opt-in."
+    )
+
+    def get_message_policy(self, obj: Competition) -> dict:
+        from apps.notifications.channels import message_policy
+
+        return message_policy(obj)
+
+    def validate_entry_point(self, value: str) -> str:
+        from apps.core.funnel import clean_token
+
+        try:
+            return clean_token(value)
+        except ValueError as exc:
+            raise serializers.ValidationError("Use letters, numbers and underscores.") from exc
+
+    def validate_paid_message_daily_limit(self, value: int | None) -> int | None:
+        if value is None:
+            return None
+        if value > 10000:
+            raise serializers.ValidationError("Set a daily limit of 10000 or less.")
+        return value
+
     cup_every_league_rounds = serializers.IntegerField(
         required=False,
         write_only=True,
@@ -1549,6 +1662,13 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         required=False,
         write_only=True,
         help_text="Named cups. Unique names. Send a name or {id, name} to rename. Only one cup runs at a time.",
+    )
+    entry_point = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        write_only=True,
+        max_length=40,
+        help_text="Where the organiser started this competition. Stored on the funnel, not the league.",
     )
 
     def validate_preset(self, value: str) -> str:
@@ -1622,6 +1742,10 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
             "is_private",
             "show_on_landing",
             "open_to_scouts",
+            "whatsapp_updates",
+            "sms_updates",
+            "paid_message_daily_limit",
+            "message_policy",
             "starts_on",
             "ends_on",
             "timezone",
@@ -1636,8 +1760,31 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
             "unit_count",
             "cup_every_league_rounds",
             "cups",
+            "entry_point",
         ]
         read_only_fields = ["id", "slug"]
+
+    def _is_kids(self, attrs: dict) -> bool:
+        """Family boards, whether the request says so or the saved competition already is one."""
+
+        preset = attrs.get("preset")
+        if preset == "kids":
+            return True
+        settings = attrs.get("settings_json")
+        if not isinstance(settings, dict):
+            settings = {}
+        if self.instance is not None:
+            stored = dict(self.instance.settings_json or {})
+            stored.update(settings)
+            settings = stored
+        if settings.get("preset") == "kids" or settings.get("kids"):
+            return True
+        sport = attrs.get("sport")
+        if not sport and preset:
+            sport = (PRESETS.get(preset) or {}).get("sport", "")
+        if not sport and self.instance is not None:
+            sport = self.instance.sport
+        return str(sport or "").strip().lower() == "kids"
 
     def validate_match_weekdays(self, value: list[int]) -> list[int]:
         if not isinstance(value, list) or any(
@@ -1717,25 +1864,36 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
             attrs["show_on_landing"] = False
         elif "show_on_landing" in attrs:
             attrs["show_on_landing"] = bool(show_on_landing)
-        from apps.scouting.catalog import sport_for_competition
-
-        preset_sport = (PRESETS.get(attrs.get("preset") or "") or {}).get("sport", "")
-        sport = attrs.get("sport") or preset_sport or getattr(self.instance, "sport", "")
-        scoutable = sport_for_competition(sport) is not None
-        # Scoutable sports are always open to scouts — no closed option.
-        if scoutable:
-            attrs["open_to_scouts"] = True
-        elif attrs.get("open_to_scouts"):
-            raise serializers.ValidationError(
-                {
-                    "open_to_scouts": (
-                        "Only sport competitions can be opened to scouts. "
-                        "Choose a sport such as soccer, rugby or netball first."
-                    )
-                }
-            )
-        elif self.instance is None:
+        if self._is_kids(attrs):
+            if attrs.get("open_to_scouts"):
+                raise serializers.ValidationError(
+                    {
+                        "open_to_scouts": (
+                            "Kids competitions cannot be opened to scouts."
+                        )
+                    }
+                )
             attrs["open_to_scouts"] = False
+        else:
+            from apps.scouting.catalog import sport_for_competition
+
+            preset_sport = (PRESETS.get(attrs.get("preset") or "") or {}).get("sport", "")
+            sport = attrs.get("sport") or preset_sport or getattr(self.instance, "sport", "")
+            scoutable = sport_for_competition(sport) is not None
+            # Off unless this request turns it on. A later save must not reopen it.
+            if attrs.get("open_to_scouts") and not scoutable:
+                raise serializers.ValidationError(
+                    {
+                        "open_to_scouts": (
+                            "Only sport competitions can be opened to scouts. "
+                            "Choose a sport such as soccer, rugby or netball first."
+                        )
+                    }
+                )
+            if "open_to_scouts" in attrs:
+                attrs["open_to_scouts"] = bool(attrs["open_to_scouts"]) and scoutable
+            elif self.instance is None:
+                attrs["open_to_scouts"] = False
         if self.instance is None and attrs.get("preset") == "custom":
             categories = attrs.get("scoring_categories") or []
             if not any(str(item.get("name", "")).strip() for item in categories):
@@ -1849,6 +2007,7 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         "team_entry",
         "profile_entrants",
         "level",
+        "programme",
         "cup_every_league_rounds",
         "cups",
         "team_entry_open",
@@ -1865,9 +2024,24 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
     def _update(self, instance: Competition, validated_data: dict) -> Competition:
         cups = validated_data.pop("cups", None)
         cup_every = validated_data.pop("cup_every_league_rounds", None)
+        validated_data.pop("entry_point", None)
         current = dict(instance.settings_json or {})
         new_status = validated_data.get("status")
+        previous_status = instance.status
         started_locks = current.get("lock_when_started") is True
+        if (
+            new_status == Competition.Status.ACTIVE
+            and instance.status != Competition.Status.ACTIVE
+            and not instance.participants.filter(is_active=True).exists()
+        ):
+            raise serializers.ValidationError(
+                {
+                    "status": (
+                        "Add at least one entrant before opening this competition. "
+                        "An empty league stays in draft status because there is nobody to score."
+                    )
+                }
+            )
         if started_locks and new_status == "draft" and instance.status not in (None, "", "draft"):
             raise serializers.ValidationError(
                 {"status": "A started competition cannot go back to draft; its rules are locked."}
@@ -1906,6 +2080,13 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
                 merged["cup_every_league_rounds"] = int(cup_every)
             validated_data["settings_json"] = merged
         competition = super().update(instance, validated_data)
+        if (
+            previous_status != Competition.Status.ACTIVE
+            and competition.status == Competition.Status.ACTIVE
+        ):
+            from apps.core.funnel import record_opened
+
+            record_opened(competition, actor=self.context["request"].user)
         if cup_entries is not None:
             from .cups import sync_named_cups
 
@@ -1924,6 +2105,7 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         cup_every = validated_data.pop("cup_every_league_rounds", None)
         cups = validated_data.pop("cups", None)
         user = self.context["request"].user
+        entry_point = validated_data.pop("entry_point", "")
 
         versus = preset_key == "custom" and scoring_basis == "results"
         if preset_key == "custom" and not versus:
@@ -2064,6 +2246,9 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         if _accumulates_as_vote_count(competition.settings_json):
             _force_vote_count_category_points(competition)
 
+        from apps.core.funnel import record_draft
+
+        record_draft(competition, user, entry_point=str(entry_point or ""))
         return competition
 
 

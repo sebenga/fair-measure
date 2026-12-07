@@ -234,11 +234,11 @@ def test_soccer_double_round_robin_standings_from_events(api, user):
         format="json",
     )
     competition = Competition.objects.get(pk=created.data["id"])
+    teams = _add_teams(api, str(competition.id), ["Alpha", "Bravo", "Charlie", "Delta"])
     activated = api.patch(
         f"/api/v1/competitions/{competition.id}", {"status": "active"}, format="json"
     )
     assert activated.status_code == 200, activated.data
-    teams = _add_teams(api, str(competition.id), ["Alpha", "Bravo", "Charlie", "Delta"])
     for team in teams:
         _roster(team, 14)
     codes = _codes(api, str(competition.id))
@@ -316,11 +316,11 @@ def test_rugby_union_bonus_points_and_sin_bin(api, user):
     )
     assert created.status_code == 201, created.data
     competition = Competition.objects.get(pk=created.data["id"])
+    teams = _add_teams(api, str(competition.id), ["Sharks", "Bulls", "Lions", "Stormers"])
     activated = api.patch(
         f"/api/v1/competitions/{competition.id}", {"status": "active"}, format="json"
     )
     assert activated.status_code == 200, activated.data
-    teams = _add_teams(api, str(competition.id), ["Sharks", "Bulls", "Lions", "Stormers"])
     codes = _codes(api, str(competition.id))
     assert "try" in codes and "tackle" in codes and "hia" in codes
 

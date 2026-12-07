@@ -347,7 +347,8 @@ export function formatAdCountdown(seconds: number): string {
  * `enter` (Ionic's ionViewWillEnter) is that same opening. Each later `enter`
  * is a new opening, so coming back plays the ad again. Refreshes call
  * `consider` again and do not restart a break that already started or finished.
- * Private competitions skip the break for that opening.
+ * Pass false (or call `dismiss`) for private boards and for anyone who already
+ * belongs to the competition — owners and members never see the pre-roll.
  */
 export class AdBreakGate {
   private visit = 0;
@@ -381,11 +382,21 @@ export class AdBreakGate {
     if (this.phase === 'playing') this.phase = 'waiting';
   }
 
-  /** `isPublic` is false for a private competition, which never plays the ad. */
-  consider(isPublic: boolean): void {
+  /**
+   * `play` is true only for a public competition opened by someone who is not
+   * a member. Private boards and member visits stay clear.
+   */
+  consider(play: boolean): void {
     if (this.visit === 0 || this.decidedFor === this.visit) return;
     this.decidedFor = this.visit;
-    this.phase = isPublic ? 'playing' : 'clear';
+    this.phase = play ? 'playing' : 'clear';
+  }
+
+  /** Drop a break that started before membership was known. Clears timers via unmount. */
+  dismiss(): void {
+    if (this.visit === 0) return;
+    this.decidedFor = this.visit;
+    this.phase = 'clear';
   }
 
   complete(): void {

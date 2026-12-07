@@ -17,6 +17,7 @@ from apps.core.throttles import AuthRateThrottle
 from .serializers import (
     ChangePasswordSerializer,
     FairMeasureTokenObtainPairSerializer,
+    ClaimAccountSerializer,
     GoogleAuthSerializer,
     ProfileSerializer,
     RegisterSerializer,
@@ -94,6 +95,26 @@ class RegisterView(generics.CreateAPIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
         return Response(_token_payload(user), status=status.HTTP_201_CREATED)
+
+
+class ClaimAccountView(APIView):
+    """Add an email and password after a name-only invite join."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(tags=["Auth"], summary="Save a login for a name-only join", request=ClaimAccountSerializer)
+    def post(self, request: Request) -> Response:
+        from apps.competitions.invites import is_guest_account
+
+        if not is_guest_account(request.user):
+            raise ValidationError("This account already has a login.")
+        serializer = ClaimAccountSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        user.email = serializer.validated_data["email"]
+        user.set_password(serializer.validated_data["password"])
+        user.save(update_fields=["email", "password", "updated_at"])
+        return Response(_token_payload(user))
 
 
 @extend_schema(

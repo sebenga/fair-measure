@@ -1,6 +1,6 @@
 /** Mirrors the DRF serializers. Regenerate from /api/schema/ if they change. */
 
-export type Role = 'owner' | 'admin' | 'scorer' | 'member';
+export type Role = 'owner' | 'admin' | 'scorer' | 'member' | 'viewer';
 
 export type CompetitionFormat =
   | 'league'
@@ -205,6 +205,38 @@ export interface PilotSuggestion {
   created_at: string;
 }
 
+export type InviteRole = 'scorer' | 'player' | 'viewer';
+
+/** A shareable invite. One person joins by name; they can add a login afterwards. */
+export interface InviteLink {
+  id: string;
+  role: InviteRole;
+  email: string;
+  phone: string;
+  expires_in_days: number;
+  expires_at: string;
+  token: string;
+  url: string;
+  status: 'open' | 'expired' | 'used';
+}
+
+export interface InvitePreview {
+  status: 'open' | 'expired' | 'used' | 'joined';
+  role: InviteRole;
+  competition_id: string;
+  competition_name: string;
+  invited_by_name: string;
+  expires_at: string;
+  guest: boolean;
+}
+
+export interface InviteJoinResult extends AuthResponse {
+  guest: boolean;
+  role: InviteRole;
+  competition_id: string;
+  competition_name: string;
+}
+
 export interface CompetitionInvite {
   id: string;
   competition: string;
@@ -319,6 +351,8 @@ export interface Competition {
   live_count?: number;
   live_matches?: LiveMatchSummary[];
   settings_json?: Record<string, unknown>;
+  /** Set while the competition is hidden. Scores and fixtures are kept. */
+  deleted_at?: string | null;
   created_at: string;
 }
 
@@ -330,6 +364,31 @@ export interface CompetitionSponsor {
   /** Off keeps the sponsor on the competition without showing it to visitors. */
   visible: boolean;
   display_order: number;
+  /** Optional contact who can use the Partners group inbox. */
+  contact?: UserSummary | null;
+  contact_user_id?: string | null;
+}
+
+/** One message in the Partners group inbox (owner, admins and partner contacts). */
+export interface PartnershipMessage {
+  id: string;
+  author: UserSummary;
+  body: string;
+  created_at: string;
+}
+
+/** What an organiser is shown before WhatsApp or SMS can be turned on. */
+export interface MessagePolicy {
+  whatsapp: boolean;
+  sms: boolean;
+  daily_limit: number | null;
+  platform_daily_cap: number;
+  effective_daily_cap: number;
+  sent_today: number;
+  whatsapp_utility_cents: number;
+  whatsapp_marketing_cents: number;
+  digest: 'weekly';
+  digest_recipient: 'organiser';
 }
 
 export interface CompetitionDetail extends Competition {
@@ -342,8 +401,15 @@ export interface CompetitionDetail extends Competition {
   kids_ad_bands?: string[];
   /** Visitors see visible sponsors. Owners and admins also see hidden ones. */
   sponsors?: CompetitionSponsor[];
+  /** Signed-in callers who may open the Partners group inbox. */
+  can_partner_chat?: boolean;
   /** Whether the sport is one scouting covers, so it may be opened to scouts. */
   scouting_eligible?: boolean;
+  /** Paid WhatsApp and SMS stay off until the organiser opts in. */
+  whatsapp_updates?: boolean;
+  sms_updates?: boolean;
+  paid_message_daily_limit?: number | null;
+  message_policy?: MessagePolicy;
   timezone: string;
   match_weekdays: number[];
   settings_json: Record<string, unknown>;
@@ -933,6 +999,8 @@ export interface Preset {
   variant_label?: string;
   /** Extra tokens the create-page search matches, e.g. soccer + football. */
   search_aliases?: string[];
+  /** How many competitions already use this preset. Create sorts popular first. */
+  competitions?: number;
   league_points?: Record<string, number>;
   table_bonus?: TableBonus;
   tile_set?: string;
@@ -1023,6 +1091,21 @@ export function pointsByVoting(competition: {
   settings_json?: Record<string, unknown>;
 }): boolean {
   return competition.settings_json?.['points_by_voting'] === true;
+}
+
+/** Partnership / public-programme framing for a competition. */
+export type CompetitionProgramme =
+  | ''
+  | 'corporate'
+  | 'government'
+  | 'national_provincial';
+
+export function competitionProgramme(competition: {
+  settings_json?: Record<string, unknown>;
+}): CompetitionProgramme {
+  const raw = competition.settings_json?.['programme'];
+  if (raw === 'corporate' || raw === 'government' || raw === 'national_provincial') return raw;
+  return '';
 }
 
 /** A named, recurring points milestone (fires every `interval` points). */
@@ -1376,7 +1459,8 @@ export interface GenerateFixturesRequest {
   method: 'round_robin' | 'knockout' | 'league_knockout';
   participant_ids?: string[];
   stage_id?: string | null;
-  starts_on: string;
+  /** Omitted when the competition already has a start date. */
+  starts_on?: string;
   /** Random timing: last date a match day may fall on. */
   ends_on?: string;
   weekdays?: number[];

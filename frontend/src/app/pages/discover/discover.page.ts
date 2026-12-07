@@ -697,7 +697,7 @@ export class DiscoverPage implements OnInit {
   }
 
   createLeague(): void {
-    void this.router.navigate(['/tabs/competitions/new']);
+    void this.router.navigate(['/tabs/competitions/new'], { queryParams: { entry: 'discover' } });
   }
 
   openPlacement(placement: MarketingPlacement): void {

@@ -19,16 +19,19 @@ class Role:
     ADMIN = "admin"
     SCORER = "scorer"
     MEMBER = "member"
+    VIEWER = "viewer"
 
     CHOICES = (
         (OWNER, "Owner"),
         (ADMIN, "Admin"),
         (SCORER, "Scorer"),
         (MEMBER, "Member"),
+        (VIEWER, "Viewer"),
     )
 
     # Ordered least to most privileged; used for "at least this role" checks.
-    RANK = {MEMBER: 0, SCORER: 1, ADMIN: 2, OWNER: 3}
+    # A viewer can open a private league but cannot score, post or dispute.
+    RANK = {VIEWER: 0, MEMBER: 1, SCORER: 2, ADMIN: 3, OWNER: 4}
 
 
 def role_in(competition: Any, user: Any) -> str | None:

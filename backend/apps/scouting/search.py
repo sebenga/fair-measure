@@ -147,10 +147,14 @@ def player_level(profile: PlayerProfile) -> str | None:
 
     levels = [
         (competition.settings_json or {}).get("level")
-        for competition in Competition.objects.filter(
-            Q(participants__roster__user=profile.user, participants__roster__is_active=True)
-            | Q(participants__managed_by=profile.user)
-        ).distinct()
+        for competition in (
+            Competition.objects.filter(
+                Q(participants__roster__user=profile.user, participants__roster__is_active=True)
+                | Q(participants__managed_by=profile.user)
+            )
+            .alive()
+            .distinct()
+        )
     ]
     ranked = [level for level in levels if level in attributes.LEVEL_RANK]
     return max(ranked, key=attributes.LEVEL_RANK.get) if ranked else None

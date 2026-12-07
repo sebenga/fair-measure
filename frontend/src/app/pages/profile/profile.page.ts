@@ -190,7 +190,7 @@ type DashTile = {
               <p class="panel-note">
                 You do not manage a competition yet. Create one, or accept an admin invite.
               </p>
-              <a class="text-btn" routerLink="/tabs/competitions/new">Create a competition</a>
+              <a class="text-btn" routerLink="/tabs/competitions/new" [queryParams]="{ entry: 'profile' }">Create a competition</a>
             } @else {
               <ul class="league-list">
                 @for (league of managedPreview(); track league.id) {
@@ -441,7 +441,7 @@ export class ProfilePage implements OnInit {
         label: 'Create competition',
         hint: 'Start a league, cup or points board',
         icon: 'add-circle-outline',
-        link: '/tabs/competitions/new',
+        link: '/tabs/competitions/new?entry=profile',
         accent: true,
       },
       {

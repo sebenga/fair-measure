@@ -332,7 +332,7 @@ def scouting_leagues(user):
     from apps.competitions.models import Competition
     from apps.competitions.views import visible_competitions
 
-    leagues = Competition.objects.filter(open_to_scouts=True).select_related("owner")
+    leagues = Competition.objects.filter(open_to_scouts=True).alive().select_related("owner")
     if is_scout(user):
         return leagues
     return leagues.filter(pk__in=visible_competitions(user).values("pk"))

@@ -32,6 +32,7 @@ const RELAYED_EVENTS = [
   'comment.created',
   'media.updated',
   'games.medals',
+  'partnership.message',
 ] as const;
 
 @Injectable({ providedIn: 'root' })

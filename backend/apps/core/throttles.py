@@ -20,6 +20,16 @@ class TryDemoRateThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": ident}
 
 
+class FunnelThrottle(SimpleRateThrottle):
+    """Funnel beacons from the app: per signed-in user."""
+
+    scope = "funnel"
+
+    def get_cache_key(self, request, view):
+        ident = request.user.pk if request.user and request.user.is_authenticated else None
+        return self.cache_format % {"scope": self.scope, "ident": ident or self.get_ident(request)}
+
+
 class ClientErrorThrottle(SimpleRateThrottle):
     """Error reports from browsers and phones: per signed-in user, else per IP."""
 

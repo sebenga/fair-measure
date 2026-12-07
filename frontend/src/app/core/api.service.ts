@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { EMPTY, Observable, expand, reduce } from 'rxjs';
+import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import type {
@@ -8,8 +8,13 @@ import type {
   Comment,
   Competition,
   CompetitionInvite,
+  InviteJoinResult,
+  InviteLink,
+  InvitePreview,
+  InviteRole,
   CompetitionDetail,
   CompetitionSponsor,
+  PartnershipMessage,
   CursorPaginated,
   Fixture,
   FixtureAwards,
@@ -91,12 +96,20 @@ export class ApiService {
     return this.http.post<CompetitionDetail>(`${this.base}/competitions`, body);
   }
 
+  recordFunnel(body: Record<string, unknown>): Observable<unknown> {
+    return this.http.post(`${this.base}/funnel`, body);
+  }
+
   updateCompetition(id: string, body: Record<string, unknown>): Observable<CompetitionDetail> {
     return this.http.patch<CompetitionDetail>(`${this.base}/competitions/${id}`, body);
   }
 
   deleteCompetition(id: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/competitions/${id}`);
+  }
+
+  restoreCompetition(id: string): Observable<Competition> {
+    return this.http.post<Competition>(`${this.base}/competitions/${id}/restore`, {});
   }
 
   listPresets(): Observable<Preset[]> {
@@ -181,6 +194,24 @@ export class ApiService {
     );
   }
 
+  listPartnershipMessages(competitionId: string): Observable<PartnershipMessage[]> {
+    return this.http
+      .get<Paginated<PartnershipMessage> | PartnershipMessage[]>(
+        `${this.base}/competitions/${competitionId}/partnership-messages`,
+        { params: { page_size: 200 } },
+      )
+      .pipe(
+        map((page) => (Array.isArray(page) ? page : page.results ?? [])),
+      );
+  }
+
+  createPartnershipMessage(competitionId: string, body: string): Observable<PartnershipMessage> {
+    return this.http.post<PartnershipMessage>(
+      `${this.base}/competitions/${competitionId}/partnership-messages`,
+      { body },
+    );
+  }
+
   createRule(competitionId: string, body: Partial<Rule>) {
     return this.http.post<Rule>(`${this.base}/competitions/${competitionId}/rules`, body);
   }
@@ -210,6 +241,13 @@ export class ApiService {
     );
   }
 
+  createChild(competitionId: string, name: string) {
+    return this.http.post<{ id: string; name?: string }>(
+      `${this.base}/kids/competitions/${competitionId}/children`,
+      { name },
+    );
+  }
+
   createParticipant(
     competitionId: string,
     body: Partial<Participant> & { member_ids?: string[]; user?: string },
@@ -217,6 +255,13 @@ export class ApiService {
     return this.http.post<Participant>(
       `${this.base}/competitions/${competitionId}/participants`,
       body,
+    );
+  }
+
+  createParticipants(competitionId: string, names: string[]) {
+    return this.http.post<{ created: Participant[]; skipped: string[] }>(
+      `${this.base}/competitions/${competitionId}/participants/bulk`,
+      { names },
     );
   }
 
@@ -442,6 +487,36 @@ export class ApiService {
     );
   }
 
+  /** A signed link for a scorer, player or viewer. No account is required to join. */
+  createInviteLink(
+    competitionId: string,
+    body: { role: InviteRole; email?: string; phone?: string; expires_in_days?: number },
+  ) {
+    return this.http.post<InviteLink>(`${this.base}/competitions/${competitionId}/invites`, body);
+  }
+
+  previewInvite(token: string): Observable<InvitePreview> {
+    return this.http.get<InvitePreview>(`${this.base}/invites/open/${encodeURIComponent(token)}`);
+  }
+
+  joinInvite(token: string, name: string): Observable<InviteJoinResult> {
+    return this.http.post<InviteJoinResult>(
+      `${this.base}/invites/open/${encodeURIComponent(token)}/join`,
+      { name },
+    );
+  }
+
+  requestInvite(token: string, name: string) {
+    return this.http.post<{ detail: string }>(
+      `${this.base}/invites/open/${encodeURIComponent(token)}/request`,
+      { name },
+    );
+  }
+
+  inviteQrUrl(link: string): string {
+    return `${this.base}/invites/open/qr.svg?url=${encodeURIComponent(link)}`;
+  }
+
   competitionInvites(competitionId: string): Observable<CompetitionInvite[]> {
     return this.http.get<CompetitionInvite[]>(`${this.base}/competitions/${competitionId}/invites`);
   }
@@ -594,6 +669,11 @@ export class ApiService {
       round_number?: number;
       fixtures?: string[];
     }>(`${this.base}/competitions/${competitionId}/advance`, {});
+  }
+
+  /** The shared finished league shown from an empty My leagues list. */
+  sampleLeague() {
+    return this.http.get<{ competition_id: string; name: string }>(`${this.base}/demos/sample`);
   }
 
   /** One-tap landing demos: soccer, custom VS, custom points, or Kids — live for one hour. */
@@ -785,6 +865,14 @@ export class ApiService {
       `${this.base}/competitions/${competitionId}/standings`,
       { params: toParams(query) },
     );
+  }
+
+  /** PNG QR for the public table page. Private leagues have no public code. */
+  shareCode(competitionId: string, url: string) {
+    return this.http.get(`${this.base}/competitions/${competitionId}/share-code.png`, {
+      params: { url },
+      responseType: 'blob',
+    });
   }
 
   // --- Feed -----------------------------------------------------------------

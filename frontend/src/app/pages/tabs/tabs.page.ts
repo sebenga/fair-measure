@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter } from 'rxjs';
 
 import { AuthService } from '../../core/auth.service';
 import { ReleasesService } from '../../core/releases.service';
@@ -53,7 +56,7 @@ import {
             <ion-label>Profile</ion-label>
           </ion-tab-button>
         } @else {
-          <ion-tab-button tab="login" href="/login">
+          <ion-tab-button tab="login" [href]="signInHref()">
             <ion-icon name="person-circle-outline" aria-hidden="true" />
             <ion-label>Sign in</ion-label>
           </ion-tab-button>
@@ -64,6 +67,25 @@ import {
   `,
 })
 export class TabsPage {
+  private readonly router = inject(Router);
+  private readonly currentUrl = signal(this.router.url);
   readonly auth = inject(AuthService);
   readonly releases = inject(ReleasesService);
+
+  constructor() {
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(inject(DestroyRef)),
+      )
+      .subscribe(() => this.currentUrl.set(this.router.url));
+  }
+
+  /** Sign-in keeps the page the visitor was reading, including a shared fixture or table link. */
+  signInHref(): string {
+    const current = this.currentUrl().split('#')[0];
+    const path = current.split('?')[0];
+    if (path === '/login' || path === '/register') return '/login';
+    return `/login?next=${encodeURIComponent(current)}`;
+  }
 }

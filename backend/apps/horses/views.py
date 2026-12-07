@@ -218,6 +218,9 @@ class CombinationCreateView(APIView):
             kind=Participant.Kind.INDIVIDUAL,
             managed_by=rider,
         )
+        from apps.core.funnel import record_entrants
+
+        record_entrants(competition, actor=request.user)
         combo = Combination.objects.create(
             participant=participant,
             horse=horse,

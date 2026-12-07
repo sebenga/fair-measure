@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, from, of, switchMap } from 'rxjs';
 
+import { compressImageForUpload } from './compress-image';
 import type { MediaAsset, UploadTarget } from './models';
 import { ApiService } from './api.service';
 
@@ -25,25 +26,30 @@ export class UploadService {
   private readonly api = inject(ApiService);
 
   upload({ file, competitionId, caption = '' }: UploadRequest): Observable<MediaAsset> {
-    const kind = file.type.startsWith('video/') ? 'video' : 'image';
-
-    return this.api
-      .requestUpload({
-        kind,
-        ...(competitionId ? { competition_id: competitionId } : {}),
-        filename: file.name,
-        content_type: file.type || 'application/octet-stream',
-        size_bytes: file.size,
-        caption,
-      })
-      .pipe(
-        switchMap((target) =>
-          from(this.putBytes(target, file)).pipe(
-            // Videos are finalised by the provider's webhook, not by the client.
-            switchMap(() => (kind === 'video' ? of(target.media_asset) : this.complete(target, file))),
-          ),
-        ),
-      );
+    return from(compressImageForUpload(file)).pipe(
+      switchMap((prepared) => {
+        const kind = prepared.type.startsWith('video/') ? 'video' : 'image';
+        return this.api
+          .requestUpload({
+            kind,
+            ...(competitionId ? { competition_id: competitionId } : {}),
+            filename: prepared.name,
+            content_type: prepared.type || 'application/octet-stream',
+            size_bytes: prepared.size,
+            caption,
+          })
+          .pipe(
+            switchMap((target) =>
+              from(this.putBytes(target, prepared)).pipe(
+                // Videos are finalised by the provider's webhook, not by the client.
+                switchMap(() =>
+                  kind === 'video' ? of(target.media_asset) : this.complete(target, prepared),
+                ),
+              ),
+            ),
+          );
+      }),
+    );
   }
 
   private async putBytes(target: UploadTarget, file: File): Promise<void> {

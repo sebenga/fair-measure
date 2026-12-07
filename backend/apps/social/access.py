@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from apps.core.permissions import role_in
+from apps.core.permissions import Role, role_in
 
 
 def takes_part(competition: Any, user: Any) -> bool:
     """Members, plus anyone who plays in it: a participant's manager or a rostered player.
 
     Reading a public feed needs none of this; posting, commenting and reacting do.
+    A viewer can read a private league and still cannot join the conversation.
     """
 
-    if role_in(competition, user) is not None:
+    role = role_in(competition, user)
+    if role is not None and role != Role.VIEWER:
         return True
     if not user or not user.is_authenticated or competition is None:
         return False

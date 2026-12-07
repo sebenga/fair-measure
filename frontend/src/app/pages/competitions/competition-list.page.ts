@@ -9,7 +9,7 @@ import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import {
-  AlertController,
+  ActionSheetController,
   IonBadge,
   IonButton,
   IonButtons,
@@ -77,9 +77,11 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
                 Games
               </ion-button>
             }
-            <ion-button type="button" routerLink="/tabs/competitions/new" routerDirection="forward">
-              <ion-icon slot="icon-only" name="add-outline" aria-label="New competition" />
-            </ion-button>
+            @if (hasOwnLeagues()) {
+              <ion-button type="button" routerLink="/tabs/competitions/new" [queryParams]="{ entry: 'my_leagues' }" routerDirection="forward">
+                <ion-icon slot="icon-only" name="add-outline" aria-label="New competition" />
+              </ion-button>
+            }
           } @else {
             <ion-button type="button" routerLink="/login">Sign in</ion-button>
           }
@@ -93,7 +95,7 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
       </ion-refresher>
 
       <div class="page-body">
-        @if (loading() || error() || competitions().length === 0) {
+        @if (!auth.isAuthenticated() && (loading() || error() || competitions().length === 0)) {
           <ng-container [ngTemplateOutlet]="createBanner" />
         }
         @for (invite of competitionInvites.pending(); track invite.id) {
@@ -156,18 +158,25 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
           <p>{{ error() }}</p>
           <ion-button fill="clear" (click)="load()">Try again</ion-button>
         </div>
-      } @else if (competitions().length === 0) {
+      } @else if (listIsEmpty()) {
+        <a class="sample-pin" href="/tabs/competitions/sample" target="_blank" rel="noopener">
+          Not sure yet? Look inside a finished league →
+        </a>
         <div class="fm-empty">
           <ion-icon name="trophy-outline" aria-hidden="true" />
-          <h3>{{ auth.isAuthenticated() ? 'No competitions yet' : 'No featured leagues yet' }}</h3>
+          <h3>No competitions yet</h3>
+          <p>Free for community leagues. No team limit, no card.</p>
+          <ion-button type="button" routerLink="/tabs/competitions/new" [queryParams]="{ entry: 'my_leagues' }" routerDirection="forward">
+            Create a competition
+          </ion-button>
+        </div>
+      } @else if (competitions().length === 0 && deleted().length === 0) {
+        <div class="fm-empty">
+          <ion-icon name="trophy-outline" aria-hidden="true" />
+          <h3>No featured leagues yet</h3>
           <p>
-            @if (auth.isAuthenticated()) {
-              A league can hold several competitions — an official sport, or one
-              with scoring you define. Create one from the banner above.
-            } @else {
-              Public leagues appear here once organisers feature them. Open one to see the
-              table, fixtures and feed — no account needed.
-            }
+            Public leagues appear here once organisers feature them. Open one to see the
+            table, fixtures and feed — no account needed.
           </p>
         </div>
       } @else {
@@ -175,9 +184,9 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
           <fm-competition-card
             [style.--i]="index"
             [competition]="competition"
-            [canDelete]="competition.my_role === 'owner'"
+            [showMenu]="true"
             (open)="openCompetition(competition.id)"
-            (deleteClick)="confirmDelete(competition)"
+            (menuClick)="openMenu(competition)"
           />
         }
 
@@ -202,15 +211,33 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
                 <fm-competition-card
                   [style.--i]="index"
                   [competition]="competition"
-                  [canDelete]="competition.my_role === 'owner'"
+                  [showMenu]="true"
                   (open)="openCompetition(competition.id)"
-                  (deleteClick)="confirmDelete(competition)"
+                  (menuClick)="openMenu(competition)"
                 />
               }
             } @else {
               <p class="demo-hidden">
                 Demos stay on this page until they expire. Tap Show to open them again.
               </p>
+            }
+          </div>
+        }
+
+        @if (deleted().length > 0) {
+          <div class="deleted-section">
+            <p class="demo-eyebrow">Deleted</p>
+            <h3>Restore a competition</h3>
+            <p class="demo-hidden">
+              These are hidden from My leagues. Scores, fixtures and the feed are still kept.
+            </p>
+            @for (competition of deleted(); track competition.id) {
+              <div class="deleted-row">
+                <span>{{ competition.name }}</span>
+                <ion-button size="small" fill="outline" type="button" (click)="restore(competition)">
+                  Restore
+                </ion-button>
+              </div>
             }
           </div>
         }
@@ -246,6 +273,7 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
             size="small"
             type="button"
             [routerLink]="auth.isAuthenticated() ? '/tabs/competitions/new' : '/register'"
+            [queryParams]="auth.isAuthenticated() ? { entry: 'my_leagues' } : null"
             routerDirection="forward"
           >
             {{ auth.isAuthenticated() ? 'Create a competition' : 'Create an account' }}
@@ -253,11 +281,12 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
         </fm-page-hero>
       </ng-template>
 
-      @if (auth.isAuthenticated()) {
+      @if (auth.isAuthenticated() && hasOwnLeagues()) {
       <ion-fab slot="fixed" vertical="bottom" horizontal="end">
         <ion-fab-button
           type="button"
           routerLink="/tabs/competitions/new"
+          [queryParams]="{ entry: 'my_leagues' }"
           routerDirection="forward"
           aria-label="New competition"
         >
@@ -269,6 +298,22 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
   `,
   styles: [
     `
+      .sample-pin {
+        display: block;
+        margin: 16px 16px 0;
+        padding: 14px 16px;
+        border-radius: 14px;
+        background: color-mix(in srgb, var(--ion-color-primary) 12%, transparent);
+        color: var(--ion-color-primary, #12382c);
+        font-weight: 650;
+        line-height: 1.4;
+        text-decoration: none;
+      }
+
+      .fm-empty ion-button {
+        margin-top: 16px;
+      }
+
       .lede {
         margin: 16px 20px 4px;
         font-size: 0.82rem;
@@ -354,6 +399,32 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
         padding-top: 12px;
         padding-bottom: 12px;
       }
+
+      .deleted-section {
+        margin: 8px 16px 16px;
+        padding-top: 8px;
+      }
+
+      .deleted-section h3 {
+        margin: 2px 0 0;
+        font-size: 1rem;
+        font-weight: 650;
+      }
+
+      .deleted-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 8px 0;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--ion-color-step-50, #f4f5f8);
+      }
+
+      .deleted-row span {
+        font-weight: 650;
+      }
     `,
   ],
 })
@@ -362,10 +433,11 @@ export class CompetitionListPage {
   readonly auth = inject(AuthService);
   readonly releases = inject(ReleasesService);
   private readonly router = inject(Router);
-  private readonly alerts = inject(AlertController);
+  private readonly sheets = inject(ActionSheetController);
   private readonly toasts = inject(ToastController);
 
   readonly competitions = signal<Competition[]>([]);
+  readonly deleted = signal<Competition[]>([]);
   readonly competitionInvites = inject(InvitesService);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -382,6 +454,16 @@ export class CompetitionListPage {
     () =>
       this.realCompetitions().length +
       (this.showDemos() ? this.demoCompetitions().length : 0),
+  );
+  readonly hasOwnLeagues = computed(
+    () => this.competitions().length > 0 || this.deleted().length > 0,
+  );
+  readonly listIsEmpty = computed(
+    () =>
+      this.auth.isAuthenticated() &&
+      !this.loading() &&
+      !this.error() &&
+      !this.hasOwnLeagues(),
   );
 
   constructor() {
@@ -436,6 +518,7 @@ export class CompetitionListPage {
         this.loading.set(false);
       },
     });
+    this.loadDeleted();
   }
 
   refresh(event: RefresherCustomEvent): void {
@@ -447,6 +530,7 @@ export class CompetitionListPage {
       },
       error: () => void event.target.complete(),
     });
+    this.loadDeleted();
     this.competitionInvites.refresh();
   }
 
@@ -454,41 +538,73 @@ export class CompetitionListPage {
     void this.router.navigate(['/tabs/competitions', id]);
   }
 
-  async confirmDelete(competition: Competition): Promise<void> {
-    const alert = await this.alerts.create({
-      header: `Delete ${competition.name}?`,
-      message: competition.is_demo
-        ? 'This one-hour demo and everything in it will be removed.'
-        : 'Scoring, fixtures, and the feed are removed. This cannot be undone.',
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        { text: 'Delete', role: 'destructive' },
-      ],
-    });
-    await alert.present();
-
-    const { role } = await alert.onDidDismiss();
-    if (role !== 'destructive') {
-      return;
+  async openMenu(competition: Competition): Promise<void> {
+    const buttons: { text: string; role?: string; handler?: () => void }[] = [
+      { text: 'Share', handler: () => void this.share(competition) },
+    ];
+    if (competition.my_role === 'owner' || competition.my_role === 'admin') {
+      buttons.push({
+        text: 'Settings',
+        handler: () =>
+          void this.router.navigate(['/tabs/competitions', competition.id, 'setup']),
+      });
     }
+    if (competition.my_role === 'owner') {
+      buttons.push({
+        text: 'Delete',
+        role: 'destructive',
+        handler: () =>
+          void this.router.navigate(['/tabs/competitions', competition.id, 'setup'], {
+            queryParams: { section: 'danger' },
+          }),
+      });
+    }
+    buttons.push({ text: 'Cancel', role: 'cancel' });
+    const sheet = await this.sheets.create({ header: competition.name, buttons });
+    await sheet.present();
+  }
 
-    this.api.deleteCompetition(competition.id).subscribe({
+  restore(competition: Competition): void {
+    this.api.restoreCompetition(competition.id).subscribe({
       next: () => {
-        this.competitions.update((current) =>
-          current.filter((item) => item.id !== competition.id),
-        );
-        void this.toast(
-          competition.is_demo ? 'Demo deleted.' : 'Competition deleted.',
-          'success',
-        );
+        this.deleted.update((current) => current.filter((item) => item.id !== competition.id));
+        this.load(false);
+        void this.toast(`${competition.name} is back on My leagues.`, 'success');
       },
       error: (err: unknown) => {
-        void this.toast(
-          extractErrorMessage(err, 'Could not delete that competition.'),
-          'danger',
-        );
+        void this.toast(extractErrorMessage(err, 'Could not restore that competition.'), 'danger');
       },
     });
+  }
+
+  private loadDeleted(): void {
+    if (!this.auth.isAuthenticated()) {
+      this.deleted.set([]);
+      return;
+    }
+    this.api.listCompetitions({ deleted: true, page_size: 50 }).subscribe({
+      next: (page) => this.deleted.set(page.results),
+      error: () => this.deleted.set([]),
+    });
+  }
+
+  private async share(competition: Competition): Promise<void> {
+    const url = `${location.origin}/tabs/competitions/${competition.id}`;
+    const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> };
+    if (typeof nav.share === 'function') {
+      try {
+        await nav.share({ title: competition.name, url });
+        return;
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      void this.toast('Link copied.', 'success');
+    } catch {
+      void this.toast(url, 'medium');
+    }
   }
 
   private async toast(message: string, color: string): Promise<void> {
