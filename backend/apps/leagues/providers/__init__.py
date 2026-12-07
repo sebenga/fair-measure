@@ -9,6 +9,7 @@ from .base import (
     ProviderBudgetExceeded,
     ProviderError,
     ProviderNotConfigured,
+    ProviderPlanRestricted,
     ProviderRateLimited,
 )
 
@@ -17,6 +18,7 @@ __all__ = [
     "ProviderBudgetExceeded",
     "ProviderError",
     "ProviderNotConfigured",
+    "ProviderPlanRestricted",
     "ProviderRateLimited",
     "get_provider",
 ]

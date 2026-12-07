@@ -7,6 +7,7 @@ the on-demand refresh that fills a league the first time someone opens it.
 from __future__ import annotations
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.core.models import BaseModel
@@ -63,14 +64,34 @@ class FootballLeague(BaseModel):
             models.Index(fields=["name"]),
         ]
 
+    def clean(self) -> None:
+        super().clean()
+        if self.provider_id is None:
+            return
+        provider = (self.provider or "api-football").strip() or "api-football"
+        clash = (
+            type(self)
+            .objects.filter(provider=provider, provider_id=self.provider_id)
+            .exclude(pk=self.pk)
+            .only("name")
+            .first()
+        )
+        if clash is not None:
+            raise ValidationError(
+                {
+                    "provider_id": (
+                        f"Provider id {self.provider_id} is already used by {clash.name}. "
+                        "Leave this blank, or enter the id for this competition only."
+                    )
+                }
+            )
+
     def __str__(self) -> str:
         return self.name
 
 
 class FootballSeason(BaseModel):
-    league = models.ForeignKey(
-        FootballLeague, on_delete=models.CASCADE, related_name="seasons"
-    )
+    league = models.ForeignKey(FootballLeague, on_delete=models.CASCADE, related_name="seasons")
     year = models.PositiveSmallIntegerField()
     start = models.DateField(null=True, blank=True)
     end = models.DateField(null=True, blank=True)
@@ -113,12 +134,8 @@ class FootballTeam(BaseModel):
 class LeagueTeam(BaseModel):
     """A team that takes part in a league for one season."""
 
-    league = models.ForeignKey(
-        FootballLeague, on_delete=models.CASCADE, related_name="memberships"
-    )
-    team = models.ForeignKey(
-        FootballTeam, on_delete=models.CASCADE, related_name="memberships"
-    )
+    league = models.ForeignKey(FootballLeague, on_delete=models.CASCADE, related_name="memberships")
+    team = models.ForeignKey(FootballTeam, on_delete=models.CASCADE, related_name="memberships")
     season_year = models.PositiveSmallIntegerField()
 
     class Meta:
@@ -132,9 +149,7 @@ class LeagueTeam(BaseModel):
 class FootballFixture(BaseModel):
     provider = models.CharField(max_length=32, default="api-football")
     provider_id = models.PositiveIntegerField()
-    league = models.ForeignKey(
-        FootballLeague, on_delete=models.CASCADE, related_name="fixtures"
-    )
+    league = models.ForeignKey(FootballLeague, on_delete=models.CASCADE, related_name="fixtures")
     season_year = models.PositiveSmallIntegerField()
     home_team = models.ForeignKey(
         FootballTeam, on_delete=models.CASCADE, related_name="home_fixtures"
@@ -189,9 +204,7 @@ class FixtureEvent(BaseModel):
         VAR = "var", "VAR"
         OTHER = "other", "Other"
 
-    fixture = models.ForeignKey(
-        FootballFixture, on_delete=models.CASCADE, related_name="events"
-    )
+    fixture = models.ForeignKey(FootballFixture, on_delete=models.CASCADE, related_name="events")
     provider_index = models.PositiveSmallIntegerField(default=0)
     minute = models.PositiveSmallIntegerField(null=True, blank=True)
     extra = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -217,9 +230,7 @@ class FixtureEvent(BaseModel):
 
 
 class FixtureLineup(BaseModel):
-    fixture = models.ForeignKey(
-        FootballFixture, on_delete=models.CASCADE, related_name="lineups"
-    )
+    fixture = models.ForeignKey(FootballFixture, on_delete=models.CASCADE, related_name="lineups")
     team = models.ForeignKey(FootballTeam, on_delete=models.CASCADE, related_name="lineups")
     formation = models.CharField(max_length=20, blank=True)
     coach = models.CharField(max_length=120, blank=True)
@@ -233,9 +244,7 @@ class FixtureLineup(BaseModel):
 
 
 class StandingRow(BaseModel):
-    league = models.ForeignKey(
-        FootballLeague, on_delete=models.CASCADE, related_name="standings"
-    )
+    league = models.ForeignKey(FootballLeague, on_delete=models.CASCADE, related_name="standings")
     season_year = models.PositiveSmallIntegerField()
     team = models.ForeignKey(FootballTeam, on_delete=models.CASCADE, related_name="standings")
     group_name = models.CharField(max_length=80, blank=True)
@@ -261,9 +270,7 @@ class StandingRow(BaseModel):
 
 
 class TopScorer(BaseModel):
-    league = models.ForeignKey(
-        FootballLeague, on_delete=models.CASCADE, related_name="scorers"
-    )
+    league = models.ForeignKey(FootballLeague, on_delete=models.CASCADE, related_name="scorers")
     season_year = models.PositiveSmallIntegerField()
     team = models.ForeignKey(
         FootballTeam, null=True, blank=True, on_delete=models.SET_NULL, related_name="scorers"
@@ -311,9 +318,7 @@ class LeagueFollow(BaseModel):
         on_delete=models.CASCADE,
         related_name="football_league_follows",
     )
-    league = models.ForeignKey(
-        FootballLeague, on_delete=models.CASCADE, related_name="follows"
-    )
+    league = models.ForeignKey(FootballLeague, on_delete=models.CASCADE, related_name="follows")
 
     class Meta:
         constraints = [
@@ -336,9 +341,7 @@ class TeamFollow(BaseModel):
     team = models.ForeignKey(FootballTeam, on_delete=models.CASCADE, related_name="follows")
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=["user", "team"], name="uniq_team_follow")
-        ]
+        constraints = [models.UniqueConstraint(fields=["user", "team"], name="uniq_team_follow")]
         indexes = [models.Index(fields=["user"])]
 
     def __str__(self) -> str:
@@ -359,6 +362,25 @@ class ApiUsageDay(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.day}: {self.request_count}/{self.budget}"
+
+
+class ApiRateWindow(BaseModel):
+    """How many provider requests have been reserved in one clock minute.
+
+    One row per minute, shared by the website and every management command.
+    The free plan allows 10 requests a minute; `API_PER_MINUTE_LIMIT` is the
+    number Fair Measure will send.
+    """
+
+    bucket = models.PositiveBigIntegerField(unique=True)
+    request_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-bucket"]
+        verbose_name = "API rate window"
+
+    def __str__(self) -> str:
+        return f"{self.bucket}: {self.request_count}"
 
 
 class ProviderSyncState(BaseModel):

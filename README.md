@@ -229,7 +229,7 @@ cannot outlive its session.
 A Leagues tab (labelled Football until you sign in, so it is not confused with
 competitions you run yourself) reads the Betway Premiership and other featured
 competitions from our database. API-Football is called only by the backend.
-Setup, the Coolify schedule, and the daily request budget are in
+Setup, the Coolify schedule, and the daily and per-minute request budgets are in
 [docs/LEAGUES.md](docs/LEAGUES.md).
 
 ```bash

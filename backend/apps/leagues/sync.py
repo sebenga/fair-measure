@@ -11,7 +11,7 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -40,6 +40,7 @@ from apps.leagues.providers.base import (
     FixturePayload,
     LeaguePayload,
     ProviderError,
+    ProviderPlanRestricted,
     ScorerPayload,
     SquadPayload,
     StandingPayload,
@@ -48,6 +49,8 @@ from apps.leagues.providers.base import (
 from apps.leagues.status import ACTIVE, FINISHED, IN_PLAY, UPCOMING
 
 logger = logging.getLogger(__name__)
+
+_PLAN_BLOCK = timedelta(hours=24)
 
 
 def _provider():
@@ -84,7 +87,12 @@ def ensure_catalog() -> int:
 
 
 def resolve_featured(provider=None) -> dict:
-    """Fill provider ids by asking /leagues. Ids that are already set are left alone."""
+    """Fill provider ids by asking /leagues.
+
+    An id already stored on a league (including one set in admin) is left alone.
+    An id already held by another league, or assigned earlier in this run, is
+    skipped and the league stays blank.
+    """
 
     provider = provider if provider is not None else _provider()
     if provider is None:
@@ -97,6 +105,11 @@ def resolve_featured(provider=None) -> dict:
             missing.append(entry)
     resolved: list[str] = []
     unresolved: list[str] = []
+    claimed = set(
+        FootballLeague.objects.filter(
+            provider="api-football", provider_id__isnull=False
+        ).values_list("provider_id", flat=True)
+    )
 
     by_country: dict[str, list] = {}
     international: list = []
@@ -118,7 +131,7 @@ def resolve_featured(provider=None) -> dict:
             unresolved.extend(entry.key for entry in entries)
             continue
         for entry in entries:
-            _apply_match(entry, found, resolved, unresolved)
+            _apply_match(entry, found, resolved, unresolved, claimed)
 
     for entry in international:
         if remaining(reserve=live_reserve()) < 1:
@@ -130,12 +143,14 @@ def resolve_featured(provider=None) -> dict:
             logger.warning("League lookup for %s failed: %s", entry.key, exc)
             unresolved.append(entry.key)
             continue
-        _apply_match(entry, found, resolved, unresolved)
+        _apply_match(entry, found, resolved, unresolved, claimed)
 
     return {"resolved": resolved, "unresolved": unresolved}
 
 
-def _apply_match(entry, found, resolved: list[str], unresolved: list[str]) -> None:
+def _apply_match(
+    entry, found, resolved: list[str], unresolved: list[str], claimed: set[int]
+) -> None:
     match = pick_league(found, entry)
     if match is None:
         unresolved.append(entry.key)
@@ -146,16 +161,59 @@ def _apply_match(entry, found, resolved: list[str], unresolved: list[str]) -> No
         defaults={"name": entry.name, "featured": True, "priority": entry.priority},
     )
     if league.provider_id is not None:
+        claimed.add(league.provider_id)
         resolved.append(entry.key)
         return
-    _store_league_identity(league, match, provider_name="api-football")
+    if match.provider_id in claimed:
+        logger.warning(
+            "Provider id %s for %s is already assigned to another league; leaving it blank for admin.",
+            match.provider_id,
+            entry.key,
+        )
+        unresolved.append(entry.key)
+        return
+    if not _store_league_identity(league, match, provider_name="api-football"):
+        unresolved.append(entry.key)
+        return
+    claimed.add(match.provider_id)
     resolved.append(entry.key)
 
 
-def _store_league_identity(league: FootballLeague, payload: LeaguePayload, *, provider_name: str) -> None:
+def _provider_id_taken(provider_id: int, league: FootballLeague, *, provider_name: str) -> bool:
+    if not provider_id:
+        return False
+    return (
+        FootballLeague.objects.filter(provider=provider_name, provider_id=provider_id)
+        .exclude(pk=league.pk)
+        .exists()
+    )
+
+
+def _store_league_identity(
+    league: FootballLeague, payload: LeaguePayload, *, provider_name: str
+) -> bool:
+    """Store the provider id, logo and seasons. Return False when the id is left blank.
+
+    An id that was already set (for example by hand in admin) is not replaced.
+    An id held by another league is not written, so the unique constraint cannot
+    abort the seed.
+    """
+
+    if league.provider_id not in (None, payload.provider_id):
+        logger.info("Keeping provider id %s on %s.", league.provider_id, league.catalog_key)
+        return False
+    assigning = league.provider_id is None
+    if assigning and _provider_id_taken(payload.provider_id, league, provider_name=provider_name):
+        logger.warning(
+            "Provider id %s is already used; leaving %s blank for admin.",
+            payload.provider_id,
+            league.catalog_key or payload.name,
+        )
+        return False
     # Keep the curated name. The provider id, logo and seasons are what we did not know.
     league.provider = provider_name
-    league.provider_id = payload.provider_id
+    if assigning:
+        league.provider_id = payload.provider_id
     if payload.logo_url:
         league.logo_url = payload.logo_url
     if payload.country and not league.country:
@@ -167,16 +225,32 @@ def _store_league_identity(league: FootballLeague, payload: LeaguePayload, *, pr
         current = max(payload.seasons, key=lambda season: season.year)
     if current is not None:
         league.current_season = current.year
-    league.save()
+    try:
+        with transaction.atomic():
+            league.save()
+    except IntegrityError:
+        logger.warning(
+            "Provider id %s collided while saving %s; leaving it blank for admin.",
+            payload.provider_id,
+            league.catalog_key or payload.name,
+        )
+        if league.pk:
+            league.refresh_from_db()
+        else:
+            league.provider_id = None
+        return False
     for season in payload.seasons:
         FootballSeason.objects.update_or_create(
             league=league,
             year=season.year,
             defaults={"start": season.start, "end": season.end, "is_current": season.current},
         )
+    return True
 
 
-def upsert_team(payload: TeamPayload, *, provider_name: str = "api-football") -> FootballTeam | None:
+def upsert_team(
+    payload: TeamPayload, *, provider_name: str = "api-football"
+) -> FootballTeam | None:
     if not payload.provider_id:
         return None
     team, _ = FootballTeam.objects.update_or_create(
@@ -194,13 +268,20 @@ def upsert_team(payload: TeamPayload, *, provider_name: str = "api-football") ->
     return team
 
 
-def upsert_league_payload(payload: LeaguePayload, *, provider_name: str = "api-football") -> FootballLeague:
+def upsert_league_payload(
+    payload: LeaguePayload, *, provider_name: str = "api-football"
+) -> FootballLeague:
     """Cache a league a user searched for. Featured rows keep their catalog name."""
 
-    league = FootballLeague.objects.filter(provider=provider_name, provider_id=payload.provider_id).first()
+    league = FootballLeague.objects.filter(
+        provider=provider_name, provider_id=payload.provider_id
+    ).first()
     if league is None:
         for entry in FEATURED:
-            if pick_league([payload], entry) and pick_league([payload], entry).provider_id == payload.provider_id:
+            if (
+                pick_league([payload], entry)
+                and pick_league([payload], entry).provider_id == payload.provider_id
+            ):
                 league = FootballLeague.objects.filter(catalog_key=entry.key).first()
                 if league and league.provider_id in (None, payload.provider_id):
                     break
@@ -214,7 +295,11 @@ def upsert_league_payload(payload: LeaguePayload, *, provider_name: str = "api-f
             featured=False,
             priority=200,
         )
-    _store_league_identity(league, payload, provider_name=provider_name)
+    if not _store_league_identity(league, payload, provider_name=provider_name):
+        owner = FootballLeague.objects.filter(
+            provider=provider_name, provider_id=payload.provider_id
+        ).first()
+        return owner or league
     if not league.featured:
         league.name = payload.name or league.name
         league.region = region_for_country(payload.country or league.country)
@@ -227,10 +312,16 @@ def sync_teams(league: FootballLeague, provider=None) -> int:
     provider = provider if provider is not None else _provider()
     if provider is None or not league.provider_id or not league.current_season:
         return 0
+    if _skip_plan_block("teams", league, league.current_season):
+        return 0
     if remaining(reserve=live_reserve()) < 1:
         return 0
     try:
         payloads = provider.teams(league.provider_id, league.current_season)
+    except ProviderPlanRestricted as exc:
+        _remember_plan_block("teams", league.provider_id, league.current_season, str(exc))
+        logger.warning("Team list is not on this plan for %s: %s", league.name, exc)
+        return 0
     except ProviderError as exc:
         logger.warning("Team sync failed for %s: %s", league.name, exc)
         return 0
@@ -253,21 +344,35 @@ def sync_catalog(provider=None) -> dict:
 
     ensure_catalog()
     provider = provider if provider is not None else _provider()
-    resolved = resolve_featured(provider) if provider else {"resolved": [], "unresolved": [], "skipped": "not_configured"}
+    resolved = (
+        resolve_featured(provider)
+        if provider
+        else {"resolved": [], "unresolved": [], "skipped": "not_configured"}
+    )
     teams = 0
     if provider is not None:
         for league in FootballLeague.objects.filter(featured=True, provider_id__isnull=False):
             if remaining(reserve=live_reserve()) < 1:
                 break
             teams += sync_teams(league, provider)
-    _mark_ran("catalog", {"teams": teams, **{key: resolved.get(key) for key in ("resolved", "unresolved", "skipped")}})
+    _mark_ran(
+        "catalog",
+        {
+            "teams": teams,
+            **{key: resolved.get(key) for key in ("resolved", "unresolved", "skipped")},
+        },
+    )
     return {"teams": teams, **resolved}
 
 
-def upsert_fixture(payload: FixturePayload, *, provider_name: str = "api-football", notify: bool = False) -> FootballFixture | None:
+def upsert_fixture(
+    payload: FixturePayload, *, provider_name: str = "api-football", notify: bool = False
+) -> FootballFixture | None:
     if not payload.provider_id or payload.kickoff is None:
         return None
-    league = FootballLeague.objects.filter(provider=provider_name, provider_id=payload.league_provider_id).first()
+    league = FootballLeague.objects.filter(
+        provider=provider_name, provider_id=payload.league_provider_id
+    ).first()
     if league is None:
         return None
     home = upsert_team(payload.home, provider_name=provider_name)
@@ -370,7 +475,9 @@ def sync_fixtures_by_dates(days: list, provider=None) -> int:
     if provider is None:
         return 0
     known = set(
-        FootballLeague.objects.filter(provider_id__isnull=False).values_list("provider_id", flat=True)
+        FootballLeague.objects.filter(provider_id__isnull=False).values_list(
+            "provider_id", flat=True
+        )
     )
     stored = 0
     for day in days:
@@ -430,10 +537,16 @@ def sync_standings(league: FootballLeague, provider=None) -> int:
     season = league.current_season
     if provider is None or not league.provider_id or not season:
         return 0
+    if _skip_plan_block("standings", league, season):
+        return 0
     if remaining(reserve=live_reserve()) < 1:
         return 0
     try:
         rows = provider.standings(league.provider_id, season)
+    except ProviderPlanRestricted as exc:
+        _remember_plan_block("standings", league.provider_id, season, str(exc))
+        logger.warning("Standings are not on this plan for %s: %s", league.name, exc)
+        return -1
     except ProviderError as exc:
         logger.warning("Standings sync failed for %s: %s", league.name, exc)
         return -1
@@ -448,10 +561,16 @@ def sync_scorers(league: FootballLeague, provider=None) -> int:
     season = league.current_season
     if provider is None or not league.provider_id or not season:
         return 0
+    if _skip_plan_block("scorers", league, season):
+        return 0
     if remaining(reserve=live_reserve()) < 1:
         return 0
     try:
         rows = provider.top_scorers(league.provider_id, season)
+    except ProviderPlanRestricted as exc:
+        _remember_plan_block("scorers", league.provider_id, season, str(exc))
+        logger.warning("Top scorers are not on this plan for %s: %s", league.name, exc)
+        return -1
     except ProviderError as exc:
         logger.warning("Scorer sync failed for %s: %s", league.name, exc)
         return -1
@@ -534,10 +653,14 @@ def sync_featured_fixtures(provider=None) -> dict:
     days = [today + timedelta(days=offset) for offset in (-1, 0, 1, 2)]
     fixtures = sync_fixtures_by_dates(days, provider)
     standings = 0
-    for league in FootballLeague.objects.filter(featured=True, provider_id__isnull=False).order_by("priority"):
+    for league in FootballLeague.objects.filter(featured=True, provider_id__isnull=False).order_by(
+        "priority"
+    ):
         if remaining(reserve=live_reserve()) < 1:
             break
-        stale = league.last_synced_at is None or timezone.now() - league.last_synced_at > timedelta(hours=12)
+        stale = league.last_synced_at is None or timezone.now() - league.last_synced_at > timedelta(
+            hours=12
+        )
         played_recently = league.fixtures.filter(
             status__in=FINISHED,
             kickoff__gte=timezone.now() - timedelta(days=2),
@@ -566,8 +689,11 @@ def matches_worth_polling():
         kickoff__lte=now + timedelta(minutes=15),
         status__in=ACTIVE,
     )
-    tracked = Q(league__featured=True) | Q(league_id__in=followed_leagues) | Q(home_team_id__in=followed_teams) | Q(
-        away_team_id__in=followed_teams
+    tracked = (
+        Q(league__featured=True)
+        | Q(league_id__in=followed_leagues)
+        | Q(home_team_id__in=followed_teams)
+        | Q(away_team_id__in=followed_teams)
     )
     live = FootballFixture.objects.filter(status__in=IN_PLAY).filter(tracked)
     return (window.filter(tracked) | live).distinct()
@@ -584,11 +710,17 @@ def sync_live(provider=None) -> dict:
         return {"skipped": "nothing_in_play", "updated": 0}
     state = ProviderSyncState.objects.filter(key="live").first()
     interval = int(getattr(settings, "LIVE_POLL_SECONDS", 300))
-    if state and state.ran_at and timezone.now() - state.ran_at < timedelta(seconds=max(15, interval)):
+    if (
+        state
+        and state.ran_at
+        and timezone.now() - state.ran_at < timedelta(seconds=max(15, interval))
+    ):
         return {"skipped": "poll_interval", "updated": 0}
     if remaining() < 1:
         return {"skipped": "budget", "updated": 0}
-    provider_ids = [fixture.provider_id for fixture in candidates if fixture.provider == "api-football"][:20]
+    provider_ids = [
+        fixture.provider_id for fixture in candidates if fixture.provider == "api-football"
+    ][:20]
     if not provider_ids:
         return {"skipped": "nothing_in_play", "updated": 0}
     try:
@@ -609,7 +741,11 @@ def sync_live(provider=None) -> dict:
 def refresh_league_if_stale(league: FootballLeague, provider=None) -> dict:
     """On-demand fill for a league page. Fresh cache, a missing key, or a low budget skips the call."""
 
-    if league.last_synced_at and timezone.now() - league.last_synced_at < cache_ttl() and league.fixtures.exists():
+    if (
+        league.last_synced_at
+        and timezone.now() - league.last_synced_at < cache_ttl()
+        and league.fixtures.exists()
+    ):
         return {"refreshed": False, "stale": False, "notice": ""}
     provider = provider if provider is not None else _provider()
     if provider is None or league.provider != "api-football" or not league.provider_id:
@@ -647,7 +783,9 @@ def refresh_league_if_stale(league: FootballLeague, provider=None) -> dict:
 def refresh_fixture_if_stale(fixture: FootballFixture, provider=None) -> dict:
     if fixture.provider != "api-football":
         return {"refreshed": False, "notice": ""}
-    fresh = fixture.events_synced_at and timezone.now() - fixture.events_synced_at < timedelta(minutes=10)
+    fresh = fixture.events_synced_at and timezone.now() - fixture.events_synced_at < timedelta(
+        minutes=10
+    )
     if fresh or fixture.status in UPCOMING:
         return {"refreshed": False, "notice": ""}
     provider = provider if provider is not None else _provider()
@@ -691,6 +829,43 @@ def _saved_notice(league: FootballLeague) -> str:
     return "Showing saved data."
 
 
+def _plan_key(endpoint: str, provider_id: int, season: int) -> str:
+    return f"plan:{endpoint}:{provider_id}:{season}"[:40]
+
+
+def _plan_blocked(endpoint: str, provider_id: int, season: int) -> bool:
+    state = ProviderSyncState.objects.filter(key=_plan_key(endpoint, provider_id, season)).first()
+    if state is None or state.ran_at is None:
+        return False
+    return timezone.now() - state.ran_at < _PLAN_BLOCK
+
+
+def _skip_plan_block(endpoint: str, league: FootballLeague, season: int) -> bool:
+    if not _plan_blocked(endpoint, league.provider_id, season):
+        return False
+    logger.info(
+        "Skipping %s for %s %s; this plan refused it within the last 24 hours.",
+        endpoint,
+        league.name,
+        season,
+    )
+    return True
+
+
+def _remember_plan_block(endpoint: str, provider_id: int, season: int, message: str) -> None:
+    ProviderSyncState.objects.update_or_create(
+        key=_plan_key(endpoint, provider_id, season),
+        defaults={
+            "ran_at": timezone.now(),
+            "detail": {
+                "endpoint": endpoint,
+                "season": season,
+                "reason": (message or "")[:300],
+            },
+        },
+    )
+
+
 def _mark_ran(key: str, detail: dict) -> None:
     ProviderSyncState.objects.update_or_create(
         key=key,
@@ -705,7 +880,8 @@ def _notify_changes(fixture: FootballFixture, before: dict) -> None:
 
     User = get_user_model()
     users = User.objects.filter(
-        Q(football_team_follows__team=fixture.home_team) | Q(football_team_follows__team=fixture.away_team)
+        Q(football_team_follows__team=fixture.home_team)
+        | Q(football_team_follows__team=fixture.away_team)
     ).distinct()
     if not users:
         return
@@ -757,9 +933,7 @@ def _scoreline(fixture: FootballFixture) -> str:
 
 
 def _latest_scorer(fixture: FootballFixture) -> str:
-    event = (
-        fixture.events.filter(kind=FixtureEvent.Kind.GOAL).order_by("-provider_index").first()
-    )
+    event = fixture.events.filter(kind=FixtureEvent.Kind.GOAL).order_by("-provider_index").first()
     if event is None or not event.player_name:
         return ""
     minute = f"{event.minute}'" if event.minute is not None else ""

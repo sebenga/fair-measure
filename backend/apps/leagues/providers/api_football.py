@@ -9,6 +9,7 @@ from typing import Any
 import requests
 
 from apps.leagues.budget import consume
+from apps.leagues.throttle import acquire, exhaust_window, note_remaining, read_remaining
 
 from .base import (
     EventPayload,
@@ -17,6 +18,7 @@ from .base import (
     LineupPayload,
     LineupPlayer,
     ProviderError,
+    ProviderPlanRestricted,
     ProviderRateLimited,
     ScorerPayload,
     SeasonPayload,
@@ -61,7 +63,9 @@ class ApiFootballProvider:
         # One request covers the matches we already track. The free plan bills per
         # request, not per id, and the id list stays short (a matchday, not the world).
         joined = "-".join(str(item) for item in provider_ids[:20])
-        return [parse_fixture(item) for item in self._pages("/fixtures", {"ids": joined}, max_pages=1)]
+        return [
+            parse_fixture(item) for item in self._pages("/fixtures", {"ids": joined}, max_pages=1)
+        ]
 
     def fixtures_for_league(
         self, league_id: int, season: int, *, next_n: int | None = None, last_n: int | None = None
@@ -104,6 +108,9 @@ class ApiFootballProvider:
         return rows
 
     def _get(self, path: str, params: dict[str, Any]) -> dict:
+        # Pace first, then count. A full minute must not sleep inside a web
+        # request, and it must not spend a daily-budget slot on a call we skip.
+        acquire(path)
         # Count the request before it leaves, so a parallel caller cannot slip past the cap.
         consume(path)
         try:
@@ -115,21 +122,88 @@ class ApiFootballProvider:
             )
         except requests.RequestException as exc:
             raise ProviderError("Could not reach API-Football.") from exc
+        remaining = read_remaining(getattr(response, "headers", None))
         if response.status_code == 429:
+            exhaust_window()
             raise ProviderRateLimited("API-Football rate limit.")
         if response.status_code >= 400:
             raise ProviderError(f"API-Football returned HTTP {response.status_code}.")
+        note_remaining(remaining)
         try:
             payload = response.json()
         except ValueError as exc:
             raise ProviderError("API-Football returned a response that was not JSON.") from exc
         errors = payload.get("errors") or []
-        if errors and errors != []:
-            text = errors if isinstance(errors, str) else str(errors)
-            if "limit" in text.lower() or "rate" in text.lower():
+        if errors and errors != [] and errors != {}:
+            text = _errors_text(errors)
+            # Plan first: a free-plan season error can mention "limit" without being a 429.
+            # An errors payload keyed rateLimit is a rate limit even when the wording varies.
+            if _is_plan_restriction(errors, text) and not _is_explicit_rate_limit(errors, text):
+                raise ProviderPlanRestricted(text)
+            if _is_explicit_rate_limit(errors, text) or _mentions_limit(text):
+                # Their window is spent. Do not send the next call this minute.
+                exhaust_window()
                 raise ProviderRateLimited(text)
             raise ProviderError(text)
         return payload
+
+
+def _errors_text(errors: Any) -> str:
+    if isinstance(errors, str):
+        return errors
+    if isinstance(errors, dict):
+        parts = []
+        for key, value in errors.items():
+            if isinstance(value, (list, tuple)):
+                value = " ".join(str(item) for item in value)
+            parts.append(f"{key}: {value}")
+        return "; ".join(parts)
+    return str(errors)
+
+
+def _is_explicit_rate_limit(errors: Any, text: str) -> bool:
+    """True when the payload itself says rateLimit, not merely that a plan has limits."""
+
+    if isinstance(errors, dict):
+        for key in errors:
+            token = "".join(ch for ch in str(key).lower() if ch.isalnum())
+            if token in {"ratelimit", "rate"}:
+                return True
+    compact = "".join(ch for ch in text.lower() if ch.isalnum())
+    return "ratelimit" in compact
+
+
+def _mentions_limit(text: str) -> bool:
+    lowered = text.lower()
+    return "limit" in lowered or "rate" in lowered
+
+
+def _is_plan_restriction(errors: Any, text: str) -> bool:
+    """Free-plan replies that refuse a season or an endpoint. Paid plans do not send these."""
+
+    lowered = text.lower()
+    phrases = (
+        "free plan",
+        "your plan",
+        "upgrade your plan",
+        "do not have access",
+        "does not have access",
+        "don't have access",
+        "not have access",
+        "not included in your",
+        "not available for your",
+    )
+    if any(phrase in lowered for phrase in phrases):
+        return True
+    if isinstance(errors, dict):
+        keys = {str(key).lower() for key in errors}
+        if "plan" in keys:
+            return True
+        if "season" in keys and any(
+            word in lowered for word in ("access", "plan", "upgrade", "try with", "try from")
+        ):
+            return True
+    return False
 
 
 def parse_league(item: dict) -> LeaguePayload:
@@ -302,7 +376,11 @@ def parse_scorer(item: dict, rank: int) -> ScorerPayload:
         rank=rank,
         goals=int(goals.get("total") or 0),
         assists=_int(goals.get("assists")),
-        appearances=_int(games.get("appearences") if games.get("appearences") is not None else games.get("appearances")),
+        appearances=_int(
+            games.get("appearences")
+            if games.get("appearences") is not None
+            else games.get("appearances")
+        ),
         position=str(games.get("position") or ""),
     )
 

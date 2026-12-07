@@ -2,19 +2,19 @@
 
     python manage.py seed_football_leagues
 
-League ids are not hard-coded. With API_FOOTBALL_KEY set, this asks API-Football
-/leagues and stores an id only when one result is the clear match. Re-running
-does not overwrite an id or a name you changed in admin. With no key, the rows
-are saved and the command tells you to run it again later.
+With API_FOOTBALL_KEY set, this asks API-Football /leagues. South African
+competitions prefer the provider's own names (Premier Soccer League, 1st
+Division, Cup, League Cup, 8 Cup, Diski Challenge). An id already stored, or
+already held by another league, is not overwritten. Re-running does not replace
+a name you changed in admin. With no key, the rows are saved and the command
+tells you to run it again later.
 """
 
-from django.core.management.base import BaseCommand
-
-from apps.leagues.management.commands._help import COOLIFY
+from apps.leagues.management.commands._help import COOLIFY, FootballCommand
 from apps.leagues.sync import ensure_catalog, resolve_featured
 
 
-class Command(BaseCommand):
+class Command(FootballCommand):
     help = "Seed featured football leagues and resolve their provider ids."
 
     def handle(self, *args, **options):

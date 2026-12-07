@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    ApiRateWindow,
     ApiUsageDay,
     FootballFixture,
     FootballLeague,
@@ -56,7 +57,15 @@ class LeagueTeamAdmin(admin.ModelAdmin):
 
 @admin.register(FootballFixture)
 class FootballFixtureAdmin(admin.ModelAdmin):
-    list_display = ("__str__", "league", "kickoff", "status", "home_score", "away_score", "last_synced_at")
+    list_display = (
+        "__str__",
+        "league",
+        "kickoff",
+        "status",
+        "home_score",
+        "away_score",
+        "last_synced_at",
+    )
     list_filter = ("status", "league")
     search_fields = ("home_team__name", "away_team__name", "league__name")
     date_hierarchy = "kickoff"
@@ -100,6 +109,15 @@ class TeamFollowAdmin(admin.ModelAdmin):
 class ApiUsageDayAdmin(admin.ModelAdmin):
     list_display = ("day", "request_count", "budget", "last_path", "updated_at")
     readonly_fields = ("day", "request_count", "budget", "last_path", "created_at", "updated_at")
+
+    def has_add_permission(self, request) -> bool:
+        return False
+
+
+@admin.register(ApiRateWindow)
+class ApiRateWindowAdmin(admin.ModelAdmin):
+    list_display = ("bucket", "request_count", "updated_at")
+    readonly_fields = ("bucket", "request_count", "created_at", "updated_at")
 
     def has_add_permission(self, request) -> bool:
         return False

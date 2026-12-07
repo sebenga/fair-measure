@@ -1,7 +1,10 @@
 """Featured leagues and the rules for matching them to a provider response.
 
-Provider ids are not stored here. `seed_football_leagues` asks the provider
-which id belongs to each name, and refuses to pick when two results tie.
+Provider ids are not the source of truth here. `seed_football_leagues` asks the
+provider which row belongs to each competition. South African cups are matched
+on API-Football's own names first (see `provider_name` and `known_provider_id`),
+because "Cup" is Nedbank and "League Cup" is the Carling Knockout. An id already
+used by another league is left blank. Two tied results are still left unresolved.
 """
 
 from __future__ import annotations
@@ -24,10 +27,17 @@ class CatalogEntry:
     priority: int
     alt_names: tuple[str, ...] = ()
     optional: bool = False
+    # API-Football's name when the sponsor name we show is different.
+    provider_name: str = ""
+    # Preferred id when that row is in the provider response. Not written if absent.
+    known_provider_id: int | None = None
 
     @property
     def names(self) -> tuple[str, ...]:
-        return (self.name, self.search, *self.alt_names)
+        aliases = (self.name, self.search, *self.alt_names)
+        if self.provider_name:
+            return (*aliases, self.provider_name)
+        return aliases
 
 
 # South African football first, then the rest of Africa, then the global game.
@@ -42,6 +52,8 @@ FEATURED: tuple[CatalogEntry, ...] = (
         "league",
         1,
         ("Premier Soccer League", "DStv Premiership", "PSL"),
+        provider_name="Premier Soccer League",
+        known_provider_id=288,
     ),
     CatalogEntry(
         "motsepe",
@@ -52,7 +64,9 @@ FEATURED: tuple[CatalogEntry, ...] = (
         "south_africa",
         "league",
         2,
-        ("National First Division", "First Division"),
+        ("National First Division", "First Division", "1st Division"),
+        provider_name="1st Division",
+        known_provider_id=289,
     ),
     CatalogEntry(
         "nedbank",
@@ -63,6 +77,8 @@ FEATURED: tuple[CatalogEntry, ...] = (
         "south_africa",
         "cup",
         3,
+        provider_name="Cup",
+        known_provider_id=507,
     ),
     CatalogEntry(
         "carling",
@@ -73,7 +89,9 @@ FEATURED: tuple[CatalogEntry, ...] = (
         "south_africa",
         "cup",
         4,
-        ("Carling Black Label Cup", "Telkom Knockout"),
+        ("Carling Black Label Cup", "Telkom Knockout", "League Cup"),
+        provider_name="League Cup",
+        known_provider_id=508,
     ),
     CatalogEntry(
         "mtn8",
@@ -84,7 +102,9 @@ FEATURED: tuple[CatalogEntry, ...] = (
         "south_africa",
         "cup",
         5,
-        ("MTN 8",),
+        ("MTN 8", "8 Cup"),
+        provider_name="8 Cup",
+        known_provider_id=509,
     ),
     CatalogEntry(
         "diski",
@@ -97,6 +117,8 @@ FEATURED: tuple[CatalogEntry, ...] = (
         6,
         ("DStv Diski Challenge", "Diski"),
         optional=True,
+        provider_name="Diski Challenge",
+        known_provider_id=734,
     ),
     CatalogEntry(
         "caf-cl",
@@ -288,29 +310,48 @@ def norm(value: str) -> str:
     return _WORD.sub(" ", (value or "").lower()).strip()
 
 
+def _country_ok(candidate: LeaguePayload, entry: CatalogEntry) -> bool:
+    country = norm(entry.country)
+    candidate_country = norm(candidate.country)
+    if country and country != "world" and candidate_country:
+        if country not in candidate_country and candidate_country not in country:
+            return False
+    return True
+
+
 def pick_league(candidates: list[LeaguePayload], entry: CatalogEntry) -> LeaguePayload | None:
     """Choose one provider league, or none when the result is ambiguous.
 
-    An exact name always beats a partial one. Two exact matches are left
-    unresolved so a later run, or an admin, can set the id on purpose.
+    A known API-Football id wins when that row is in the response. Otherwise an
+    exact name (including `provider_name`) beats a partial one. A short name
+    such as "Cup" matches only when it is exact, so it cannot also claim the
+    Carling Knockout. Two exact matches are left unresolved.
     """
+
+    eligible = [candidate for candidate in candidates if _country_ok(candidate, entry)]
+    if entry.known_provider_id:
+        for candidate in eligible:
+            if candidate.provider_id == entry.known_provider_id:
+                return candidate
 
     wanted = {norm(name) for name in entry.names if norm(name)}
     search = norm(entry.search)
-    country = norm(entry.country)
+    provider_name = norm(entry.provider_name)
     scored: list[tuple[int, LeaguePayload]] = []
-    for candidate in candidates:
-        candidate_country = norm(candidate.country)
-        if country and country != "world" and candidate_country:
-            if country not in candidate_country and candidate_country not in country:
-                continue
+    for candidate in eligible:
         name = norm(candidate.name)
-        if name in wanted or name == search:
+        if provider_name and name == provider_name:
+            score = 200
+        elif name in wanted or name == search:
             score = 100
-        elif search and (search in name or name in search) and len(search) > 4:
+        elif search and len(search) > 4 and len(name) > 4 and (search in name or name in search):
             score = 50
         else:
-            contained = [item for item in wanted if len(item) > 4 and (item in name or name in item)]
+            contained = [
+                item
+                for item in wanted
+                if len(item) > 4 and len(name) > 4 and (item in name or name in item)
+            ]
             if not contained:
                 continue
             score = 40

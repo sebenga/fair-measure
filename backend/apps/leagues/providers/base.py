@@ -16,7 +16,15 @@ class ProviderNotConfigured(ProviderError):
 
 
 class ProviderRateLimited(ProviderError):
-    """HTTP 429 or the provider's own daily-limit message."""
+    """HTTP 429 or the provider's own rate-limit message."""
+
+
+class ProviderPlanRestricted(ProviderError):
+    """This plan cannot read that endpoint for the league or season.
+
+    Sync remembers the refusal and skips the endpoint for a day. A paid plan
+    does not return this, so those runs keep calling the endpoint.
+    """
 
 
 class ProviderBudgetExceeded(ProviderError):

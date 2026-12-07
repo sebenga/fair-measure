@@ -15,6 +15,7 @@ Add these to the Coolify service environment (see `.env.example`):
 | --- | --- | --- |
 | `API_FOOTBALL_KEY` | empty | API-Football key. Empty shows a coming-soon state when nothing is cached. |
 | `API_DAILY_BUDGET` | `90` | Hard stop for provider requests per day. The free plan allows 100. |
+| `API_PER_MINUTE_LIMIT` | `10` | Requests per minute, shared by the site and the scheduled commands. The free plan allows 10. |
 | `LIVE_POLL_SECONDS` | `300` | Gap between live polls while a match is on. |
 | `LEAGUES_SHOW_LOGOS` | `false` | Show provider logo URLs. Leave false. |
 
@@ -31,11 +32,16 @@ python manage.py seed_football_leagues
 
 `seed_football_leagues` creates the featured list (PSL, the other South African
 cups, CAF, a handful of African leagues, and the big European and world
-competitions). It does **not** guess provider ids. With a key, it calls
-`/leagues` and stores an id only when one result is the clear name match. If two
-results tie, the league stays unresolved and you can set **provider id** in
-Django admin (Football leagues). Re-running the command will not overwrite an id
-or a name you edited.
+competitions). It does **not** guess when two results tie. With a key, it calls
+`/leagues` and stores an id only when one result is the clear match. South
+African competitions prefer API-Football's own names: Premier Soccer League
+(288), 1st Division (289), Cup (507, the Nedbank Cup), League Cup (508, the
+Carling Knockout), 8 Cup (509, the MTN8) and Diski Challenge (734). An id
+already held by another league is skipped and left blank, and the command logs
+it instead of stopping. If two results tie, the league stays unresolved and you
+can set **provider id** in Django admin (Football leagues). Entering an id that
+another league already has shows an error on the form. Re-running the command
+will not overwrite an id or a name you edited.
 
 For a local screen with no key:
 
@@ -64,7 +70,10 @@ What they do:
 - **Fixtures (a few times a day).** One request per date (yesterday through two
   days ahead) updates every league we already store, instead of one request per
   league. Standings and top scorers refresh when the table is missing, older
-  than 12 hours, or a match in that league finished in the last two days.
+  than 12 hours, or a match in that league finished in the last two days. If
+  the plan refuses standings, top scorers, or the club list for a league and
+  season, that endpoint is skipped for 24 hours. A paid plan does not return
+  that error, so those refreshes keep running.
 - **Live (every minute).** If no featured or followed match is in the kickoff
   window, it makes **no** request. Otherwise it sends one `/fixtures?ids=` call,
   then waits `LIVE_POLL_SECONDS` before the next one. Kick-off, goal and
@@ -81,8 +90,20 @@ transaction, so two overlapping tasks cannot walk past the cap. At the cap the
 call is not sent. The screen keeps the last saved rows and shows when they were
 updated. Admin lists the count for each day (`API usage days`).
 
-A provider error or HTTP 429 does the same: cached rows stay, and the live
-command waits out its interval instead of retrying every minute.
+The same call also takes a slot in the current minute (`API rate windows`),
+shared by every process. `API_PER_MINUTE_LIMIT` defaults to 10, which is the
+free plan's per-minute cap. A management command waits until the next minute
+when the window is full. A page that would need a fresh call does not wait: it
+skips the request and shows the saved rows. The skipped call is not counted
+against the daily budget.
+
+If API-Football sends `x-ratelimit-remaining`, `X-RateLimit-Remaining`, or
+`x-ratelimit-requests-remaining`, or an `errors` payload of `rateLimit`, the
+rest of that minute is treated as spent so the next call waits or skips instead
+of being rejected.
+
+A provider error or HTTP 429 does the same for the screen: cached rows stay, and
+the live command waits out its interval instead of retrying every minute.
 
 Rough free-plan day, with the defaults:
 

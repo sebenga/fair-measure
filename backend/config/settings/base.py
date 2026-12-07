@@ -347,6 +347,10 @@ FIREBASE_PROJECT_ID = env("FIREBASE_PROJECT_ID")
 API_FOOTBALL_KEY = env("API_FOOTBALL_KEY")
 API_FOOTBALL_BASE_URL = env("API_FOOTBALL_BASE_URL", "https://v3.football.api-sports.io")
 API_DAILY_BUDGET = env_int("API_DAILY_BUDGET", 90)
+# Free plan is 10 requests per minute. Commands wait for the next minute;
+# a page view skips the call and serves the cache. Counted in the database
+# so the live task and the other commands share one window.
+API_PER_MINUTE_LIMIT = env_int("API_PER_MINUTE_LIMIT", 10)
 LIVE_POLL_SECONDS = env_int("LIVE_POLL_SECONDS", 300)
 LEAGUES_SHOW_LOGOS = env_bool("LEAGUES_SHOW_LOGOS", False)
 LEAGUES_CACHE_TTL_SECONDS = env_int("LEAGUES_CACHE_TTL_SECONDS", 6 * 60 * 60)

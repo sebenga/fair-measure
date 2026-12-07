@@ -7,13 +7,11 @@ people who follow either club, through the existing in-app notification path
 (and push, when Firebase is configured).
 """
 
-from django.core.management.base import BaseCommand
-
-from apps.leagues.management.commands._help import COOLIFY
+from apps.leagues.management.commands._help import COOLIFY, FootballCommand
 from apps.leagues.sync import sync_live
 
 
-class Command(BaseCommand):
+class Command(FootballCommand):
     help = "Poll live scores for featured and followed matches. " + COOLIFY
 
     def handle(self, *args, **options):
