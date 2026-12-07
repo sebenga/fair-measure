@@ -37,6 +37,7 @@ api_v1 = [
     path("", include("apps.billing.urls")),
     path("", include("apps.kids.urls")),
     path("", include("apps.cleanup.urls")),
+    path("", include("apps.leagues.urls")),
     path("", include("apps.workplace.urls")),
 ]
 

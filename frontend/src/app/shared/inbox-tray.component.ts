@@ -350,6 +350,7 @@ export class InboxTrayComponent {
   }
 
   label(kind: string): string {
+    if (kind.startsWith('football.')) return 'Football';
     if (kind.includes('contact')) return 'Scout';
     if (kind.includes('guardian')) return 'Guardian';
     if (kind.includes('search')) return 'Alert';

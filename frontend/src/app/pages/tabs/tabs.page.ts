@@ -32,6 +32,11 @@ import {
           <ion-label>{{ auth.isAuthenticated() ? 'My leagues' : 'Leagues' }}</ion-label>
         </ion-tab-button>
 
+        <ion-tab-button tab="football" href="/tabs/football">
+          <ion-icon name="football-outline" aria-hidden="true" />
+          <ion-label>{{ auth.isAuthenticated() ? 'Leagues' : 'Football' }}</ion-label>
+        </ion-tab-button>
+
         @if (auth.isAuthenticated()) {
           @if (releases.isOpen('discover')) {
             <ion-tab-button tab="discover" href="/tabs/discover">

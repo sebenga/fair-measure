@@ -31,6 +31,9 @@ ignore = [
 "tests/*" = ["S105", "S106", "S311"]
 # The seeder's randomness is for readable demo data, not security.
 "apps/core/management/commands/seed_demo.py" = ["S311"]
+# Provider payloads and queryset chains read better on one line.
+"apps/leagues/**" = ["E501"]
+"tests/test_football_leagues.py" = ["E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["apps", "config"]

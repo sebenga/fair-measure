@@ -224,6 +224,19 @@ The realtime service
 verifies the same access tokens with the shared `JWT_SIGNING_KEY`, so a socket
 cannot outlive its session.
 
+## Football leagues
+
+A Leagues tab (labelled Football until you sign in, so it is not confused with
+competitions you run yourself) reads the Betway Premiership and other featured
+competitions from our database. API-Football is called only by the backend.
+Setup, the Coolify schedule, and the daily request budget are in
+[docs/LEAGUES.md](docs/LEAGUES.md).
+
+```bash
+python manage.py seed_football_leagues   # featured list; resolves ids once API_FOOTBALL_KEY is set
+python manage.py seed_football_demo      # local PSL snapshot, no network
+```
+
 ## Layout
 
 ```
@@ -238,6 +251,7 @@ backend/
     media_assets/      storage and video adapters
     notifications/     FCM devices, preferences, in-app records
     search/            Meilisearch with a Postgres fallback
+    leagues/           football leagues cached from API-Football
     core/              base models, Redis bus, permissions, internal API
   tests/
 realtime/src/
@@ -247,7 +261,7 @@ realtime/src/
   handlers.ts          each job's call back into Django
 frontend/src/app/
   core/                auth, API client, realtime, uploads, push
-  pages/               login, competitions, fixtures, discover, profile
+  pages/               login, competitions, football leagues, fixtures, profile
   shared/              post card, composer, competition card
 ```
 

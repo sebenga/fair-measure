@@ -76,6 +76,7 @@ INSTALLED_APPS = [
     "apps.billing",
     "apps.kids",
     "apps.cleanup",
+    "apps.leagues",
     "apps.workplace",
 ]
 
@@ -337,6 +338,19 @@ MUX_WEBHOOK_SECRET = env("MUX_WEBHOOK_SECRET")
 FIREBASE_CREDENTIALS_FILE = env("FIREBASE_CREDENTIALS_FILE")
 FIREBASE_CREDENTIALS_JSON = env("FIREBASE_CREDENTIALS_JSON")
 FIREBASE_PROJECT_ID = env("FIREBASE_PROJECT_ID")
+
+# --- Football leagues (API-Football) ----------------------------------------
+# The key never leaves the server. 90 stays under the free plan's 100/day so
+# live polling still has room. Logos are off unless you opt in: crests are
+# trade marks. See docs/LEAGUES.md.
+
+API_FOOTBALL_KEY = env("API_FOOTBALL_KEY")
+API_FOOTBALL_BASE_URL = env("API_FOOTBALL_BASE_URL", "https://v3.football.api-sports.io")
+API_DAILY_BUDGET = env_int("API_DAILY_BUDGET", 90)
+LIVE_POLL_SECONDS = env_int("LIVE_POLL_SECONDS", 300)
+LEAGUES_SHOW_LOGOS = env_bool("LEAGUES_SHOW_LOGOS", False)
+LEAGUES_CACHE_TTL_SECONDS = env_int("LEAGUES_CACHE_TTL_SECONDS", 6 * 60 * 60)
+LEAGUES_LIVE_RESERVE = env_int("LEAGUES_LIVE_RESERVE", 15)
 
 # --- Search -----------------------------------------------------------------
 
