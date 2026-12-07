@@ -1735,6 +1735,7 @@ export class CompetitionCreatePage implements OnInit {
         if (presetKind(preset) === 'sport') return false;
         if (preset.key === 'kids' && !this.releases.isOpen('kids')) return false;
         if (preset.key === 'clean_and_proud' && !this.releases.isOpen('cleanup')) return false;
+        if (preset.key === 'workplace_kpi' && !this.releases.isOpen('workplace')) return false;
         return true;
       })
       .slice()
@@ -2071,6 +2072,9 @@ export class CompetitionCreatePage implements OnInit {
     }
     if (key === 'clean_and_proud' && !this.form.controls.name.value?.trim()) {
       this.form.controls.name.setValue('Clean & Proud Challenge');
+    }
+    if (key === 'workplace_kpi' && !this.form.controls.name.value?.trim()) {
+      this.form.controls.name.setValue('Workplace KPI Challenge');
     }
   }
 

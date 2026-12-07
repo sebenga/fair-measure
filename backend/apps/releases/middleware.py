@@ -21,6 +21,7 @@ FEATURE_PATHS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"^/api/v1/pilot(/|$)"), "pilot"),
     (re.compile(r"^/api/v1/kids(/|$)"), "kids"),
     (re.compile(r"^/api/v1/cleanup(/|$)"), "cleanup"),
+    (re.compile(r"^/api/v1/workplace(/|$)"), "workplace"),
 ]
 
 

@@ -52,7 +52,7 @@ def _league(owner, name: str, preset: str, **extra) -> Competition:
 def test_unreleased_sports_are_left_out_of_the_sport_picker(api, admin_api):
     keys = {row["key"] for row in api.get("/api/v1/competitions/presets").data}
     assert "soccer" in keys
-    assert {"kpi", "custom", "clean_and_proud"} <= keys
+    assert {"kpi", "custom", "clean_and_proud", "workplace_kpi"} <= keys
     assert "cleaning" not in keys
     assert "tennis" not in keys
 

@@ -115,6 +115,12 @@ export const routes: Routes = [
           import('./pages/cleanup/cleanup-home.page').then((m) => m.CleanupHomePage),
       },
       {
+        path: 'competitions/:id/workplace',
+        canActivate: [authGuard, featureGuard('workplace')],
+        loadComponent: () =>
+          import('./pages/workplace/workplace-shell.page').then((m) => m.WorkplaceShellPage),
+      },
+      {
         path: 'competitions/:id/kids',
         canActivate: [authGuard, featureGuard('kids')],
         loadComponent: () =>
@@ -364,6 +370,7 @@ export const routes: Routes = [
   { path: 'competitions/:id/squad', redirectTo: 'tabs/competitions/:id/squad', pathMatch: 'full' },
   { path: 'competitions/:id/score', redirectTo: 'tabs/competitions/:id/score', pathMatch: 'full' },
   { path: 'competitions/:id/cleanup', redirectTo: 'tabs/competitions/:id/cleanup', pathMatch: 'full' },
+  { path: 'competitions/:id/workplace', redirectTo: 'tabs/competitions/:id/workplace', pathMatch: 'full' },
   { path: 'competitions/:id/kids', redirectTo: 'tabs/competitions/:id/kids', pathMatch: 'full' },
   {
     path: 'competitions/:id/teams/:participantId',

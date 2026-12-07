@@ -77,6 +77,7 @@ INSTALLED_APPS = [
     "apps.kids",
     "apps.cleanup",
     "apps.leagues",
+    "apps.workplace",
 ]
 
 MIDDLEWARE = [

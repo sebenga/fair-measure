@@ -74,6 +74,15 @@ FEATURES: list[dict] = [
         "default": True,
     },
     {
+        "key": "workplace",
+        "label": "Workplace KPI Challenge",
+        "description": (
+            "Staff points for attendance, delivery, teamwork, communication, client "
+            "focus, growth and conduct — with milestones, clock-in and approvals."
+        ),
+        "default": True,
+    },
+    {
         "key": "classic_wizard",
         "label": "Classic create wizard",
         "description": (

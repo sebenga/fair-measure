@@ -984,7 +984,7 @@ CATALOG: dict[str, dict] = {
         tiebreakers=["score_for"],
     ),
     "kpi": _sport(
-        label="KPIs",
+        label="KPI Scoring",
         icon="stats-chart-outline",
         sport="",
         kind="work",
@@ -995,10 +995,9 @@ CATALOG: dict[str, dict] = {
         locked=False,
         lock_when_started=True,
         description=(
-            "Each competition names its own criteria when it is created, such as "
-            "a closed sale or a logged call, and each criterion explains itself on "
-            "the league page. Scoring locks once the competition starts. The "
-            "highest total ranks first. A tie uses the most recent activity."
+            "Blank KPI scoring: name your own criteria when you create the "
+            "competition. Scoring locks once the competition starts. The highest "
+            "total ranks first. A tie uses the most recent activity."
         ),
         win_condition="highest_total",
         accumulation_ranking="highest_first",
@@ -1007,6 +1006,41 @@ CATALOG: dict[str, dict] = {
         league_points={"win": 0, "draw": 0, "loss": 0},
         tiebreakers=["recent"],
         table_mode="points",
+        search_aliases=["kpi", "kpi scoring", "workplace", "staff league"],
+    ),
+    # Full Workplace KPI Challenge — seeded criteria, milestones, clock-in,
+    # approvals and ledger. Lives in apps.workplace (like Clean & Proud).
+    "workplace_kpi": _sport(
+        label="Workplace KPI Challenge",
+        icon="briefcase-outline",
+        sport="workplace",
+        kind="work",
+        contest_type="accumulation",
+        participant_type="individual",
+        participant_types=["individual", "team"],
+        formats_allowed=["league"],
+        locked=False,
+        lock_when_started=False,
+        description=(
+            "A general standard of measure for building solid employees. Staff earn "
+            "points for attendance, delivery, teamwork, communication, client focus, "
+            "growth and conduct. Totals accumulate over the season; milestones unlock "
+            "as points grow. Organisers edit criteria going forward only."
+        ),
+        win_condition="highest_total",
+        accumulation_ranking="highest_first",
+        score_types=[],
+        match_structure=[],
+        league_points={"win": 0, "draw": 0, "loss": 0},
+        tiebreakers=["score_for", "recent"],
+        table_mode="points",
+        search_aliases=[
+            "workplace kpi",
+            "staff kpi",
+            "employee points",
+            "hr challenge",
+            "attendance",
+        ],
     ),
     "kids": _sport(
         label="Fair Measure Kids",

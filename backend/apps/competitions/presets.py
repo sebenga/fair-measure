@@ -669,6 +669,10 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
         from apps.cleanup.services import bootstrap_challenge
 
         bootstrap_challenge(competition)
+    if preset_key == "workplace_kpi":
+        from apps.workplace.services import bootstrap_challenge as bootstrap_workplace
+
+        bootstrap_workplace(competition)
 
     existing_rules = set(competition.rules.values_list("name", flat=True))
     Rule.objects.bulk_create(
