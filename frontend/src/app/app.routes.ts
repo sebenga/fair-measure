@@ -41,6 +41,37 @@ export const routes: Routes = [
           import('./pages/landing/landing.page').then((m) => m.LandingPage),
       },
       {
+        path: 'football',
+        loadComponent: () =>
+          import('./pages/football/leagues-home.page').then((m) => m.LeaguesHomePage),
+      },
+      {
+        path: 'football/search',
+        loadComponent: () =>
+          import('./pages/football/leagues-search.page').then((m) => m.LeaguesSearchPage),
+      },
+      {
+        path: 'football/updates',
+        canActivate: [authGuard],
+        loadComponent: () =>
+          import('./pages/football/updates.page').then((m) => m.FootballUpdatesPage),
+      },
+      {
+        path: 'football/leagues/:id',
+        loadComponent: () =>
+          import('./pages/football/league.page').then((m) => m.FootballLeaguePage),
+      },
+      {
+        path: 'football/teams/:id',
+        loadComponent: () =>
+          import('./pages/football/team.page').then((m) => m.FootballTeamPage),
+      },
+      {
+        path: 'football/matches/:id',
+        loadComponent: () =>
+          import('./pages/football/match.page').then((m) => m.FootballMatchPage),
+      },
+      {
         path: 'competitions/sample',
         loadComponent: () =>
           import('./pages/competitions/competition-sample.page').then(
