@@ -16,6 +16,7 @@ export type FeatureKey =
   | 'horses'
   | 'kids'
   | 'cleanup'
+  | 'workplace'
   | 'classic_wizard';
 
 export interface ReleaseState {
@@ -82,6 +83,7 @@ const OPTIMISTIC: Record<FeatureKey, boolean> = {
   horses: false,
   kids: true,
   cleanup: true,
+  workplace: true,
   classic_wizard: false,
 };
 

@@ -76,6 +76,7 @@ INSTALLED_APPS = [
     "apps.billing",
     "apps.kids",
     "apps.cleanup",
+    "apps.workplace",
 ]
 
 MIDDLEWARE = [

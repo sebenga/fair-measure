@@ -1047,6 +1047,11 @@ export function isCleanupChallenge(competition: { settings_json?: Record<string,
   return competition.settings_json?.['preset'] === 'clean_and_proud';
 }
 
+/** Workplace KPI Challenge with ledger, clock-in, approvals and milestones. */
+export function isWorkplaceKpi(competition: { settings_json?: Record<string, unknown> }): boolean {
+  return competition.settings_json?.['preset'] === 'workplace_kpi';
+}
+
 /**
  * Family boards show each child's own diagrams instead of a table, so siblings are
  * not ranked against each other, unless a parent has turned comparison on.

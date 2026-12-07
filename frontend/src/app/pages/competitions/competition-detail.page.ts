@@ -34,6 +34,7 @@ import {
   isCleanupChallenge,
   isKidsBoard,
   isPointsTable,
+  isWorkplaceKpi,
   kidsHidesRanking,
   pointsByVoting,
   showsFantasy,
@@ -1129,6 +1130,9 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     if (this.isCleanup() && this.releases.isOpen('cleanup')) {
       buttons.push({ text: 'Challenge', handler: () => this.openCleanup() });
     }
+    if (this.isWorkplace() && this.releases.isOpen('workplace')) {
+      buttons.push({ text: 'Workplace KPI', handler: () => this.openWorkplace() });
+    }
     if (this.canManage() && this.scoutingAvailable()) {
       buttons.push({
         text: competition.open_to_scouts ? 'Close to scouts' : 'Open to scouts',
@@ -1237,8 +1241,17 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     return competition ? isCleanupChallenge(competition) : false;
   }
 
+  isWorkplace(): boolean {
+    const competition = this.competition();
+    return competition ? isWorkplaceKpi(competition) : false;
+  }
+
   openCleanup(): void {
     void this.router.navigate(['/tabs/competitions', this.competitionId, 'cleanup']);
+  }
+
+  openWorkplace(): void {
+    void this.router.navigate(['/tabs/competitions', this.competitionId, 'workplace']);
   }
 
   openSquad(): void {
