@@ -2073,9 +2073,7 @@ export class CompetitionCreatePage implements OnInit {
     if (key === 'clean_and_proud' && !this.form.controls.name.value?.trim()) {
       this.form.controls.name.setValue('Clean & Proud Challenge');
     }
-    if (key === 'workplace_kpi' && !this.form.controls.name.value?.trim()) {
-      this.form.controls.name.setValue('Workplace KPI Challenge');
-    }
+    // Workplace KPI: name stays empty until the organiser enters one (required).
   }
 
   setCustomMode(mode: 'points' | 'versus'): void {

@@ -269,7 +269,7 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
       </ion-toolbar>
     </ion-header>
     <ion-content class="start">
-      <h1>Three questions. Then it exists.</h1>
+      <h1>Name it. Answer a few questions. Then it exists.</h1>
 
       <section>
         <h2>What are you running?</h2>
@@ -451,6 +451,32 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
         }
       </section>
 
+      @if (focused()) {
+        <section id="league-name">
+          <h2>
+            <label for="league-name-input">What is it called?</label>
+          </h2>
+          <p class="when">Give your league a name people will recognise. Required.</p>
+          <label class="find" for="league-name-input">
+            League name
+            <input
+              id="league-name-input"
+              type="text"
+              maxlength="200"
+              [ngModel]="leagueName()"
+              (ngModelChange)="leagueName.set($event)"
+              placeholder="e.g. Harbour Workplace KPI"
+              [disabled]="saving()"
+              autocomplete="off"
+              required
+            />
+          </label>
+          @if (nameTouched() && !leagueName().trim()) {
+            <p class="err" role="alert">A league name is required.</p>
+          }
+        </section>
+      }
+
       <section id="who">
         <h2>
           <label for="who-list">Who is in it?</label>
@@ -463,7 +489,12 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
           placeholder="One name per line, or separated by commas"
           [disabled]="saving()"
         ></textarea>
-        <button type="button" class="later" [disabled]="!draft() || saving()" (click)="addLater()">
+        <button
+          type="button"
+          class="later"
+          [disabled]="!canFinish()"
+          (click)="addLater()"
+        >
           I'll add them later
         </button>
       </section>
@@ -488,7 +519,7 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
         <p class="err" role="alert">{{ error() }}</p>
       }
 
-      <ion-button expand="block" [disabled]="!draft() || saving()" (click)="finish(false)">
+      <ion-button expand="block" [disabled]="!canFinish()" (click)="finish(false)">
         @if (saving() && finishing()) {
           <ion-spinner name="crescent" />
         } @else {
@@ -506,6 +537,8 @@ export class CompetitionStartPage implements OnInit {
 
   readonly today = isoDay(new Date());
   readonly names = signal('');
+  readonly leagueName = signal('');
+  readonly nameTouched = signal(false);
   readonly startsOn = signal(nextSaturday());
   readonly draft = signal<CompetitionDetail | null>(null);
   readonly preset = signal('');
@@ -516,6 +549,9 @@ export class CompetitionStartPage implements OnInit {
   readonly loading = signal(true);
   /** One card chosen: the rest stay hidden until that card is tapped again. */
   readonly focused = signal(false);
+  readonly canFinish = computed(
+    () => !!this.draft() && !this.saving() && !!this.leagueName().trim(),
+  );
   /** Custom only: measures, votes, or match results. */
   readonly customScoring = signal<CustomScoring>('measures');
   /** Custom measures: one entrant at a time, or everyone on the same criterion. */
@@ -625,6 +661,7 @@ export class CompetitionStartPage implements OnInit {
       next: (rows) => {
         this.catalogue.set(rows);
         this.loading.set(false);
+        this.hydrateLeagueNameFromDraft();
       },
       error: () => {
         this.catalogue.set([]);
@@ -649,9 +686,28 @@ export class CompetitionStartPage implements OnInit {
         }
         this.matchStructure.set(structureFrom(competition));
         if (competition.starts_on) this.startsOn.set(competition.starts_on);
+        this.hydrateLeagueNameFromDraft();
       },
       error: () => sessionStorage.removeItem(DRAFT_KEY),
     });
+  }
+
+  /** Prefer a real league name; ignore interim titles that match the preset label. */
+  private hydrateLeagueNameFromDraft(): void {
+    const competition = this.draft();
+    if (!competition) return;
+    const presetLabel =
+      this.catalogue().find((item) => item.key === this.preset())?.label ?? '';
+    const savedName = (competition.name || '').trim();
+    if (!savedName) {
+      this.leagueName.set('');
+      return;
+    }
+    if (presetLabel && savedName.toLowerCase() === presetLabel.toLowerCase()) {
+      this.leagueName.set('');
+      return;
+    }
+    this.leagueName.set(savedName);
   }
 
   choose(card: Preset): void {
@@ -665,12 +721,13 @@ export class CompetitionStartPage implements OnInit {
       this.customAccumulate.set('one');
     }
     this.matchStructure.set('league');
+    this.nameTouched.set(false);
     const scrollTo =
       card.key === 'custom'
         ? 'custom-scoring'
         : needsMatchStructure(card, this.customScoring())
           ? 'match-structure'
-          : 'who';
+          : 'league-name';
     this.recreateDraft(card, { scrollTo });
   }
 
@@ -741,7 +798,14 @@ export class CompetitionStartPage implements OnInit {
 
   finish(skipNames: boolean): void {
     const competition = this.draft();
+    const name = this.leagueName().trim();
+    this.nameTouched.set(true);
     if (!competition || this.saving()) return;
+    if (!name) {
+      this.error.set('A league name is required.');
+      document.getElementById('league-name')?.scrollIntoView({ block: 'start' });
+      return;
+    }
     this.saving.set(true);
     this.finishing.set(true);
     this.error.set(null);
@@ -753,7 +817,7 @@ export class CompetitionStartPage implements OnInit {
       : 0;
     const rows = Array.isArray(competition.participants) ? competition.participants : [];
     const existing = new Set(rows.map((row) => row.name.toLowerCase()));
-    const fresh = names.filter((name) => !existing.has(name.toLowerCase()));
+    const fresh = names.filter((entrant) => !existing.has(entrant.toLowerCase()));
     const kind =
       this.preset() === 'custom' && this.customScoring() !== 'matches'
         ? 'individual'
@@ -762,16 +826,17 @@ export class CompetitionStartPage implements OnInit {
           : 'team';
     const people = fresh.length
       ? forkJoin(
-          fresh.map((name) =>
+          fresh.map((entrant) =>
             this.preset() === 'kids'
-              ? this.api.createChild(competition.id, name)
-              : this.api.createParticipant(competition.id, { name, kind }),
+              ? this.api.createChild(competition.id, entrant)
+              : this.api.createParticipant(competition.id, { name: entrant, kind }),
           ),
         )
       : of(null);
 
     this.api
       .updateCompetition(competition.id, {
+        name,
         starts_on: starts,
         ends_on: weeks ? addIsoDays(starts, (weeks - 1) * 7) : null,
         match_weekdays: weeks ? [weekdayIndex(starts)] : [],
@@ -807,8 +872,10 @@ export class CompetitionStartPage implements OnInit {
 
   private payload(card: Preset): Record<string, unknown> {
     const starts = this.startsOn() || nextSaturday();
+    const named = this.leagueName().trim();
     const body: Record<string, unknown> = {
-      name: card.label,
+      // Interim draft title until the organiser enters a required league name.
+      name: named || card.label,
       preset: card.key,
       entry_point: sessionStorage.getItem(ENTRY_POINT_KEY) || 'direct',
       status: 'draft',
