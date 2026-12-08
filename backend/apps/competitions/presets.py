@@ -99,6 +99,7 @@ def _categories(score_types: list[dict]) -> list[dict]:
                 "points": item["value"],
                 "affects_score": item.get("affects_score", True),
                 "description": item.get("description", ""),
+                "measure_group": item.get("category") or item.get("measure_group") or "",
             }
         )
     return rows
@@ -341,6 +342,10 @@ PRESET_CHOICES = [(key, value["label"]) for key, value in PRESETS.items()]
 
 def scoring_is_locked(competition) -> bool:
     settings = competition.settings_json or {}
+    preset_key = settings.get("preset") or ""
+    # KPI boards stay editable so organisers can add custom measures any time.
+    if preset_key in {"kpi", "workplace_kpi"}:
+        return False
     if settings.get("lock_when_started"):
         status = getattr(competition, "status", None)
         return status not in {None, "", "draft"}
@@ -348,7 +353,7 @@ def scoring_is_locked(competition) -> bool:
         return bool(settings["scoring_locked"])
     if "locked" in settings:
         return bool(settings["locked"])
-    preset = PRESETS.get(settings.get("preset") or "")
+    preset = PRESETS.get(preset_key)
     if preset is None:
         return False
     return bool(preset.get("locked", preset.get("key") != "custom"))
@@ -382,24 +387,116 @@ def _team_sheet_settings(preset: Preset) -> dict:
 
 
 def challenge_measures() -> list[dict]:
-    """The seven Clean & Proud measures, shown the way the family board shows its tasks."""
+    """Clean & Proud rules as KPI-style measures, grouped by category."""
+
+    from apps.cleanup.defaults import DEFAULT_TEMPLATE
+
+    rows: list[dict] = []
+    for cat in DEFAULT_TEMPLATE.get("categories") or []:
+        cat_key = cat.get("key") or ""
+        cat_name = cat.get("name") or cat_key
+        rules = cat.get("rules") or []
+        if rules:
+            for rule in rules:
+                bits = [cat_name, rule.get("metric") or ""]
+                rows.append(
+                    {
+                        "key": f"{cat_key}-{rule.get('key') or rule.get('metric') or 'rule'}",
+                        "label": rule.get("label") or rule.get("key") or cat_name,
+                        "value": float(rule.get("points") or 0),
+                        "affects_score": True,
+                        "description": rule.get("description")
+                        or cat.get("description")
+                        or " · ".join(part for part in bits if part),
+                        "category": cat_key,
+                        "measure_group": cat_key,
+                    }
+                )
+            continue
+        rows.append(
+            {
+                "key": cat_key,
+                "label": cat_name,
+                "value": float(cat.get("weight") or 0),
+                "affects_score": True,
+                "description": cat.get("description") or "",
+                "category": cat_key,
+                "measure_group": cat_key,
+            }
+        )
+    return rows
+
+
+def cleanup_measure_groups() -> list[dict]:
+    """Group labels for Clean & Proud (Area cleaned → Creativity)."""
 
     from apps.cleanup.defaults import DEFAULT_TEMPLATE
 
     return [
-        {
-            "key": item["key"],
-            "label": item["name"],
-            "value": item["weight"],
-            "affects_score": True,
-            "description": item.get("description", ""),
-        }
-        for item in DEFAULT_TEMPLATE.get("categories", [])
+        {"key": cat["key"], "label": cat["name"]}
+        for cat in DEFAULT_TEMPLATE.get("categories") or []
+        if cat.get("key")
     ]
 
 
+def workplace_measures() -> list[dict]:
+    """Attendance → conduct criteria for KPI / Workplace KPI competitions."""
+
+    from apps.workplace.defaults import DEFAULT_TEMPLATE
+
+    rows: list[dict] = []
+    for cat in DEFAULT_TEMPLATE.get("categories") or []:
+        cat_key = cat.get("key") or ""
+        cat_name = cat.get("name") or cat_key
+        for item in cat.get("criteria") or []:
+            scoring = item.get("scoring_type") or "occurrence"
+            unit = (item.get("unit") or "").strip()
+            bits = [cat_name, scoring]
+            if unit:
+                bits.append(unit)
+            if item.get("active") is False:
+                bits.append("inactive")
+            rows.append(
+                {
+                    "key": item["key"],
+                    "label": item["name"],
+                    "value": float(item.get("points") or 0),
+                    "affects_score": True,
+                    "description": item.get("description") or " · ".join(bits),
+                    "category": cat_key,
+                    "scoring_type": scoring,
+                    "unit": unit,
+                    "active": bool(item.get("active", True)),
+                }
+            )
+    return rows
+
+
+def kpi_measure_groups() -> list[dict]:
+    """Group labels for KPI boards (Attendance, Delivery, …)."""
+
+    from apps.workplace.defaults import DEFAULT_TEMPLATE
+
+    return [
+        {"key": cat["key"], "label": cat["name"]}
+        for cat in DEFAULT_TEMPLATE.get("categories") or []
+        if cat.get("key")
+    ]
+
+
+def preset_score_types(key: str, preset: Preset | None = None) -> list[dict]:
+    """Score types shown in Setup / create — including seeded challenge measures."""
+
+    if key == "clean_and_proud":
+        return challenge_measures()
+    if key in {"workplace_kpi", "kpi"}:
+        return workplace_measures()
+    source = preset if preset is not None else PRESETS.get(key) or {}
+    return list(source.get("score_types") or [])
+
+
 def public_preset(key: str, preset: Preset) -> dict:
-    score_types = challenge_measures() if key == "clean_and_proud" else list(preset.get("score_types") or [])
+    score_types = preset_score_types(key, preset)
     categories = _categories(score_types)
     contest = preset.get("contest_type", HEAD_TO_HEAD)
     table_mode = preset.get("table_mode") or (
@@ -437,9 +534,17 @@ def public_preset(key: str, preset: Preset) -> dict:
                 "points": str(item["points"]),
                 "affects_score": item.get("affects_score", True),
                 "description": item.get("description", ""),
+                "measure_group": item.get("measure_group") or "",
             }
             for item in categories
         ],
+        "measure_groups": (
+            kpi_measure_groups()
+            if key in {"kpi", "workplace_kpi"}
+            else cleanup_measure_groups()
+            if key == "clean_and_proud"
+            else []
+        ),
         "rules": list(preset.get("rules") or []),
         "result_type": preset.get("result_type"),
         "official_results": bool(preset.get("official_results")),
@@ -521,22 +626,27 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
     if preset is None:
         raise ValueError(f"Unknown preset '{preset_key}'.")
     preset = with_unit_count(preset, unit_count)
+    score_types = preset_score_types(preset_key, preset)
 
     # Re-applying a preset updates categories it already added instead of
     # stacking a second copy of every score type.
-    for index, item in enumerate(_categories(preset.get("score_types") or [])):
+    for index, item in enumerate(_categories(score_types)):
         values = {
             "name": item["name"],
             "description": item.get("description", ""),
             "points": item["points"],
             "affects_score": item.get("affects_score", True),
             "display_order": index,
+            "measure_group": item.get("measure_group") or "",
         }
         current = competition.scoring_categories.filter(code=item["code"]).first()
         if current is None:
             ScoringCategory.objects.create(competition=competition, code=item["code"], **values)
         else:
             for field, value in values.items():
+                # Keep organiser edits to group when re-applying a preset later.
+                if field == "measure_group" and current.measure_group and not value:
+                    continue
                 setattr(current, field, value)
             current.save()
 
@@ -589,7 +699,7 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
             "league_points": dict(preset.get("league_points") or {}),
             "tiebreakers": list(preset.get("tiebreakers") or []),
             "accumulation_ranking": preset.get("accumulation_ranking"),
-            "score_types": challenge_measures() if preset_key == "clean_and_proud" else list(preset.get("score_types") or []),
+            "score_types": score_types,
             "participant_types": list(preset.get("participant_types") or []),
             "bonuses": list(preset.get("bonuses") or []),
             "rate_basis": preset.get("rate_basis") or {},
@@ -619,7 +729,7 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
             **governance(preset),
             "category_better": {
                 item["key"]: item["better"]
-                for item in (preset.get("score_types") or [])
+                for item in score_types
                 if item.get("better")
             },
         }

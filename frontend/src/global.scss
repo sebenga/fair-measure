@@ -15,8 +15,14 @@
 // Ionic stacks login and register without marking the leaving page hidden,
 // so the old form stays painted on top. Keep only the last auth page visible.
 ion-router-outlet > fm-login.ion-page:not(:last-child),
-ion-router-outlet > fm-register.ion-page:not(:last-child),
-ion-router-outlet > fm-landing.ion-page:not(:last-child) {
+ion-router-outlet > fm-register.ion-page:not(:last-child) {
+  display: none !important;
+}
+
+// Same stacking issue for the root "/" landing only. Do not apply this inside
+// ion-tabs: /tabs/home reuses fm-landing, and Ionic often reactivates it without
+// moving it to last-child — :not(:last-child) { display:none } leaves Home blank.
+ion-app > ion-router-outlet > fm-landing.ion-page:not(:last-child) {
   display: none !important;
 }
 

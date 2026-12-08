@@ -13,6 +13,7 @@ import { competitionTabCommands } from '../core/competition-id.guard';
 import { IonBadge, IonButton, IonIcon } from '@ionic/angular/standalone';
 
 import type { Competition, LiveMatchSummary } from '../core/models';
+import { showsCup as competitionShowsCup } from '../core/models';
 
 export type CompetitionCardPromo = {
   kind: 'corporate' | 'government' | 'competition' | 'featured';
@@ -572,8 +573,7 @@ export class CompetitionCardComponent {
   }
 
   showsCup(): boolean {
-    const format = this.competition().format;
-    return format === 'league' || format === 'league_knockout' || format === 'group_knockout';
+    return competitionShowsCup(this.competition());
   }
 
   goTab(tab: CompetitionCardTab, event: Event): void {

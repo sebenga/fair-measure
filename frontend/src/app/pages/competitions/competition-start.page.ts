@@ -174,7 +174,12 @@ function usesMatchWeeks(
   structure: MatchStructure,
 ): boolean {
   if (!preset) return true;
-  if (preset.key === 'kids' || preset.key === 'clean_and_proud' || preset.key === 'workplace_kpi') {
+  if (
+    preset.key === 'kids' ||
+    preset.key === 'clean_and_proud' ||
+    preset.key === 'workplace_kpi' ||
+    preset.key === 'kpi'
+  ) {
     return false;
   }
   if (preset.key === 'custom' && customScoring !== 'matches') return false;
@@ -184,7 +189,7 @@ function usesMatchWeeks(
 
 function needsMatchStructure(preset: Preset | undefined, customScoring: CustomScoring): boolean {
   if (!preset) return false;
-  if (preset.key === 'kids' || preset.key === 'workplace_kpi') return false;
+  if (preset.key === 'kids' || preset.key === 'workplace_kpi' || preset.key === 'kpi') return false;
   if (preset.key === 'clean_and_proud') return true;
   if (preset.key === 'custom') return customScoring === 'matches';
   return preset.format !== 'freeform';
@@ -852,11 +857,7 @@ export class CompetitionStartPage implements OnInit {
           const commands =
             preset === 'kids'
               ? ['/tabs/competitions', competition.id, 'kids']
-              : preset === 'clean_and_proud'
-                ? ['/tabs/competitions', competition.id, 'cleanup']
-                : preset === 'workplace_kpi'
-                  ? ['/tabs/competitions', competition.id, 'workplace']
-                  : ['/tabs/competitions', competition.id];
+              : ['/tabs/competitions', competition.id];
           void this.router.navigate(commands, { replaceUrl: true });
         },
         error: (err: unknown) => {

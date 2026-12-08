@@ -993,14 +993,15 @@ CATALOG: dict[str, dict] = {
         participant_types=["individual", "team"],
         formats_allowed=["league"],
         locked=False,
-        lock_when_started=True,
+        lock_when_started=False,
         description=(
-            "Blank KPI scoring: name your own criteria when you create the "
-            "competition. Scoring locks once the competition starts. The highest "
-            "total ranks first. A tie uses the most recent activity."
+            "Staff KPI board with attendance, delivery, teamwork, communication, "
+            "client focus, growth and conduct measures. Organisers can edit points "
+            "and add their own custom measures in Setup any time. Highest total ranks first."
         ),
         win_condition="highest_total",
         accumulation_ranking="highest_first",
+        # Score types are injected from apps.workplace.defaults via preset_score_types().
         score_types=[],
         match_structure=[],
         league_points={"win": 0, "draw": 0, "loss": 0},
@@ -1025,10 +1026,11 @@ CATALOG: dict[str, dict] = {
             "A general standard of measure for building solid employees. Staff earn "
             "points for attendance, delivery, teamwork, communication, client focus, "
             "growth and conduct. Totals accumulate over the season; milestones unlock "
-            "as points grow. Organisers edit criteria going forward only."
+            "as points grow. Organisers can add their own custom measures any time."
         ),
         win_condition="highest_total",
         accumulation_ranking="highest_first",
+        # Score types are injected from apps.workplace.defaults via preset_score_types().
         score_types=[],
         match_structure=[],
         league_points={"win": 0, "draw": 0, "loss": 0},

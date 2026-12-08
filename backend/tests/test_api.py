@@ -778,8 +778,13 @@ def test_presets_include_kind_and_category_descriptions(anon_api):
     assert by_key["soccer"]["competitions"] >= 0
     counts = [item["competitions"] for item in response.data]
     assert counts == sorted(counts, reverse=True)
-    assert by_key["kpi"]["lock_when_started"] is True
+    assert by_key["kpi"]["lock_when_started"] is False
+    assert by_key["kpi"]["scoring_locked"] is False
+    assert by_key["workplace_kpi"]["scoring_locked"] is False
     assert [item["value"] for item in by_key["clean_and_proud"]["score_types"]] == [20, 20, 15, 10, 15, 10, 10]
+    kpi_keys = {item["key"] for item in by_key["kpi"]["score_types"]}
+    assert {"early-arrival", "task-s", "shoutout", "policy-breach"} <= kpi_keys
+    assert {item["key"] for item in by_key["workplace_kpi"]["score_types"]} == kpi_keys
     assert by_key["scrabble"]["locked"] is True
     assert by_key["darts_501"]["locked"] is True
     assert by_key["custom"]["kind"] == "custom"

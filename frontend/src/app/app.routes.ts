@@ -109,16 +109,16 @@ export const routes: Routes = [
           ),
       },
       {
+        // Legacy bookmark: Clean & Proud uses the same league detail as KPI.
         path: 'competitions/:id/cleanup',
-        canActivate: [authGuard, featureGuard('cleanup')],
-        loadComponent: () =>
-          import('./pages/cleanup/cleanup-home.page').then((m) => m.CleanupHomePage),
+        redirectTo: 'competitions/:id',
+        pathMatch: 'full',
       },
       {
+        // Legacy bookmark: Workplace KPI uses the same league detail as other presets.
         path: 'competitions/:id/workplace',
-        canActivate: [authGuard, featureGuard('workplace')],
-        loadComponent: () =>
-          import('./pages/workplace/workplace-shell.page').then((m) => m.WorkplaceShellPage),
+        redirectTo: 'competitions/:id',
+        pathMatch: 'full',
       },
       {
         path: 'competitions/:id/kids',
@@ -369,8 +369,8 @@ export const routes: Routes = [
   { path: 'competitions/:id/setup', redirectTo: 'tabs/competitions/:id/setup', pathMatch: 'full' },
   { path: 'competitions/:id/squad', redirectTo: 'tabs/competitions/:id/squad', pathMatch: 'full' },
   { path: 'competitions/:id/score', redirectTo: 'tabs/competitions/:id/score', pathMatch: 'full' },
-  { path: 'competitions/:id/cleanup', redirectTo: 'tabs/competitions/:id/cleanup', pathMatch: 'full' },
-  { path: 'competitions/:id/workplace', redirectTo: 'tabs/competitions/:id/workplace', pathMatch: 'full' },
+  { path: 'competitions/:id/cleanup', redirectTo: 'tabs/competitions/:id', pathMatch: 'full' },
+  { path: 'competitions/:id/workplace', redirectTo: 'tabs/competitions/:id', pathMatch: 'full' },
   { path: 'competitions/:id/kids', redirectTo: 'tabs/competitions/:id/kids', pathMatch: 'full' },
   {
     path: 'competitions/:id/teams/:participantId',

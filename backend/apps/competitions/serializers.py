@@ -265,8 +265,12 @@ class ScoringCategorySerializer(serializers.ModelSerializer):
             "affects_score",
             "display_order",
             "icon",
+            "measure_group",
         ]
-        extra_kwargs = {"code": {"required": False, "allow_blank": True}}
+        extra_kwargs = {
+            "code": {"required": False, "allow_blank": True},
+            "measure_group": {"required": False, "allow_blank": True},
+        }
 
     def validate(self, attrs: dict) -> dict:
         if self.instance is None and not attrs.get("code"):
@@ -300,6 +304,7 @@ class ScoringCategoryWriteSerializer(serializers.Serializer):
     points = serializers.DecimalField(max_digits=8, decimal_places=2, default=1)
     affects_score = serializers.BooleanField(default=True)
     code = serializers.SlugField(max_length=60, required=False, allow_blank=True)
+    measure_group = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
 
 
 class RuleSerializer(serializers.ModelSerializer):
@@ -1516,6 +1521,17 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
             "updated_at",
         ]
 
+    def to_representation(self, instance: Competition) -> dict:
+        preset = (instance.settings_json or {}).get("preset")
+        if preset in {"kpi", "workplace_kpi"} and not instance.scoring_categories.exists():
+            from apps.workplace.services import ensure_kpi_scoring_categories
+
+            ensure_kpi_scoring_categories(instance)
+            cache = getattr(instance, "_prefetched_objects_cache", None)
+            if isinstance(cache, dict):
+                cache.pop("scoring_categories", None)
+        return super().to_representation(instance)
+
     def get_can_post(self, obj: Competition) -> bool:
         from apps.social.access import takes_part
 
@@ -2129,21 +2145,32 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
             PointsPolicy.objects.create(competition=competition)
 
         if custom_categories is not None and preset_key == "clean_and_proud":
-            from apps.cleanup.services import apply_measures, challenge_for
-
-            apply_measures(
-                challenge_for(competition),
-                [
-                    {
-                        "name": item["name"],
-                        "description": item.get("description") or "",
-                        "points": item["points"],
-                        "affects_score": item.get("affects_score", True),
-                        "code": item.get("code") or "",
-                    }
-                    for item in custom_categories
-                ],
-            )
+            # Template categories stay on the challenge scoreboard. Setup/create
+            # edits land on ScoringCategory rows (with measure groups), like KPI.
+            competition.scoring_categories.all().delete()
+            used: set[str] = set()
+            rows = []
+            for index, item in enumerate(custom_categories):
+                base = item.get("code") or slugify(item["name"])[:60] or f"score-{index + 1}"
+                code = base
+                counter = 2
+                while code in used:
+                    code = f"{base}-{counter}"
+                    counter += 1
+                used.add(code)
+                rows.append(
+                    ScoringCategory(
+                        competition=competition,
+                        name=item["name"],
+                        code=code[:60],
+                        description=item.get("description") or "",
+                        points=item["points"],
+                        affects_score=item.get("affects_score", True),
+                        display_order=index,
+                        measure_group=item.get("measure_group") or "",
+                    )
+                )
+            ScoringCategory.objects.bulk_create(rows)
         elif custom_categories is not None and (
             preset_key in (None, "custom") or not _preset_locks_scoring(preset_key)
         ):
@@ -2170,6 +2197,7 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
                         points=points,
                         affects_score=affects,
                         display_order=index,
+                        measure_group=item.get("measure_group") or "",
                     )
                 )
             ScoringCategory.objects.bulk_create(rows)

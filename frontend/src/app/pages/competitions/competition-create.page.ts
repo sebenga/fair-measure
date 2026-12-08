@@ -27,7 +27,7 @@ import { PaystackService } from '../../core/paystack.service';
 import type { ScoutingCatalog } from '../../core/scouting.models';
 import { ScoutingService, scoutingSportFor } from '../../core/scouting.service';
 import type { CompetitionFormat, Preset, PresetKind } from '../../core/models';
-import { isPointsPreset } from '../../core/models';
+import { CLEANUP_MEASURE_GROUPS, isPointsPreset, KPI_MEASURE_GROUPS } from '../../core/models';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
 import {
   saveCreateFixturePlan,
@@ -113,6 +113,7 @@ interface ScoringDraft {
   points: string;
   affects_score: boolean;
   code: string;
+  measure_group: string;
 }
 
 interface FamilyCard {
@@ -513,6 +514,9 @@ function presetKind(preset: Preset): PresetKind {
                   } @else if (selectedPreset() === 'clean_and_proud') {
                     Each row is a measure for the challenge. Change the name, the points,
                     or how it is scored. Add or remove rows the same way as a family board.
+                  } @else if (selectedPreset() === 'kpi' || selectedPreset() === 'workplace_kpi') {
+                    Seeded staff measures are ready to use. Edit any name, points or
+                    description, remove what you do not need, or add your own below.
                   } @else if (pointsTable()) {
                     Each row is a scoring criterion. The table accumulates what people
                     achieve on it. Leave “per unit” at 1 to add the number they enter.
@@ -587,6 +591,23 @@ function presetKind(preset: Preset): PresetKind {
                         />
                       </ion-button>
                     </div>
+                    @if (
+                      selectedPreset() === 'kpi' ||
+                      selectedPreset() === 'workplace_kpi' ||
+                      selectedPreset() === 'clean_and_proud'
+                    ) {
+                      <ion-select
+                        label="Group"
+                        labelPlacement="stacked"
+                        [value]="row.measure_group || defaultMeasureGroup()"
+                        interface="popover"
+                        (ionChange)="patchDraft(row.key, { measure_group: stringValue($event) })"
+                      >
+                        @for (group of kpiGroups(); track group.key) {
+                          <ion-select-option [value]="group.key">{{ group.label }}</ion-select-option>
+                        }
+                      </ion-select>
+                    }
                     <ion-textarea
                       [label]="
                         isCustom()
@@ -1957,8 +1978,25 @@ export class CompetitionCreatePage implements OnInit {
 
   readonly scoringLocked = computed(() => {
     const preset = this.activePreset();
-    return !!preset && preset.key !== 'custom' && preset.scoring_locked !== false;
+    if (!preset || preset.key === 'custom') return false;
+    // KPI and Clean & Proud ship with seeded measures and stay editable.
+    if (preset.key === 'kpi' || preset.key === 'workplace_kpi' || preset.key === 'clean_and_proud') {
+      return false;
+    }
+    return preset.scoring_locked !== false;
   });
+
+  readonly kpiGroups = computed(() => {
+    const preset = this.activePreset();
+    const fromApi = preset?.measure_groups;
+    if (fromApi?.length) return fromApi;
+    if (preset?.key === 'clean_and_proud') return CLEANUP_MEASURE_GROUPS;
+    return KPI_MEASURE_GROUPS;
+  });
+
+  readonly defaultMeasureGroup = computed(() =>
+    this.selectedPreset() === 'clean_and_proud' ? 'area' : 'attendance',
+  );
 
   readonly timezones = this.buildTimezones();
 
@@ -2707,6 +2745,11 @@ export class CompetitionCreatePage implements OnInit {
           : row.points || (this.pointsTable() ? '1' : '0'),
       affects_score: row.affects_score,
       ...(row.code ? { code: row.code } : {}),
+      ...(this.selectedPreset() === 'kpi' ||
+      this.selectedPreset() === 'workplace_kpi' ||
+      this.selectedPreset() === 'clean_and_proud'
+        ? { measure_group: row.measure_group || this.defaultMeasureGroup() }
+        : {}),
     }));
 
     this.api
@@ -2841,6 +2884,7 @@ export class CompetitionCreatePage implements OnInit {
       points: partial?.points ?? '1',
       affects_score: partial?.affects_score ?? true,
       code: partial?.code ?? '',
+      measure_group: partial?.measure_group ?? this.defaultMeasureGroup(),
     };
   }
 
@@ -2849,6 +2893,7 @@ export class CompetitionCreatePage implements OnInit {
       this.scoringDrafts.set([this.blankDraft()]);
       return;
     }
+    const fallbackGroup = this.defaultMeasureGroup();
     this.scoringDrafts.set(
       categories.map((category) =>
         this.blankDraft({
@@ -2857,6 +2902,7 @@ export class CompetitionCreatePage implements OnInit {
           points: category.points,
           affects_score: category.affects_score,
           code: category.code,
+          measure_group: category.measure_group || fallbackGroup,
         }),
       ),
     );

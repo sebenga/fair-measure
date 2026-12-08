@@ -260,6 +260,8 @@ def generate_demo_league(competition: Competition, actor, *, finished: bool = Fa
         squad_picks = _pick_league_squad(competition, actor)
         _mark_unavailable(competition)
         fantasy_teams = _fill_fantasy(competition, actor)
+        if (competition.settings_json or {}).get("preset") == "clean_and_proud":
+            _seed_cleanup_demo(competition, entrants, actor)
         refresh_standings(competition)
         expires = timezone.now() + DEMO_TTL
         settings = dict(competition.settings_json or {})
@@ -322,6 +324,110 @@ def clear_demo_league(competition: Competition) -> dict:
     if not demo_participants(competition).exists() and not demo_is_active(competition):
         raise ValidationError({"demo": "There is no demo competition to remove."})
     return _delete_demo_competition(competition)
+
+
+def _seed_cleanup_demo(competition: Competition, entrants: list, actor) -> None:
+    """Verified clean-ups so the league table and name-click analysis have real scores."""
+
+    from apps.cleanup.models import (
+        Challenge,
+        CheckIn,
+        CleanupEvent,
+        CleanupSite,
+        RecyclingEntry,
+        ReviewStatus,
+        TeamProfile,
+        Volunteer,
+    )
+    from apps.cleanup.services import bootstrap_challenge
+
+    challenge = bootstrap_challenge(competition)
+    if challenge.phase != Challenge.Phase.CLEANUPS:
+        challenge.phase = Challenge.Phase.CLEANUPS
+        challenge.save(update_fields=["phase", "updated_at"])
+
+    now = timezone.now()
+    materials = ["plastic", "glass", "paper", "cans"]
+    for index, team in enumerate(entrants):
+        TeamProfile.objects.update_or_create(
+            participant=team,
+            defaults={
+                "team_type": (
+                    TeamProfile.TeamType.SCHOOL
+                    if index % 2 == 0
+                    else TeamProfile.TeamType.COMMUNITY
+                ),
+                "school_name": f"{team.name} High" if index % 2 == 0 else "Partner High",
+                "community_partner": "Ward Residents Association",
+            },
+        )
+        site = CleanupSite.objects.create(
+            challenge=challenge,
+            team=team,
+            name=f"{team.name} corner",
+            latitude=Decimal("-26.204100") + Decimal(index) * Decimal("0.001"),
+            longitude=Decimal("28.047300") + Decimal(index) * Decimal("0.001"),
+        )
+        starts = now - timedelta(days=(index % 10) + 1, hours=index % 5)
+        event = CleanupEvent.objects.create(
+            challenge=challenge,
+            team=team,
+            site=site,
+            title=f"Demo clean-up · {team.name}",
+            starts_at=starts,
+            duration_minutes=120 + (index % 3) * 30,
+            is_joint=index % 3 == 0,
+            partner_name="Partner High" if index % 3 == 0 else "",
+            ward_support=index % 4 == 0,
+            status=CleanupEvent.Status.VERIFIED,
+            created_by=actor,
+            reviewed_by=actor,
+            reviewed_at=starts + timedelta(hours=3),
+        )
+        people = 5 + (index % 7)
+        for person in range(people):
+            age = (
+                Volunteer.AgeBand.YOUNG
+                if person % 4 == 0
+                else Volunteer.AgeBand.ELDER
+                if person % 5 == 0
+                else Volunteer.AgeBand.ADULT
+            )
+            group = (
+                Volunteer.Group.LEARNER
+                if person % 2 == 0
+                else Volunteer.Group.RESIDENT
+            )
+            volunteer = Volunteer.objects.create(
+                team=team,
+                name=f"{team.short_name or team.name} volunteer {person + 1}",
+                group=group,
+                age_band=age,
+                is_minor=age == Volunteer.AgeBand.YOUNG,
+                is_new_recruit=person == 0 and index > 0,
+                notice_given_at=starts,
+            )
+            CheckIn.objects.create(
+                event=event,
+                volunteer=volunteer,
+                method=CheckIn.Method.NAME,
+                hours=Decimal("2.00") + Decimal(person % 3) * Decimal("0.5"),
+                recorded_by=actor,
+                guardian_consent=True if volunteer.is_minor else None,
+            )
+        RecyclingEntry.objects.create(
+            challenge=challenge,
+            team=team,
+            event=event,
+            material=materials[index % len(materials)],
+            kg=Decimal(8 + index * 2),
+            is_sorted=index % 2 == 0,
+            captured_at=starts + timedelta(hours=2),
+            status=ReviewStatus.APPROVED,
+            reviewed_by=actor,
+            reviewed_at=starts + timedelta(hours=4),
+            submitted_by=actor,
+        )
 
 
 TRY_DEMO_KINDS = ("soccer", "custom", "custom_points", "kids")

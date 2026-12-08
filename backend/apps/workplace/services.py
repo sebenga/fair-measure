@@ -42,7 +42,9 @@ from .scoring import (
 
 
 def default_template() -> ChallengeTemplate:
-    template, _ = ChallengeTemplate.objects.get_or_create(
+    """Return the shipped Workplace KPI template, kept in sync with defaults.py."""
+
+    template, created = ChallengeTemplate.objects.get_or_create(
         key=TEMPLATE_KEY,
         defaults={
             "name": DEFAULT_TEMPLATE["name"],
@@ -51,6 +53,13 @@ def default_template() -> ChallengeTemplate:
             "is_default": True,
         },
     )
+    if not created and template.is_default:
+        # New criteria land in code first; refresh the default row so creates
+        # always bootstrap the current measure set.
+        template.name = DEFAULT_TEMPLATE["name"]
+        template.description = DEFAULT_TEMPLATE["description"]
+        template.config = DEFAULT_TEMPLATE
+        template.save(update_fields=["name", "description", "config", "updated_at"])
     return template
 
 
@@ -129,9 +138,6 @@ def bootstrap_challenge(
             "starts_on": competition.starts_on,
         },
     )
-    if not created and challenge.categories.exists():
-        return challenge
-
     for index, item in enumerate(config.get("milestones") or []):
         Milestone.objects.get_or_create(
             challenge=challenge,
@@ -204,9 +210,47 @@ def bootstrap_challenge(
         "season": challenge.season,
         "mode": challenge.mode,
     }
+    from apps.competitions.presets import workplace_measures
+
+    measures = workplace_measures()
+    if created or not settings.get("score_types"):
+        settings["score_types"] = measures
+    settings.setdefault("scoring_locked", False)
+    settings.setdefault("locked", False)
+    settings["lock_when_started"] = False
     competition.settings_json = settings
     competition.save(update_fields=["settings_json", "updated_at"])
+    ensure_kpi_scoring_categories(competition, measures=measures)
     return challenge
+
+
+def ensure_kpi_scoring_categories(competition: Competition, measures: list | None = None) -> int:
+    """Make sure Setup has ScoringCategory rows for every KPI measure. Returns added count."""
+
+    from apps.competitions.models import ScoringCategory
+    from apps.competitions.presets import _categories, workplace_measures
+
+    preset = (competition.settings_json or {}).get("preset")
+    if preset not in {PRESET_KEY, "kpi"}:
+        return 0
+    rows = _categories(measures if measures is not None else workplace_measures())
+    added = 0
+    for index, item in enumerate(rows):
+        _, created = ScoringCategory.objects.get_or_create(
+            competition=competition,
+            code=item["code"],
+            defaults={
+                "name": item["name"],
+                "description": item.get("description", ""),
+                "points": item["points"],
+                "affects_score": item.get("affects_score", True),
+                "display_order": index,
+                "measure_group": item.get("measure_group") or "",
+            },
+        )
+        if created:
+            added += 1
+    return added
 
 
 def audit(challenge, actor, action: str, **detail):

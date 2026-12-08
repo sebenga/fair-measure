@@ -115,6 +115,56 @@ export interface ScoringCategory {
   affects_score: boolean;
   display_order: number;
   icon: string;
+  /** KPI board group key, e.g. attendance / delivery. */
+  measure_group?: string;
+}
+
+export interface MeasureGroupOption {
+  key: string;
+  label: string;
+}
+
+/** Default KPI measure groups (Attendance → Conduct). */
+export const KPI_MEASURE_GROUPS: MeasureGroupOption[] = [
+  { key: 'attendance', label: 'Attendance and time' },
+  { key: 'delivery', label: 'Delivery and output' },
+  { key: 'teamwork', label: 'Social and teamwork' },
+  { key: 'communication', label: 'Interactivity and communication' },
+  { key: 'client', label: 'Client focus' },
+  { key: 'growth', label: 'Growth and initiative' },
+  { key: 'conduct', label: 'Conduct and values' },
+];
+
+export function isKpiBoard(competition: { settings_json?: Record<string, unknown> } | null | undefined): boolean {
+  const preset = competition?.settings_json?.['preset'];
+  return preset === 'kpi' || preset === 'workplace_kpi';
+}
+
+/** KPI and Clean & Proud boards use grouped measures + name-click analysis. */
+export function usesMeasureGroups(
+  competition: { settings_json?: Record<string, unknown> } | null | undefined,
+): boolean {
+  const preset = competition?.settings_json?.['preset'];
+  return preset === 'kpi' || preset === 'workplace_kpi' || preset === 'clean_and_proud';
+}
+
+export const CLEANUP_MEASURE_GROUPS: MeasureGroupOption[] = [
+  { key: 'area', label: 'Area cleaned' },
+  { key: 'recyclables', label: 'Recyclables collected' },
+  { key: 'participation', label: 'Participation' },
+  { key: 'cooperation', label: 'School and community co-operation' },
+  { key: 'lasting', label: 'Lasting impact' },
+  { key: 'presentation', label: 'Presentation and storytelling' },
+  { key: 'creativity', label: 'Creativity' },
+];
+
+export function kpiGroupLabel(key: string | undefined | null): string {
+  if (!key) return 'Other';
+  return (
+    KPI_MEASURE_GROUPS.find((row) => row.key === key)?.label ||
+    CLEANUP_MEASURE_GROUPS.find((row) => row.key === key)?.label ||
+    key
+  );
 }
 
 export interface Rule {
@@ -856,6 +906,8 @@ export interface CriterionBreakdown {
   id: string;
   name: string;
   description: string;
+  /** KPI measure group key, e.g. attendance / delivery. */
+  measure_group?: string;
   points_each: string;
   total: string;
   entries: Array<{
@@ -865,7 +917,29 @@ export interface CriterionBreakdown {
     awarded: string;
     note: string;
     created_at: string;
+    occurred_at?: string | null;
   }>;
+}
+
+export interface KpiGroupShare {
+  key: string;
+  label: string;
+  points: number;
+  pct: number;
+}
+
+export interface KpiTimelineEntry {
+  id: string;
+  fixtureId: string;
+  criterionId: string;
+  criterion: string;
+  group: string;
+  groupLabel: string;
+  quantity: string;
+  pointsEach: string;
+  awarded: string;
+  note: string;
+  at: string;
 }
 
 export interface ScoreAssistEntry {
@@ -984,7 +1058,10 @@ export interface Preset {
     points: string;
     affects_score: boolean;
     description?: string;
+    measure_group?: string;
   }>;
+  /** KPI boards: Attendance, Delivery, … for grouping measures. */
+  measure_groups?: MeasureGroupOption[];
   rules: Array<{ name: string; description: string }>;
   result_type?: string | null;
   /** Presets that let the owner pick how many periods a match has. */
@@ -1082,6 +1159,25 @@ export function isPointsTable(competition: {
     Number(policy.draw_points) === 0 &&
     Number(policy.loss_points) === 0
   );
+}
+
+/** Knockout/cup tabs are for fixture leagues — not KPI / points boards. */
+export function showsCup(competition: {
+  format?: string;
+  settings_json?: Record<string, unknown>;
+  points_policy?: Pick<PointsPolicy, 'win_points' | 'draw_points' | 'loss_points'>;
+} | null | undefined): boolean {
+  if (!competition) return false;
+  if (
+    isKpiBoard(competition) ||
+    isCleanupChallenge(competition) ||
+    isPointsTable(competition) ||
+    kidsHidesRanking(competition)
+  ) {
+    return false;
+  }
+  const format = competition.format;
+  return format === 'league' || format === 'league_knockout' || format === 'group_knockout';
 }
 
 /** Custom points boards that score every entrant on one criterion in a round. */
@@ -1324,6 +1420,9 @@ export function isScoringLocked(competition: {
   settings_json?: Record<string, unknown>;
 }): boolean {
   const settings = competition.settings_json ?? {};
+  const preset = settings['preset'];
+  // KPI boards keep scoring editable so organisers can add custom measures.
+  if (preset === 'kpi' || preset === 'workplace_kpi') return false;
   if (settings['lock_when_started'] === true) {
     return !!competition.status && competition.status !== 'draft';
   }

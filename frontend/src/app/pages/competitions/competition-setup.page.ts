@@ -48,15 +48,22 @@ import type {
 import {
   competitionProgramme,
   isKidsBoard,
+  isKpiBoard,
+  usesMeasureGroups,
   isPointsTable,
   isScoringLocked,
   accumulatesAsVoteCount,
   kidsHidesRanking,
+  kpiGroupLabel,
+  CLEANUP_MEASURE_GROUPS,
+  KPI_MEASURE_GROUPS,
   pointsByVoting,
   pointsMilestones,
   scoresAllOnCriterion,
+  showsCup as competitionShowsCup,
   showsFantasy,
   type CompetitionProgramme,
+  type MeasureGroupOption,
   type PointsMilestoneDef,
   squadSizeOf,
   tableBonusOf,
@@ -149,7 +156,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                 <ion-label>Fantasy</ion-label>
               </ion-segment-button>
             }
-            <ion-segment-button value="setup">
+            <ion-segment-button value="setup" (click)="showChecklist()">
               <ion-label>Setup</ion-label>
             </ion-segment-button>
           </ion-segment>
@@ -759,7 +766,8 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
               } @else if (pointsTable()) {
                 Each KPI is something people can achieve. Logging a result adds
                 what they achieved, multiplied by the per-unit value. Leave that
-                at 1 to accumulate the number itself.
+                at 1 to accumulate the number itself. Add your own custom measures
+                any time with the form below.
               } @else {
                 Each type has a name, what it means, and how many points it is
                 worth. A rugby try is 5, a missed chore might be −1. Turn off
@@ -770,35 +778,51 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
 
             @if (!scoringLocked()) {
             <form class="add-category" (submit)="addCategory($event)">
+              @if (groupedMeasures()) {
+                <h4 class="add-measure-title">Add a measure</h4>
+              }
               <ion-input
                 [(ngModel)]="newCategoryName"
                 name="categoryName"
-                [label]="pointsTable() ? 'KPI' : 'Name'"
+                [label]="isKpi() || pointsTable() ? 'Measure' : 'Name'"
                 labelPlacement="stacked"
-                [placeholder]="pointsTable() ? 'e.g. Sales closed' : 'e.g. Try'"
+                [placeholder]="isKpi() || pointsTable() ? 'e.g. Sales closed' : 'e.g. Try'"
                 maxlength="120"
               />
               <ion-textarea
                 [(ngModel)]="newCategoryDescription"
                 name="categoryDescription"
-                [label]="pointsTable() ? 'What you achieve' : 'What this means'"
+                [label]="isKpi() || pointsTable() ? 'What you achieve' : 'What this means'"
                 labelPlacement="stacked"
                 [placeholder]="
-                  pointsTable()
-                    ? 'What does one unit of this KPI mean?'
+                  isKpi() || pointsTable()
+                    ? 'What does one unit of this measure mean?'
                     : 'When is this score awarded?'
                 "
                 autoGrow="true"
                 rows="2"
                 maxlength="2000"
               />
+              @if (groupedMeasures()) {
+                <ion-select
+                  label="Group"
+                  labelPlacement="stacked"
+                  [(ngModel)]="newCategoryGroup"
+                  name="categoryGroup"
+                  interface="popover"
+                >
+                  @for (group of measureGroups(); track group.key) {
+                    <ion-select-option [value]="group.key">{{ group.label }}</ion-select-option>
+                  }
+                </ion-select>
+              }
               <div class="add-category-meta">
                 @if (!voteCountTable()) {
                   <ion-input
                     class="points-input"
                     [(ngModel)]="newCategoryPoints"
                     name="categoryPoints"
-                    [label]="pointsTable() ? 'Per unit' : 'Points'"
+                    [label]="isKpi() || pointsTable() ? 'Per unit' : 'Points'"
                     labelPlacement="stacked"
                     type="number"
                     inputmode="decimal"
@@ -809,60 +833,140 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   name="categoryAffectsScore"
                   labelPlacement="end"
                 >
-                  {{ pointsTable() ? 'Counts toward the table' : 'Counts toward the score' }}
+                  {{
+                    isKpi() || pointsTable() ? 'Counts toward the table' : 'Counts toward the score'
+                  }}
                 </ion-checkbox>
                 <ion-button
                   type="submit"
                   size="small"
                   [disabled]="!newCategoryName.trim() || busy()"
                 >
-                  Add
+                  {{ groupedMeasures() ? 'Add measure' : 'Add' }}
                 </ion-button>
               </div>
             </form>
             }
 
-            <ion-list inset="true">
-              @for (category of categories(); track category.id) {
-                <ion-item>
-                  <ion-label>
-                    <h2>{{ category.name }}</h2>
+            @if (scoringLocked()) {
+              <div class="scoring-list">
+                @for (category of categories(); track category.id) {
+                  <div class="score-row locked fm-card">
+                    <div class="score-line">
+                      <strong>{{ category.name }}</strong>
+                      <span class="pts" [class.muted]="!category.affects_score">
+                        @if (voteCountTable() && category.affects_score) {
+                          1 vote each
+                        } @else if (pointsTable()) {
+                          {{ trim(category.points) }} per unit
+                        } @else {
+                          {{ trim(category.points) }} pts
+                        }
+                        @if (!category.affects_score) {
+                          · recorded only
+                        }
+                      </span>
+                    </div>
                     @if (category.description) {
                       <p>{{ category.description }}</p>
                     }
-                    <p>
-                      @if (voteCountTable() && category.affects_score) {
-                        1 vote each
-                      } @else if (pointsTable()) {
-                        {{ trim(category.points) }} per unit achieved
-                      } @else {
-                        {{ trim(category.points) }} pts
-                      }
-                      @if (!category.affects_score) {
-                        · recorded only
-                      }
-                    </p>
-                  </ion-label>
-                  @if (!scoringLocked()) {
-                  <ion-button
-                    slot="end"
-                    fill="clear"
-                    color="danger"
-                    size="small"
-                    (click)="removeCategory(category)"
-                  >
-                    <ion-icon slot="icon-only" name="trash-outline" aria-label="Remove" />
-                  </ion-button>
+                  </div>
+                } @empty {
+                  <p class="empty-scores hint">
+                    {{ pointsTable() ? 'No KPIs yet.' : 'No scoring types yet.' }}
+                  </p>
+                }
+              </div>
+            } @else {
+              <div class="scoring-list">
+                @for (group of categoryGroups(); track group.key) {
+                  @if (groupedMeasures() && group.label) {
+                    <h4 class="measure-group-label">{{ group.label }}</h4>
                   }
-                </ion-item>
-              } @empty {
-                <ion-item lines="none">
-                  <ion-label color="medium">
+                  @for (category of group.categories; track category.id) {
+                    <div class="score-row fm-card">
+                      <div class="score-head">
+                        <ion-input
+                          [label]="isKpi() || pointsTable() ? 'Measure' : 'Name'"
+                          labelPlacement="stacked"
+                          [value]="editValue(category.id, 'name', category.name)"
+                          maxlength="120"
+                          (ionInput)="bufferCategory(category.id, 'name', fieldValue($event))"
+                          (ionBlur)="commitCategory(category, 'name')"
+                        />
+                        @if (!voteCountTable()) {
+                          <ion-input
+                            class="points"
+                            [label]="isKpi() || pointsTable() ? 'Per unit' : 'Points'"
+                            labelPlacement="stacked"
+                            type="number"
+                            inputmode="decimal"
+                            [value]="editValue(category.id, 'points', category.points)"
+                            (ionInput)="bufferCategory(category.id, 'points', fieldValue($event))"
+                            (ionBlur)="commitCategory(category, 'points')"
+                          />
+                        } @else if (category.affects_score) {
+                          <span class="pts muted">1 vote each</span>
+                        }
+                        <ion-button
+                          fill="clear"
+                          color="danger"
+                          size="small"
+                          type="button"
+                          [attr.aria-label]="'Delete ' + category.name"
+                          (click)="removeCategory(category)"
+                        >
+                          <ion-icon slot="icon-only" name="trash-outline" aria-hidden="true" />
+                        </ion-button>
+                      </div>
+                      @if (groupedMeasures()) {
+                        <ion-select
+                          label="Group"
+                          labelPlacement="stacked"
+                          [value]="editValue(category.id, 'measure_group', category.measure_group || '')"
+                          interface="popover"
+                          (ionChange)="
+                            bufferCategory(category.id, 'measure_group', fieldValue($event));
+                            commitCategory(category, 'measure_group')
+                          "
+                        >
+                          @for (option of measureGroups(); track option.key) {
+                            <ion-select-option [value]="option.key">{{ option.label }}</ion-select-option>
+                          }
+                        </ion-select>
+                      }
+                      <ion-textarea
+                        [label]="isKpi() || pointsTable() ? 'What you achieve' : 'What this means'"
+                        labelPlacement="stacked"
+                        [value]="editValue(category.id, 'description', category.description)"
+                        autoGrow="true"
+                        rows="2"
+                        maxlength="2000"
+                        (ionInput)="bufferCategory(category.id, 'description', fieldValue($event))"
+                        (ionBlur)="commitCategory(category, 'description')"
+                      />
+                      <ion-checkbox
+                        labelPlacement="end"
+                        [checked]="category.affects_score"
+                        (ionChange)="
+                          saveCategory(category, { affects_score: !!$any($event).detail.checked })
+                        "
+                      >
+                        {{
+                          isKpi() || pointsTable()
+                            ? 'Counts toward the table'
+                            : 'Counts toward the score'
+                        }}
+                      </ion-checkbox>
+                    </div>
+                  }
+                } @empty {
+                  <p class="hint empty-scores">
                     {{ pointsTable() ? 'No KPIs yet. Add one above.' : 'No scoring types yet. Add one above.' }}
-                  </ion-label>
-                </ion-item>
-              }
-            </ion-list>
+                  </p>
+                }
+              </div>
+            }
 
             @if (pointsTable() && isCustom()) {
               <h3 class="fm-section-title">How scoring works</h3>
@@ -2218,6 +2322,49 @@ export class CompetitionSetupPage implements OnInit {
     return preset === 'custom' || !preset;
   });
 
+  readonly isKpi = computed(() => isKpiBoard(this.competition()));
+
+  /** KPI and community clean-up share grouped measure editing. */
+  readonly groupedMeasures = computed(() => usesMeasureGroups(this.competition()));
+
+  readonly defaultMeasureGroup = computed(() =>
+    this.isKpi() ? 'attendance' : 'area',
+  );
+
+  readonly measureGroups = computed<MeasureGroupOption[]>(() => {
+    if (!this.groupedMeasures()) return [];
+    const seed = this.isKpi() ? KPI_MEASURE_GROUPS : CLEANUP_MEASURE_GROUPS;
+    const known = new Map(seed.map((row) => [row.key, row]));
+    for (const category of this.categories()) {
+      const key = (category.measure_group || '').trim();
+      if (key && !known.has(key)) known.set(key, { key, label: key });
+    }
+    return [...known.values()];
+  });
+
+  /** Grouped measures listed under their group heading. */
+  readonly categoryGroups = computed(() => {
+    if (!this.groupedMeasures()) {
+      return [{ key: '', label: '', categories: this.categories() }];
+    }
+    const byKey = new Map<string, ScoringCategory[]>();
+    for (const category of this.categories()) {
+      const key = (category.measure_group || '').trim() || 'other';
+      byKey.set(key, [...(byKey.get(key) ?? []), category]);
+    }
+    const groups = this.measureGroups();
+    const ordered: Array<{ key: string; label: string; categories: ScoringCategory[] }> = [];
+    for (const group of groups) {
+      const rows = byKey.get(group.key);
+      if (rows?.length) ordered.push({ key: group.key, label: group.label, categories: rows });
+      byKey.delete(group.key);
+    }
+    for (const [key, rows] of byKey) {
+      ordered.push({ key, label: kpiGroupLabel(key === 'other' ? '' : key), categories: rows });
+    }
+    return ordered;
+  });
+
   readonly scoreAllOnCriterion = computed(() => {
     const competition = this.competition();
     return competition ? scoresAllOnCriterion(competition) : false;
@@ -2490,6 +2637,9 @@ export class CompetitionSetupPage implements OnInit {
   newCategoryDescription = '';
   newCategoryPoints = '1';
   newCategoryAffectsScore = true;
+  newCategoryGroup = 'attendance';
+  /** In-progress edits for measure rows (saved on blur). */
+  private readonly categoryEdits = new Map<string, Record<string, string>>();
 
   readonly scheduleMode = signal<ScheduleMode>('generate');
 
@@ -2531,7 +2681,11 @@ export class CompetitionSetupPage implements OnInit {
       if (this.loading()) return;
       const next = params.get('section');
       if (!next) return;
-      this.setSection(next);
+      if (next === 'menu') {
+        this.showChecklist();
+      } else {
+        this.setSection(next);
+      }
       const anchor = params.get('focus') ?? '';
       void this.router.navigate([], {
         relativeTo: this.route,
@@ -2539,10 +2693,18 @@ export class CompetitionSetupPage implements OnInit {
         queryParamsHandling: 'merge',
         replaceUrl: true,
       });
-      this.focusAnchor(anchor);
+      if (next !== 'menu') this.focusAnchor(anchor);
     });
     const section = this.route.snapshot.queryParamMap.get('section');
-    if (
+    if (section === 'menu') {
+      this.showChecklist();
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { section: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    } else if (
       section === 'look' ||
       section === 'schedule' ||
       section === 'entrants' ||
@@ -2667,10 +2829,7 @@ export class CompetitionSetupPage implements OnInit {
   }
 
   showsCup(): boolean {
-    const competition = this.competition();
-    if (competition && kidsHidesRanking(competition)) return false;
-    const format = competition?.format;
-    return format === 'league' || format === 'league_knockout' || format === 'group_knockout';
+    return competitionShowsCup(this.competition());
   }
 
   showsFantasyTab(): boolean {
@@ -4187,6 +4346,34 @@ export class CompetitionSetupPage implements OnInit {
 
   // --- Scoring --------------------------------------------------------------
 
+  fieldValue(event: Event): string {
+    const detail = (event as CustomEvent<{ value?: string | null }>).detail;
+    if (detail && 'value' in detail) return String(detail.value ?? '');
+    const target = event.target as { value?: string } | null;
+    return String(target?.value ?? '');
+  }
+
+  editValue(categoryId: string, field: string, fallback: string): string {
+    const draft = this.categoryEdits.get(categoryId);
+    if (draft && field in draft) return draft[field] ?? fallback;
+    return fallback;
+  }
+
+  bufferCategory(categoryId: string, field: string, value: string): void {
+    const current = this.categoryEdits.get(categoryId) ?? {};
+    this.categoryEdits.set(categoryId, { ...current, [field]: value });
+  }
+
+  commitCategory(
+    category: ScoringCategory,
+    field: 'name' | 'description' | 'points' | 'measure_group',
+  ): void {
+    const draft = this.categoryEdits.get(category.id);
+    if (!draft || !(field in draft)) return;
+    const value = draft[field] ?? '';
+    this.saveCategory(category, { [field]: value });
+  }
+
   addCategory(event: Event): void {
     event.preventDefault();
     const name = this.newCategoryName.trim();
@@ -4203,6 +4390,9 @@ export class CompetitionSetupPage implements OnInit {
         description: this.newCategoryDescription.trim(),
         points,
         affects_score: this.newCategoryAffectsScore,
+        ...(this.groupedMeasures()
+          ? { measure_group: this.newCategoryGroup || this.defaultMeasureGroup() }
+          : {}),
       })
       .subscribe({
         next: (category) => {
@@ -4212,19 +4402,93 @@ export class CompetitionSetupPage implements OnInit {
           this.newCategoryPoints = '1';
           this.newCategoryAffectsScore = true;
           this.busy.set(false);
+          void this.toast(
+            this.isKpi() ? `Added “${category.name}”.` : `${category.name} added.`,
+            'success',
+          );
         },
         error: async (err: unknown) => {
           this.busy.set(false);
-          await this.toast(extractErrorMessage(err, 'Could not add that category.'), 'danger');
+          await this.toast(
+            extractErrorMessage(err, this.isKpi() ? 'Could not add that measure.' : 'Could not add that category.'),
+            'danger',
+          );
         },
       });
+  }
+
+  /** Persist edits to a seeded or custom measure. No-op when nothing changed. */
+  saveCategory(
+    category: ScoringCategory,
+    patch: Partial<
+      Pick<ScoringCategory, 'name' | 'description' | 'points' | 'affects_score' | 'measure_group'>
+    >,
+  ): void {
+    if (this.scoringLocked() || this.busy()) return;
+    const next: Partial<ScoringCategory> = {};
+    if (patch.name !== undefined) {
+      const name = String(patch.name ?? '').trim();
+      if (!name || name === category.name) return;
+      next.name = name;
+    }
+    if (patch.description !== undefined) {
+      const description = String(patch.description ?? '');
+      if (description === (category.description || '')) return;
+      next.description = description;
+    }
+    if (patch.points !== undefined) {
+      const points = String(patch.points ?? '').trim() || '0';
+      if (points === String(category.points)) return;
+      next.points = points;
+    }
+    if (patch.affects_score !== undefined) {
+      if (patch.affects_score === category.affects_score) return;
+      next.affects_score = patch.affects_score;
+      if (this.voteCountTable() && patch.affects_score) next.points = '1';
+    }
+    if (patch.measure_group !== undefined) {
+      const measureGroup = String(patch.measure_group ?? '');
+      if (measureGroup === (category.measure_group || '')) return;
+      next.measure_group = measureGroup;
+    }
+    if (!Object.keys(next).length) return;
+
+    this.busy.set(true);
+    this.api.updateScoringCategory(this.competitionId, category.id, next).subscribe({
+      next: (updated) => {
+        this.categories.update((current) =>
+          current.map((row) => (row.id === updated.id ? updated : row)),
+        );
+        const draft = this.categoryEdits.get(category.id);
+        if (draft) {
+          for (const key of Object.keys(next)) delete draft[key];
+          if (!Object.keys(draft).length) this.categoryEdits.delete(category.id);
+          else this.categoryEdits.set(category.id, draft);
+        }
+        this.busy.set(false);
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        await this.toast(
+          extractErrorMessage(
+            err,
+            this.isKpi()
+              ? `Could not update measure “${category.name}”.`
+              : `Could not update ${category.name}.`,
+          ),
+          'danger',
+        );
+      },
+    });
   }
 
   async removeCategory(category: ScoringCategory): Promise<void> {
     const points = this.pointsTable() ? `${this.trim(category.points)} per unit` : `${this.trim(category.points)} pts`;
     const alert = await this.alerts.create({
-      header: `Delete ${category.name}?`,
-      message: `${points}. It will no longer be available for scoring in this competition.`,
+      header: this.isKpi() ? `Delete measure “${category.name}”?` : `Delete ${category.name}?`,
+      message: this.isKpi()
+        ? `${points}. This measure will no longer be available for scoring.`
+        : `${points}. It will no longer be available for scoring in this competition.`,
       buttons: [
         { text: 'Cancel', role: 'cancel' },
         {
@@ -4233,13 +4497,25 @@ export class CompetitionSetupPage implements OnInit {
           handler: () => {
             this.api.deleteScoringCategory(this.competitionId, category.id).subscribe({
               next: () => {
+                this.categoryEdits.delete(category.id);
                 this.categories.update((current) =>
                   current.filter((candidate) => candidate.id !== category.id),
                 );
-                void this.toast(`${category.name} deleted.`, 'success');
+                void this.toast(
+                  this.isKpi() ? `Deleted “${category.name}”.` : `${category.name} deleted.`,
+                  'success',
+                );
               },
               error: async (err: unknown) => {
-                await this.toast(extractErrorMessage(err, `Could not delete ${category.name}.`), 'danger');
+                await this.toast(
+                  extractErrorMessage(
+                    err,
+                    this.isKpi()
+                      ? `Could not delete measure “${category.name}”.`
+                      : `Could not delete ${category.name}.`,
+                  ),
+                  'danger',
+                );
               },
             });
           },

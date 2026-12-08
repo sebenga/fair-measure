@@ -439,6 +439,12 @@
   border-radius: var(--fm-radius);
   background: var(--ion-color-step-50, #f5f6f8);
 
+  .add-measure-title {
+    margin: 4px 0 8px;
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
   ion-input,
   ion-textarea {
     font-size: 0.9rem;
@@ -464,6 +470,111 @@
       margin: 0 0 8px;
     }
   }
+}
+
+.scoring-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(140px, 1fr));
+  gap: 10px 12px;
+  margin: 0 16px 16px;
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.measure-group-label {
+  grid-column: 1 / -1;
+  margin: 8px 4px 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ion-color-medium);
+}
+
+.score-row {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  align-content: start;
+  padding: 10px 12px 12px;
+
+  &.locked {
+    gap: 2px;
+
+    p {
+      margin: 0;
+      font-size: 0.74rem;
+      line-height: 1.35;
+      color: var(--ion-color-medium);
+    }
+  }
+
+  .score-line {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    line-height: 1.3;
+
+    strong {
+      font-size: 0.8rem;
+    }
+
+    .pts {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--ion-color-primary);
+      font-size: 0.78rem;
+
+      &.muted {
+        font-weight: 500;
+        color: var(--ion-color-medium);
+      }
+    }
+  }
+
+  .score-head {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+
+    ion-input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .points {
+      flex: 0 0 72px;
+    }
+
+    .pts {
+      flex: 0 0 auto;
+      margin-bottom: 10px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--ion-color-primary);
+
+      &.muted {
+        font-weight: 500;
+        color: var(--ion-color-medium);
+      }
+    }
+
+    ion-button {
+      flex: 0 0 auto;
+      margin: 0 0 8px;
+    }
+  }
+
+  ion-checkbox {
+    margin: 8px 0 0;
+    font-size: 0.82rem;
+  }
+}
+
+.empty-scores {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .weekdays {

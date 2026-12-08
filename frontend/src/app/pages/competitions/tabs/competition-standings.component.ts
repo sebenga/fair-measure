@@ -34,11 +34,18 @@ import type {
 } from '../../../core/models';
 import {
   accumulatesAsVoteCount,
+  CLEANUP_MEASURE_GROUPS,
+  isKpiBoard,
   isPointsTable,
+  kpiGroupLabel,
+  KPI_MEASURE_GROUPS,
+  usesMeasureGroups,
   pointsMilestones,
   reachedMilestones,
   tableBonusEnabled,
   tableBonusOf,
+  type KpiGroupShare,
+  type KpiTimelineEntry,
   type ReachedMilestone,
 } from '../../../core/models';
 import { KnockoutTreeComponent } from './knockout-tree.component';
@@ -238,7 +245,13 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
                     }
                   </span>
                   @if (pointsTable()) {
-                    <span class="form">{{ expanded() === row.participant.id ? 'Hide' : 'How' }}</span>
+                    <span class="form">{{
+                      expanded() === row.participant.id
+                        ? 'Hide'
+                        : measureAnalysis()
+                          ? 'Analysis'
+                          : 'How'
+                    }}</span>
                   } @else if (row.form.length) {
                     <span class="form">
                       @for (result of row.form; track $index) {
@@ -273,68 +286,159 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
                 </td>
               </tr>
               @if (pointsTable() && expanded() === row.participant.id) {
-                <tr class="breakdown">
+                <tr class="breakdown" (click)="$event.stopPropagation()">
                   <td class="pos"></td>
                   <td class="detail" colspan="3">
-                    @if (reachedFor(row); as reached) {
-                      @if (reached.length) {
-                        <div class="criterion milestones">
-                          <strong>Milestones</strong>
-                          <span>{{ reached.length }} type{{ reached.length === 1 ? '' : 's' }}</span>
-                          @for (mark of reached; track mark.id) {
+                    @if (measureAnalysis()) {
+                      <section class="kpi-analysis">
+                        <header class="kpi-total">
+                          <div>
+                            <p class="eyebrow">
+                              {{ kpiBoard() ? 'Development analysis' : 'Points analysis' }}
+                            </p>
+                            <h3>{{ row.participant.name }}</h3>
+                          </div>
+                          <div class="total-chip">
+                            <span>Total</span>
+                            <strong>{{ trim(row.points) }} pts</strong>
+                          </div>
+                        </header>
+
+                        @if (groupShares(row.participant.id); as groups) {
+                          @if (groups.length) {
+                            <div class="kpi-groups">
+                              <h4>Where points come from</h4>
+                              <p class="insight">{{ developmentInsight(groups) }}</p>
+                              <ul class="group-bars" aria-label="Points by measure group">
+                                @for (group of groups; track group.key) {
+                                  <li>
+                                    <div class="bar-meta">
+                                      <strong>{{ group.label }}</strong>
+                                      <span>{{ trim(group.points) }} pts · {{ group.pct }}%</span>
+                                    </div>
+                                    <div class="bar-track" aria-hidden="true">
+                                      <i [style.width.%]="group.pct"></i>
+                                    </div>
+                                  </li>
+                                }
+                              </ul>
+                            </div>
+                          }
+                        }
+
+                        @if (timelineFor(row.participant.id); as timeline) {
+                          @if (timeline.length) {
+                            <div class="kpi-timeline">
+                              <h4>When and why</h4>
+                              <ol>
+                                @for (entry of timeline; track entry.id) {
+                                  <li>
+                                    @if (entry.at) {
+                                      <time [attr.datetime]="entry.at">
+                                        {{ entry.at | date: 'd MMM y, HH:mm' }}
+                                      </time>
+                                    } @else {
+                                      <span class="muted">Score total</span>
+                                    }
+                                    <div>
+                                      <strong>{{ entry.criterion }}</strong>
+                                      @if (entry.groupLabel && entry.groupLabel !== 'Other') {
+                                        <span class="muted"> · {{ entry.groupLabel }}</span>
+                                      }
+                                      <p>
+                                        @if (entry.at || !isZero(entry.awarded)) {
+                                          {{ trim(entry.quantity) }} × {{ trim(entry.pointsEach) }}
+                                          = {{ trim(entry.awarded) }} pts.
+                                        }
+                                        {{ entry.note || 'No reason noted.' }}
+                                      </p>
+                                    </div>
+                                    @if (canScore() && entry.id && entry.fixtureId) {
+                                      <button
+                                        type="button"
+                                        class="entry-delete"
+                                        [disabled]="deleting()"
+                                        (click)="
+                                          confirmDeleteTimelineEntry(row.participant.name, entry)
+                                        "
+                                        [attr.aria-label]="'Delete this ' + entry.criterion + ' entry'"
+                                      >
+                                        <ion-icon name="trash-outline" aria-hidden="true" />
+                                      </button>
+                                    }
+                                  </li>
+                                }
+                              </ol>
+                            </div>
+                          } @else {
+                            <p class="entry">No scoring logged yet for this person.</p>
+                          }
+                        }
+                      </section>
+                    } @else {
+                      @if (reachedFor(row); as reached) {
+                        @if (reached.length) {
+                          <div class="criterion milestones">
+                            <strong>Milestones</strong>
+                            <span>{{ reached.length }} type{{ reached.length === 1 ? '' : 's' }}</span>
+                            @for (mark of reached; track mark.id) {
+                              <p class="entry">
+                                <strong>{{ mark.name }}</strong>
+                                — every {{ mark.interval }} pts · hit
+                                {{ mark.marks.join(', ') }}
+                                ({{ mark.count }}× · latest {{ mark.latest }})
+                              </p>
+                            }
+                          </div>
+                        }
+                      }
+                      @for (criterion of breakdownFor(row.participant.id); track criterion.id) {
+                        <div class="criterion">
+                          <strong>{{ criterion.name }}</strong>
+                          <span>
+                            {{ trim(criterion.total) }}
+                            {{ voteCountTable() ? 'votes' : 'pts' }}
+                          </span>
+                          <p>
+                            {{
+                              criterion.description ||
+                                (voteCountTable()
+                                  ? 'No description for this vote criterion yet.'
+                                  : 'No description for these points yet.')
+                            }}
+                          </p>
+                          @for (entry of criterion.entries; track $index) {
                             <p class="entry">
-                              <strong>{{ mark.name }}</strong>
-                              — every {{ mark.interval }} pts · hit
-                              {{ mark.marks.join(', ') }}
-                              ({{ mark.count }}× · latest {{ mark.latest }})
+                              @if (voteCountTable()) {
+                                {{ trim(entry.quantity) }}
+                                {{ isOne(entry.quantity) ? 'vote' : 'votes' }}
+                                = {{ trim(entry.awarded) }}.
+                              } @else {
+                                {{ trim(entry.quantity) }} × {{ trim(criterion.points_each) }}
+                                = {{ trim(entry.awarded) }}.
+                              }
+                              {{ entry.note || 'No note on how this was accumulated.' }}
+                              @if (canScore() && entry.id) {
+                                <button
+                                  type="button"
+                                  class="entry-delete"
+                                  [disabled]="deleting()"
+                                  (click)="
+                                    $event.stopPropagation();
+                                    confirmDeleteEntry(row.participant.name, criterion, entry)
+                                  "
+                                  [attr.aria-label]="'Delete this ' + criterion.name + ' entry'"
+                                >
+                                  <ion-icon name="trash-outline" aria-hidden="true" />
+                                </button>
+                              }
                             </p>
                           }
                         </div>
-                      }
-                    }
-                    @for (criterion of breakdownFor(row.participant.id); track criterion.id) {
-                      <div class="criterion">
-                        <strong>{{ criterion.name }}</strong>
-                        <span>
-                          {{ trim(criterion.total) }}
-                          {{ voteCountTable() ? 'votes' : 'pts' }}
-                        </span>
-                        <p>
-                          {{
-                            criterion.description ||
-                              (voteCountTable()
-                                ? 'No description for this vote criterion yet.'
-                                : 'No description for these points yet.')
-                          }}
-                        </p>
-                        @for (entry of criterion.entries; track $index) {
-                          <p class="entry">
-                            @if (voteCountTable()) {
-                              {{ trim(entry.quantity) }}
-                              {{ isOne(entry.quantity) ? 'vote' : 'votes' }}
-                              = {{ trim(entry.awarded) }}.
-                            } @else {
-                              {{ trim(entry.quantity) }} × {{ trim(criterion.points_each) }}
-                              = {{ trim(entry.awarded) }}.
-                            }
-                            {{ entry.note || 'No note on how this was accumulated.' }}
-                            @if (canScore() && entry.id) {
-                              <button
-                                type="button"
-                                class="entry-delete"
-                                [disabled]="deleting()"
-                                (click)="$event.stopPropagation(); confirmDeleteEntry(row.participant.name, criterion, entry)"
-                                [attr.aria-label]="'Delete this ' + criterion.name + ' entry'"
-                              >
-                                <ion-icon name="trash-outline" aria-hidden="true" />
-                              </button>
-                            }
-                          </p>
+                      } @empty {
+                        @if (!reachedFor(row).length) {
+                          <p class="entry">No scoring criteria logged yet.</p>
                         }
-                      </div>
-                    } @empty {
-                      @if (!reachedFor(row).length) {
-                        <p class="entry">No scoring criteria logged yet.</p>
                       }
                     }
                   </td>
@@ -462,6 +566,7 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
       .scoring-guide {
         margin: 12px 16px;
         padding: 12px 16px;
+        overflow-x: auto;
       }
 
       .scoring-guide h3 {
@@ -470,18 +575,31 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
       }
 
       .scoring-guide ul {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(140px, 1fr));
+        gap: 10px 12px;
         margin: 0;
-        padding-left: 1.1rem;
+        padding: 0;
+        list-style: none;
+        min-width: min(100%, 720px);
       }
 
-      .scoring-guide li + li {
-        margin-top: 8px;
+      .scoring-guide li {
+        min-width: 0;
+        margin: 0;
+      }
+
+      .scoring-guide li strong {
+        display: block;
+        font-size: 0.8rem;
+        line-height: 1.3;
       }
 
       .scoring-guide p {
-        margin: 2px 0 0;
+        margin: 4px 0 0;
         color: var(--ion-color-medium);
-        font-size: 0.82rem;
+        font-size: 0.74rem;
+        line-height: 1.35;
       }
 
       .scoring-guide .milestone-note {
@@ -803,6 +921,153 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
         vertical-align: middle;
         cursor: pointer;
       }
+
+      .kpi-analysis {
+        display: grid;
+        gap: 16px;
+        padding: 4px 0 8px;
+        text-align: left;
+      }
+
+      .kpi-total {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .kpi-total .eyebrow {
+        margin: 0;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ion-color-medium);
+      }
+
+      .kpi-total h3 {
+        margin: 2px 0 0;
+        font-size: 1.05rem;
+      }
+
+      .total-chip {
+        display: grid;
+        gap: 2px;
+        padding: 8px 12px;
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--ion-color-primary) 12%, #fff);
+        text-align: right;
+      }
+
+      .total-chip span {
+        font-size: 0.68rem;
+        color: var(--ion-color-medium);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .total-chip strong {
+        font-size: 1.1rem;
+      }
+
+      .kpi-groups h4,
+      .kpi-timeline h4 {
+        margin: 0 0 6px;
+        font-size: 0.86rem;
+      }
+
+      .kpi-groups .insight {
+        margin: 0 0 10px;
+        color: var(--ion-color-medium);
+        font-size: 0.8rem;
+        line-height: 1.45;
+      }
+
+      .group-bars {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 10px;
+      }
+
+      .group-bars .bar-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 4px;
+        font-size: 0.78rem;
+      }
+
+      .group-bars .bar-meta span {
+        color: var(--ion-color-medium);
+        white-space: nowrap;
+      }
+
+      .group-bars .bar-track {
+        height: 8px;
+        border-radius: 999px;
+        background: var(--ion-color-step-100, #e8ebef);
+        overflow: hidden;
+      }
+
+      .group-bars .bar-track i {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(
+          90deg,
+          var(--ion-color-primary),
+          color-mix(in srgb, var(--ion-color-primary) 55%, #0f766e)
+        );
+        min-width: 2px;
+      }
+
+      .kpi-timeline ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0;
+      }
+
+      .kpi-timeline li {
+        display: grid;
+        grid-template-columns: minmax(7.5rem, auto) 1fr auto;
+        gap: 8px 10px;
+        align-items: start;
+        padding: 10px 0;
+        border-top: 1px solid var(--ion-color-step-100, #e6e9ee);
+        font-size: 0.8rem;
+      }
+
+      .kpi-timeline time {
+        color: var(--ion-color-medium);
+        font-size: 0.72rem;
+        white-space: nowrap;
+      }
+
+      .kpi-timeline .muted {
+        color: var(--ion-color-medium);
+        font-weight: 500;
+      }
+
+      .kpi-timeline p {
+        margin: 2px 0 0;
+        color: var(--ion-color-medium);
+        line-height: 1.4;
+      }
+
+      @media (max-width: 520px) {
+        .kpi-timeline li {
+          grid-template-columns: 1fr auto;
+        }
+
+        .kpi-timeline time {
+          grid-column: 1 / -1;
+        }
+      }
     `,
   ],
 })
@@ -832,10 +1097,39 @@ export class CompetitionStandingsComponent implements OnInit {
     criterion: CriterionBreakdown,
     entry: CriterionBreakdown['entries'][number],
   ): Promise<void> {
+    await this.deleteScoreEntry(
+      who,
+      criterion.name,
+      entry.awarded,
+      entry.note,
+      entry.fixture_id,
+      entry.id,
+    );
+  }
+
+  async confirmDeleteTimelineEntry(who: string, entry: KpiTimelineEntry): Promise<void> {
+    await this.deleteScoreEntry(
+      who,
+      entry.criterion,
+      entry.awarded,
+      entry.note,
+      entry.fixtureId,
+      entry.id,
+    );
+  }
+
+  private async deleteScoreEntry(
+    who: string,
+    criterionName: string,
+    awarded: string,
+    note: string,
+    fixtureId: string,
+    entryId: string,
+  ): Promise<void> {
     const official = this.competition().settings_json?.['official_results'] === true;
     const alert = await this.alerts.create({
       header: 'Delete this score?',
-      message: `${who} · ${criterion.name}: ${this.trim(entry.awarded)} pts${entry.note ? ' (' + entry.note + ')' : ''}. The table is worked out again.`,
+      message: `${who} · ${criterionName}: ${this.trim(awarded)} pts${note ? ' (' + note + ')' : ''}. The table is worked out again.`,
       inputs: official
         ? [{ name: 'reason', type: 'textarea', placeholder: 'Why is it being removed? This is logged.' }]
         : [],
@@ -851,7 +1145,7 @@ export class CompetitionStandingsComponent implements OnInit {
               return false;
             }
             this.deleting.set(true);
-            this.api.deleteEvent(entry.fixture_id, entry.id, reason || undefined).subscribe({
+            this.api.deleteEvent(fixtureId, entryId, reason || undefined).subscribe({
               next: () => {
                 this.deleting.set(false);
                 void this.notify('Score deleted. The table is updated.', 'success');
@@ -1008,8 +1302,94 @@ export class CompetitionStandingsComponent implements OnInit {
     return !this.seriesTable() && isPointsTable(this.competition());
   }
 
+  kpiBoard(): boolean {
+    return isKpiBoard(this.competition());
+  }
+
+  measureAnalysis(): boolean {
+    return usesMeasureGroups(this.competition());
+  }
+
   voteCountTable(): boolean {
     return this.pointsTable() && accumulatesAsVoteCount(this.competition());
+  }
+
+  /** Share of points by measure group for the expanded analysis diagram. */
+  groupShares(participantId: string): KpiGroupShare[] {
+    const criteria = this.breakdownFor(participantId);
+    const totals = new Map<string, number>();
+    for (const criterion of criteria) {
+      const key = (criterion.measure_group || '').trim();
+      if (!key) continue;
+      totals.set(key, (totals.get(key) ?? 0) + Number(criterion.total || 0));
+    }
+    const groupOrder = this.kpiBoard() ? KPI_MEASURE_GROUPS : CLEANUP_MEASURE_GROUPS;
+    if (!totals.size && this.measureAnalysis()) {
+      for (const group of groupOrder) totals.set(group.key, 0);
+    }
+    if (!totals.size) return [];
+
+    const sum = [...totals.values()].reduce((acc, value) => acc + value, 0);
+    const order = new Map(groupOrder.map((group, index) => [group.key, index]));
+    return [...totals.entries()]
+      .map(([key, points]) => ({
+        key,
+        label: kpiGroupLabel(key),
+        points,
+        pct: sum > 0 ? Math.round((points / sum) * 100) : 0,
+      }))
+      .sort((a, b) => {
+        if (b.points !== a.points) return b.points - a.points;
+        return (order.get(a.key) ?? 99) - (order.get(b.key) ?? 99);
+      });
+  }
+
+  developmentInsight(groups: KpiGroupShare[]): string {
+    if (!groups.length) return 'No scored measures yet — once points land, this shows where strength sits.';
+    const scored = groups.filter((group) => group.points > 0);
+    if (!scored.length) {
+      return 'No points on the board yet. When clean-ups are verified, these bars show where the score comes from.';
+    }
+    const top = scored[0];
+    if (scored.length === 1) {
+      return `All scored points sit in ${top.label}. Use that as a base, then stretch into other groups.`;
+    }
+    const second = scored[1];
+    if (top.pct >= 50) {
+      return `Most points (${top.pct}%) come from ${top.label}. Next focus: grow ${second.label} (${second.pct}%).`;
+    }
+    return `Points are spread across groups. Strongest: ${top.label} (${top.pct}%), then ${second.label} (${second.pct}%).`;
+  }
+
+  /** Newest-first timeline of when/why each score landed. */
+  timelineFor(participantId: string): KpiTimelineEntry[] {
+    const entries: KpiTimelineEntry[] = [];
+    for (const criterion of this.breakdownFor(participantId)) {
+      const group = criterion.measure_group || '';
+      for (const entry of criterion.entries) {
+        const raw = entry.occurred_at || entry.created_at || '';
+        const at = raw && Number.isFinite(Date.parse(raw)) ? raw : '';
+        entries.push({
+          id: entry.id,
+          fixtureId: entry.fixture_id,
+          criterionId: criterion.id,
+          criterion: criterion.name,
+          group,
+          groupLabel: kpiGroupLabel(group),
+          quantity: entry.quantity,
+          pointsEach: criterion.points_each,
+          awarded: entry.awarded,
+          note: entry.note,
+          at,
+        });
+      }
+    }
+    return entries.sort((a, b) => {
+      const aTime = a.at ? Date.parse(a.at) : 0;
+      const bTime = b.at ? Date.parse(b.at) : 0;
+      if (bTime !== aTime) return bTime - aTime;
+      return Number(b.awarded) - Number(a.awarded);
+    });
   }
 
   showsRounds(): boolean {
@@ -1145,9 +1525,13 @@ export class CompetitionStandingsComponent implements OnInit {
     return Number(value) === 1;
   }
 
-  trim(value: string): string {
+  isZero(value: string | number | null | undefined): boolean {
+    return Number(value) === 0;
+  }
+
+  trim(value: string | number): string {
     const parsed = Number(value);
-    return Number.isFinite(parsed) ? String(parsed) : value;
+    return Number.isFinite(parsed) ? String(parsed) : String(value);
   }
 
   signed(value: string): string {

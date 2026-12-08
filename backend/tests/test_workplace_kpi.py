@@ -53,6 +53,12 @@ def test_workplace_preset_bootstraps_template(workplace):
     assert challenge.categories.count() >= 7
     assert challenge.milestones.filter(key="bronze").exists()
     assert Criterion.objects.filter(category__challenge=challenge, key="early-arrival").exists()
+    score_keys = {item["key"] for item in (competition.settings_json or {}).get("score_types") or []}
+    assert {"early-arrival", "task-s", "values-ubuntu", "policy-breach"} <= score_keys
+    assert competition.scoring_categories.filter(code="early-arrival").exists()
+    assert competition.scoring_categories.filter(code="early-arrival").first().measure_group == (
+        "attendance"
+    )
 
 
 def test_scoring_types_occurrence_unit_rating_bands():

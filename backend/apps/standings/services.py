@@ -502,12 +502,101 @@ def _award_table_bonuses(row: Row, side, sides, fixture, settings: dict, policy:
         row.points += award
 
 
+def _is_cleanup(competition: Competition) -> bool:
+    return (competition.settings_json or {}).get("preset") == "clean_and_proud"
+
+
+def cleanup_breakdown(competition: Competition) -> dict[str, list[dict]]:
+    """Group analysis for Clean & Proud from the challenge scoreboard."""
+
+    from apps.cleanup.models import Challenge, CleanupEvent
+    from apps.cleanup.scoring import Scoreboard
+
+    challenge = Challenge.objects.filter(competition=competition).first()
+    if challenge is None:
+        return {}
+
+    board = Scoreboard(challenge)
+    events = (
+        CleanupEvent.objects.filter(challenge=challenge)
+        .select_related("team")
+        .order_by("-starts_at", "-created_at")
+    )
+    timeline: dict[str, list[dict]] = defaultdict(list)
+    for event in events:
+        when = event.starts_at or event.created_at
+        note = event.title or "Clean-up event"
+        if event.status:
+            note = f"{note} · {event.status}"
+        timeline[str(event.team_id)].append(
+            {
+                "id": str(event.id),
+                "fixture_id": "",
+                "quantity": "1",
+                "awarded": "0",
+                "note": note,
+                "created_at": when.isoformat() if when else "",
+                "occurred_at": when.isoformat() if when else None,
+            }
+        )
+
+    result: dict[str, list[dict]] = {}
+    for row in board.rows:
+        participant_id = row["team_id"]
+        latest = (timeline.get(participant_id) or [{}])[0]
+        stamp = latest.get("occurred_at") or latest.get("created_at") or ""
+        buckets: list[dict] = []
+        for category in board.categories:
+            detail = row.get("categories", {}).get(category.key) or {}
+            entries = [
+                {
+                    "id": f"{category.key}-{index}",
+                    "fixture_id": "",
+                    "quantity": str(line.get("count") or 1),
+                    "awarded": str(line.get("points") or 0),
+                    "note": line.get("label") or "",
+                    "created_at": stamp,
+                    "occurred_at": stamp or None,
+                }
+                for index, line in enumerate(detail.get("lines") or [])
+            ]
+            buckets.append(
+                {
+                    "id": str(category.id),
+                    "name": category.name,
+                    "description": category.description,
+                    "measure_group": category.key,
+                    "points_each": str(category.weight),
+                    "total": str(detail.get("score") or 0),
+                    "entries": entries,
+                }
+            )
+        activity = timeline.get(participant_id) or []
+        if activity:
+            buckets.append(
+                {
+                    "id": "cleanup-activity",
+                    "name": "Clean-up activity",
+                    "description": "When clean-ups were logged for this team.",
+                    "measure_group": "",
+                    "points_each": "0",
+                    "total": "0",
+                    "entries": activity,
+                }
+            )
+        result[participant_id] = buckets
+    return result
+
+
 def criteria_breakdown(competition: Competition) -> dict[str, list[dict]]:
     """Per participant, the criteria that make up their accumulated points.
 
     Each criterion includes its description and the entries that explain how
     those points were logged.
     """
+
+    if _is_cleanup(competition):
+        return cleanup_breakdown(competition)
 
     from apps.fixtures.counted import counted_statuses
 
@@ -532,6 +621,7 @@ def criteria_breakdown(competition: Competition) -> dict[str, list[dict]]:
                 "id": category_id,
                 "name": category.name,
                 "description": category.description,
+                "measure_group": getattr(category, "measure_group", "") or "",
                 "points_each": str(category.points),
                 "total": ZERO,
                 "entries": [],
@@ -547,6 +637,7 @@ def criteria_breakdown(competition: Competition) -> dict[str, list[dict]]:
                 "awarded": str(awarded),
                 "note": event.note,
                 "created_at": event.created_at.isoformat(),
+                "occurred_at": event.occurred_at.isoformat() if event.occurred_at else None,
             }
         )
 
@@ -825,9 +916,60 @@ def _detail(row: Row, settings: dict) -> dict:
     return {}
 
 
+def refresh_cleanup_standings(
+    competition: Competition, stage: Stage | None = None
+) -> list[StandingRow]:
+    """League table from the Clean & Proud scoreboard totals."""
+
+    from apps.cleanup.models import Challenge, CleanupEvent
+    from apps.cleanup.scoring import Scoreboard
+
+    challenge = Challenge.objects.filter(competition=competition).first()
+    StandingRow.objects.filter(competition=competition, stage=stage).delete()
+    results_changed.send(sender=Competition, competition=competition)
+    if challenge is None:
+        return []
+
+    board = Scoreboard(challenge)
+    event_counts = defaultdict(int)
+    for team_id in (
+        CleanupEvent.objects.filter(challenge=challenge)
+        .exclude(status=CleanupEvent.Status.DRAFT)
+        .values_list("team_id", flat=True)
+    ):
+        event_counts[str(team_id)] += 1
+
+    saved = StandingRow.objects.bulk_create(
+        [
+            StandingRow(
+                competition=competition,
+                stage=stage,
+                participant_id=row["team_id"],
+                position=row["rank"],
+                played=event_counts.get(row["team_id"], 0),
+                wins=0,
+                draws=0,
+                losses=0,
+                score_for=Decimal(str(row["total"])),
+                score_against=ZERO,
+                score_difference=Decimal(str(row["total"])),
+                points=Decimal(str(row["total"])),
+                bonus_points=ZERO,
+                form=[],
+                detail={},
+            )
+            for row in board.rows
+        ]
+    )
+    return saved
+
+
 @transaction.atomic
 def refresh_standings(competition: Competition, stage: Stage | None = None) -> list[StandingRow]:
     """Recompute and persist the cached table."""
+
+    if _is_cleanup(competition):
+        return refresh_cleanup_standings(competition, stage)
 
     computed = compute_standings(competition, stage)
 

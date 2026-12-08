@@ -31,12 +31,11 @@ import { DemoGuideService } from '../../core/demo-guide.service';
 import { extractErrorMessage } from '../../core/error-message';
 import type { CompetitionDetail, TeamPick } from '../../core/models';
 import {
-  isCleanupChallenge,
   isKidsBoard,
   isPointsTable,
-  isWorkplaceKpi,
   kidsHidesRanking,
   pointsByVoting,
+  showsCup as competitionShowsCup,
   showsFantasy,
 } from '../../core/models';
 import { registerKidsIcons } from '../../core/kids-ui';
@@ -937,11 +936,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   }
 
   showsCup(): boolean {
-    const competition = this.competition();
-    // A knockout between siblings is the comparison a family board leaves out.
-    if (competition && kidsHidesRanking(competition)) return false;
-    const format = competition?.format;
-    return format === 'league' || format === 'league_knockout' || format === 'group_knockout';
+    return competitionShowsCup(this.competition());
   }
 
   showsFantasyTab(): boolean {
@@ -1099,7 +1094,10 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   }
 
   openSetup(): void {
-    void this.router.navigate(['/tabs/competitions', this.competitionId, 'setup']);
+    // Always land on the setup checklist, even if a category was open before.
+    void this.router.navigate(['/tabs/competitions', this.competitionId, 'setup'], {
+      queryParams: { section: 'menu' },
+    });
   }
 
   shareTable(): void {
@@ -1126,12 +1124,6 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     }
     if (this.isKidsBoard() && this.releases.isOpen('kids')) {
       buttons.push({ text: 'Kids', handler: () => this.openKids() });
-    }
-    if (this.isCleanup() && this.releases.isOpen('cleanup')) {
-      buttons.push({ text: 'Challenge', handler: () => this.openCleanup() });
-    }
-    if (this.isWorkplace() && this.releases.isOpen('workplace')) {
-      buttons.push({ text: 'Workplace KPI', handler: () => this.openWorkplace() });
     }
     if (this.canManage() && this.scoutingAvailable()) {
       buttons.push({
@@ -1234,24 +1226,6 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
 
   openKids(): void {
     void this.router.navigate(['/tabs/competitions', this.competitionId, 'kids']);
-  }
-
-  isCleanup(): boolean {
-    const competition = this.competition();
-    return competition ? isCleanupChallenge(competition) : false;
-  }
-
-  isWorkplace(): boolean {
-    const competition = this.competition();
-    return competition ? isWorkplaceKpi(competition) : false;
-  }
-
-  openCleanup(): void {
-    void this.router.navigate(['/tabs/competitions', this.competitionId, 'cleanup']);
-  }
-
-  openWorkplace(): void {
-    void this.router.navigate(['/tabs/competitions', this.competitionId, 'workplace']);
   }
 
   openSquad(): void {

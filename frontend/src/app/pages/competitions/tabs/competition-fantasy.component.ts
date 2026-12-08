@@ -670,13 +670,23 @@ const KITS: Array<[string, string]> = [
         background: color-mix(in srgb, var(--ion-color-primary) 12%, transparent);
       }
 
-      .scoring-guide ul {
-        margin: 0;
-        padding-left: 18px;
+      .scoring-guide {
+        overflow-x: auto;
       }
 
-      .scoring-guide li + li {
-        margin-top: 4px;
+      .scoring-guide ul {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(140px, 1fr));
+        gap: 10px 12px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        min-width: min(100%, 720px);
+      }
+
+      .scoring-guide li {
+        min-width: 0;
+        margin: 0;
       }
 
       .sheet {

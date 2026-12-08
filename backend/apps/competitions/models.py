@@ -237,6 +237,8 @@ class ScoringCategory(BaseModel):
     affects_score = models.BooleanField(default=True)
     display_order = models.PositiveIntegerField(default=0)
     icon = models.CharField(max_length=60, blank=True)
+    # KPI / family-style boards group measures (attendance, delivery, chores…).
+    measure_group = models.CharField(max_length=60, blank=True, default="")
 
     class Meta:
         ordering = ["display_order", "name"]
