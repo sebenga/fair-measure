@@ -60,11 +60,10 @@ import {
   walkOutline,
   waterOutline,
 } from 'ionicons/icons';
-import { catchError, forkJoin, of, switchMap } from 'rxjs';
+import { catchError, of, switchMap } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { ENTRY_POINT_KEY, FunnelService } from '../../core/funnel.service';
-import { parseEntrantNames } from '../../core/entrant-names';
 import { extractErrorMessage } from '../../core/error-message';
 import {
   isPointsTable,
@@ -87,11 +86,6 @@ function isoDay(base: Date, days = 0): string {
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 }
 
-function addIsoDays(iso: string, days: number): string {
-  const [year, month, date] = iso.split('-').map(Number);
-  return isoDay(new Date(year, month - 1, date), days);
-}
-
 /** Saturday is 6 in JavaScript. Today counts when it is already Saturday. */
 export function nextSaturday(from = new Date()): string {
   const delta = (6 - from.getDay() + 7) % 7;
@@ -102,12 +96,6 @@ export function nextSaturday(from = new Date()): string {
 function weekdayIndex(iso: string): number {
   const [year, month, date] = iso.split('-').map(Number);
   return (new Date(year, month - 1, date).getDay() + 6) % 7;
-}
-
-/** Even counts play every week until each side has met the others. Odd counts add a bye week. */
-export function matchWeeks(count: number): number {
-  if (count < 2) return 0;
-  return count % 2 === 0 ? count - 1 : count;
 }
 
 function localTimezone(): string {
@@ -167,25 +155,6 @@ const STRUCTURE_OPTIONS: StructureOption[] = [
     icon: 'trophy-outline',
   },
 ];
-
-function usesMatchWeeks(
-  preset: Preset | undefined,
-  customScoring: CustomScoring,
-  structure: MatchStructure,
-): boolean {
-  if (!preset) return true;
-  if (
-    preset.key === 'kids' ||
-    preset.key === 'clean_and_proud' ||
-    preset.key === 'workplace_kpi' ||
-    preset.key === 'kpi'
-  ) {
-    return false;
-  }
-  if (preset.key === 'custom' && customScoring !== 'matches') return false;
-  if (structure === 'knockout' || structure === 'group_knockout') return false;
-  return preset.format !== 'freeform';
-}
 
 function needsMatchStructure(preset: Preset | undefined, customScoring: CustomScoring): boolean {
   if (!preset) return false;
@@ -482,28 +451,6 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
         </section>
       }
 
-      <section id="who">
-        <h2>
-          <label for="who-list">Who is in it?</label>
-        </h2>
-        <textarea
-          id="who-list"
-          rows="5"
-          [ngModel]="names()"
-          (ngModelChange)="names.set($event)"
-          placeholder="One name per line, or separated by commas"
-          [disabled]="saving()"
-        ></textarea>
-        <button
-          type="button"
-          class="later"
-          [disabled]="!canFinish()"
-          (click)="addLater()"
-        >
-          I'll add them later
-        </button>
-      </section>
-
       <section>
         <h2>When?</h2>
         <label class="date" for="starts-on">
@@ -524,7 +471,7 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
         <p class="err" role="alert">{{ error() }}</p>
       }
 
-      <ion-button expand="block" [disabled]="!canFinish()" (click)="finish(false)">
+      <ion-button expand="block" [disabled]="!canFinish()" (click)="finish()">
         @if (saving() && finishing()) {
           <ion-spinner name="crescent" />
         } @else {
@@ -541,7 +488,6 @@ export class CompetitionStartPage implements OnInit {
   private readonly releases = inject(ReleasesService);
 
   readonly today = isoDay(new Date());
-  readonly names = signal('');
   readonly leagueName = signal('');
   readonly nameTouched = signal(false);
   readonly startsOn = signal(nextSaturday());
@@ -602,13 +548,7 @@ export class CompetitionStartPage implements OnInit {
 
   readonly whenLine = computed(() => {
     const day = WEEKDAY[weekdayIndex(this.startsOn() || this.today)] ?? 'Saturday';
-    const selected = this.catalogue().find((item) => item.key === this.preset());
-    const count = parseEntrantNames(this.names()).length;
-    const weeks = usesMatchWeeks(selected, this.customScoring(), this.matchStructure())
-      ? matchWeeks(count)
-      : 0;
-    if (!weeks) return `Every ${day}.`;
-    return `Every ${day}. ${weeks} ${weeks === 1 ? 'week' : 'weeks'}.`;
+    return `Every ${day}.`;
   });
 
   constructor() {
@@ -796,12 +736,7 @@ export class CompetitionStartPage implements OnInit {
     });
   }
 
-  addLater(): void {
-    this.names.set('');
-    this.finish(true);
-  }
-
-  finish(skipNames: boolean): void {
+  finish(): void {
     const competition = this.draft();
     const name = this.leagueName().trim();
     this.nameTouched.set(true);
@@ -814,40 +749,16 @@ export class CompetitionStartPage implements OnInit {
     this.saving.set(true);
     this.finishing.set(true);
     this.error.set(null);
-    const names = skipNames ? [] : parseEntrantNames(this.names());
     const starts = this.startsOn() || nextSaturday();
-    const selected = this.catalogue().find((item) => item.key === this.preset());
-    const weeks = usesMatchWeeks(selected, this.customScoring(), this.matchStructure())
-      ? matchWeeks(names.length)
-      : 0;
-    const rows = Array.isArray(competition.participants) ? competition.participants : [];
-    const existing = new Set(rows.map((row) => row.name.toLowerCase()));
-    const fresh = names.filter((entrant) => !existing.has(entrant.toLowerCase()));
-    const kind =
-      this.preset() === 'custom' && this.customScoring() !== 'matches'
-        ? 'individual'
-        : selected?.participant_type === 'individual'
-          ? 'individual'
-          : 'team';
-    const people = fresh.length
-      ? forkJoin(
-          fresh.map((entrant) =>
-            this.preset() === 'kids'
-              ? this.api.createChild(competition.id, entrant)
-              : this.api.createParticipant(competition.id, { name: entrant, kind }),
-          ),
-        )
-      : of(null);
 
     this.api
       .updateCompetition(competition.id, {
         name,
         starts_on: starts,
-        ends_on: weeks ? addIsoDays(starts, (weeks - 1) * 7) : null,
-        match_weekdays: weeks ? [weekdayIndex(starts)] : [],
+        ends_on: null,
+        match_weekdays: [],
         timezone: localTimezone(),
       })
-      .pipe(switchMap(() => people))
       .subscribe({
         next: () => {
           sessionStorage.removeItem(DRAFT_KEY);

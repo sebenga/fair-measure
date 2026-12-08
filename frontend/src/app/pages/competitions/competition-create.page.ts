@@ -318,77 +318,56 @@ function presetKind(preset: Preset): PresetKind {
             }
             <h3 class="fm-section-title">What are you running?</h3>
             <p class="hint">
-              Pick an official sport, or Custom if you want to define the scoring yourself. Tap a card to see its scoring.
+              Open a group, then pick a competition. Sports are split into Ball, Racket and the rest;
+              Workplace KPI has scoring and full-challenge variants under Work.
             </p>
 
             @if (focused()) {
-              <p class="hint">Tap {{ activePreset()?.label ?? 'it' }} again to hide its scoring and see every option.</p>
+              <p class="hint">Tap {{ activePreset()?.family_label || activePreset()?.label || 'it' }} again to hide its scoring and see every option.</p>
             }
 
-            @if (shownEveryday().length) {
-              <div class="presets fm-stagger">
-                @for (preset of shownEveryday(); track preset.key) {
-                  <button
-                    type="button"
-                    class="preset"
-                    [class.selected]="focused() && selectedPreset() === preset.key"
-                    [attr.aria-pressed]="focused() && selectedPreset() === preset.key"
-                    (click)="tapPreset(preset.key)"
-                  >
-                    <ion-icon [name]="presetIcon(preset)" aria-hidden="true" />
-                    <span>{{ preset.label }}</span>
-                    <small>{{ kindCaption(preset) }}</small>
-                  </button>
-                @if (focused() && selectedPreset() === preset.key) {
-                  <div id="create-scoring-panel" class="inline-scoring"><ng-container *ngTemplateOutlet="scoringPanel" /></div>
-                }
-                }
-              </div>
+            @if (!focused()) {
+              <ion-list inset="true" class="find-sport">
+                <ion-item>
+                  <ion-input
+                    label="Find a competition"
+                    labelPlacement="stacked"
+                    placeholder="Soccer, KPI, Kids, clean-up"
+                    [value]="sportQuery()"
+                    (ionInput)="sportQuery.set(stringValue($event))"
+                  />
+                </ion-item>
+              </ion-list>
             }
 
-            @if (sportPresets().length) {
+            @for (group of shownCatalogGroups(); track group.key) {
               @if (!focused()) {
-                <ion-list inset="true" class="find-sport">
-                  <ion-item>
-                    <ion-input
-                      label="Find a sport"
-                      labelPlacement="stacked"
-                      placeholder="Soccer, swimming, chess"
-                      [value]="sportQuery()"
-                      (ionInput)="sportQuery.set(stringValue($event))"
-                    />
-                  </ion-item>
-                </ion-list>
+                <button
+                  type="button"
+                  class="group-toggle"
+                  [class.open]="groupOpen(group.key)"
+                  [attr.aria-expanded]="groupOpen(group.key)"
+                  (click)="toggleGroup(group.key)"
+                >
+                  <span>{{ group.label }}</span>
+                  <span class="count">{{ familyCards(group.presets).length }}</span>
+                  <ion-icon name="chevron-forward-outline" aria-hidden="true" />
+                </button>
               }
-
-              @for (group of shownGroups(); track group.key) {
-                @if (!focused()) {
-                  <button
-                    type="button"
-                    class="group-toggle"
-                    [class.open]="groupOpen(group.key)"
-                    [attr.aria-expanded]="groupOpen(group.key)"
-                    (click)="toggleGroup(group.key)"
-                  >
-                    <span>{{ group.label }}</span>
-                    <span class="count">{{ familyCards(group.presets).length }}</span>
-                    <ion-icon name="chevron-forward-outline" aria-hidden="true" />
-                  </button>
-                }
-                @if (focused() || groupOpen(group.key)) {
-                  <div class="presets fm-stagger">
-                    @for (card of familyCards(group.presets); track card.key) {
-                      <button
-                        type="button"
-                        class="preset"
-                        [class.selected]="familySelected(card)"
-                        [attr.aria-pressed]="familySelected(card)"
-                        (click)="tapFamily(card)"
-                      >
-                        <ion-icon [name]="presetIcon(card.presets[0])" aria-hidden="true" />
-                        <span>{{ card.label }}</span>
-                        <small>{{ card.caption }}</small>
-                      </button>
+              @if (focused() || groupOpen(group.key)) {
+                <div class="presets fm-stagger">
+                  @for (card of familyCards(group.presets); track card.key) {
+                    <button
+                      type="button"
+                      class="preset"
+                      [class.selected]="familySelected(card)"
+                      [attr.aria-pressed]="familySelected(card)"
+                      (click)="tapFamily(card)"
+                    >
+                      <ion-icon [name]="presetIcon(card.presets[0])" aria-hidden="true" />
+                      <span>{{ card.label }}</span>
+                      <small>{{ card.caption }}</small>
+                    </button>
                     @if (familySelected(card)) {
                       <div id="create-scoring-panel" class="inline-scoring">
                         @if (card.presets.length > 1) {
@@ -411,14 +390,13 @@ function presetKind(preset: Preset): PresetKind {
                         <ng-container *ngTemplateOutlet="scoringPanel" />
                       </div>
                     }
-                    }
-                  </div>
-                }
+                  }
+                </div>
               }
+            }
 
-              @if (!focused() && sportQuery() && !sportGroups().length) {
-                <p class="hint">No sport matches that.</p>
-              }
+            @if (!focused() && sportQuery() && !shownCatalogGroups().length) {
+              <p class="hint">No competition matches that.</p>
             }
 
             <ng-template #scoringPanel>
@@ -1772,23 +1750,56 @@ export class CompetitionCreatePage implements OnInit {
 
   readonly sportQuery = signal('');
 
-  /** Long catalogues stay closed until the reader opens them. */
-  readonly closedGroups = signal(new Set(['olympic', 'winter']));
+  /** Long sport catalogues stay closed until the reader opens them. */
+  readonly closedGroups = signal(new Set(['olympic', 'winter', 'golf', 'target', 'board', 'equestrian']));
+
+  private matchesQuery(preset: Preset, query: string): boolean {
+    if (!query) return true;
+    const aliases = (preset.search_aliases ?? []).map((alias) => alias.toLowerCase()).join(' ');
+    return (
+      preset.label.toLowerCase().includes(query) ||
+      preset.sport.toLowerCase().includes(query) ||
+      (preset.group_label ?? '').toLowerCase().includes(query) ||
+      (preset.family_label ?? '').toLowerCase().includes(query) ||
+      (preset.variant_label ?? '').toLowerCase().includes(query) ||
+      presetKind(preset).includes(query) ||
+      aliases.includes(query)
+    );
+  }
+
+  readonly everydayGroups = computed(() => {
+    const query = this.sportQuery().trim().toLowerCase();
+    const rows = this.everydayPresets().filter((preset) => this.matchesQuery(preset, query));
+    const order = [
+      { key: 'custom', label: 'Custom' },
+      { key: 'work', label: 'Work' },
+      { key: 'home', label: 'Home' },
+      { key: 'community', label: 'Community' },
+    ];
+    const buckets = new Map<string, Preset[]>();
+    for (const preset of rows) {
+      const key = presetKind(preset);
+      const list = buckets.get(key) ?? [];
+      list.push(preset);
+      buckets.set(key, list);
+    }
+    for (const list of buckets.values()) {
+      list.sort(
+        (a, b) => (b.competitions ?? 0) - (a.competitions ?? 0) || a.label.localeCompare(b.label),
+      );
+    }
+    return order
+      .filter((group) => buckets.has(group.key))
+      .map((group) => ({
+        key: `kind:${group.key}`,
+        label: group.label,
+        presets: buckets.get(group.key) ?? [],
+      }));
+  });
 
   readonly sportGroups = computed(() => {
     const query = this.sportQuery().trim().toLowerCase();
-    const sports = this.sportPresets().filter((preset) => {
-      if (!query) return true;
-      const aliases = (preset.search_aliases ?? []).map((alias) => alias.toLowerCase()).join(' ');
-      return (
-        preset.label.toLowerCase().includes(query) ||
-        preset.sport.toLowerCase().includes(query) ||
-        (preset.group_label ?? '').toLowerCase().includes(query) ||
-        (preset.family_label ?? '').toLowerCase().includes(query) ||
-        (preset.variant_label ?? '').toLowerCase().includes(query) ||
-        aliases.includes(query)
-      );
-    });
+    const sports = this.sportPresets().filter((preset) => this.matchesQuery(preset, query));
     const order = ['ball', 'racket', 'golf', 'target', 'board', 'equestrian', 'olympic', 'winter'];
     const buckets = new Map<string, Preset[]>();
     const labels = new Map<string, string>();
@@ -1806,13 +1817,17 @@ export class CompetitionCreatePage implements OnInit {
     }
     const keys = [
       ...order.filter((key) => buckets.has(key)),
-      ...[...buckets.keys()].filter((key) => !order.includes(key))];
+      ...[...buckets.keys()].filter((key) => !order.includes(key)),
+    ];
     return keys.map((key) => ({
       key,
       label: labels.get(key) ?? 'Other',
       presets: buckets.get(key) ?? [],
     }));
   });
+
+  /** Everyday kind groups first, then sport groups — all with family subgroups. */
+  readonly catalogGroups = computed(() => [...this.everydayGroups(), ...this.sportGroups()]);
 
   readonly activePreset = computed(() => {
     const key = this.selectedPreset();
@@ -2250,20 +2265,35 @@ export class CompetitionCreatePage implements OnInit {
   readonly focused = signal(false);
   private readonly content = viewChild(IonContent);
 
-  readonly shownEveryday = computed(() =>
-    this.focused()
-      ? this.everydayPresets().filter((preset) => preset.key === this.selectedPreset())
-      : this.everydayPresets(),
-  );
-
-  readonly shownGroups = computed(() => {
-    if (!this.focused()) return this.sportGroups();
-    const chosen = this.sportPresets().find((preset) => preset.key === this.selectedPreset());
+  readonly shownCatalogGroups = computed(() => {
+    if (!this.focused()) return this.catalogGroups();
+    const chosen = this.presets().find((preset) => preset.key === this.selectedPreset());
     if (!chosen) return [];
+    const kind = presetKind(chosen);
+    if (kind === 'sport') {
+      const members = chosen.family
+        ? this.sportPresets().filter((preset) => preset.family === chosen.family)
+        : [chosen];
+      return [
+        {
+          key: chosen.group || 'other',
+          label: chosen.group_label || 'Other',
+          presets: members,
+        },
+      ];
+    }
     const members = chosen.family
-      ? this.sportPresets().filter((preset) => preset.family === chosen.family)
+      ? this.everydayPresets().filter((preset) => preset.family === chosen.family)
       : [chosen];
-    return [{ key: chosen.group || 'other', label: chosen.group_label || 'Other', presets: members }];
+    const label =
+      kind === 'work'
+        ? 'Work'
+        : kind === 'home'
+          ? 'Home'
+          : kind === 'community'
+            ? 'Community'
+            : 'Custom';
+    return [{ key: `kind:${kind}`, label, presets: members }];
   });
 
   familyCards(presets: Preset[]): FamilyCard[] {
