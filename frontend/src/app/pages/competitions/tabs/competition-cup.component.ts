@@ -18,7 +18,7 @@ import { switchMap } from 'rxjs/operators';
 
 import { ApiService } from '../../../core/api.service';
 import { extractErrorMessage } from '../../../core/error-message';
-import type { CompetitionDetail, Fixture } from '../../../core/models';
+import { isFinishedFixture, type CompetitionDetail, type Fixture } from '../../../core/models';
 import { RealtimeService } from '../../../core/realtime.service';
 import { CompetitionFixturesComponent } from './competition-fixtures.component';
 import { cupRoundName, isCupFixture } from './cup';
@@ -710,7 +710,7 @@ export class CompetitionCupComponent implements OnInit {
 }
 
 function isFinished(fixture: Fixture): boolean {
-  return fixture.status === 'completed' || fixture.status === 'forfeit';
+  return isFinishedFixture(fixture.status);
 }
 
 function uniqueSides(

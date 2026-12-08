@@ -27,12 +27,14 @@ import {
 
 import { ApiService } from '../../../core/api.service';
 import { extractErrorMessage } from '../../../core/error-message';
-import type {
-  CompetitionDetail,
-  Fixture,
-  FixtureHighlight,
-  MatchRating,
-  Paginated,
+import {
+  isFinishedFixture,
+  showsFixtureScore,
+  type CompetitionDetail,
+  type Fixture,
+  type FixtureHighlight,
+  type MatchRating,
+  type Paginated,
 } from '../../../core/models';
 import { RealtimeService } from '../../../core/realtime.service';
 import { ResultsService } from '../../../core/results.service';
@@ -794,7 +796,7 @@ export class CompetitionFixturesComponent implements OnInit {
       case 'upcoming':
         return ['scheduled', 'live', 'postponed'].includes(fixture.status);
       case 'results':
-        return ['completed', 'forfeit'].includes(fixture.status);
+        return isFinishedFixture(fixture.status);
       default:
         return true;
     }
@@ -844,7 +846,7 @@ export class CompetitionFixturesComponent implements OnInit {
   }
 
   showScores(fixture: Fixture): boolean {
-    return ['live', 'completed', 'forfeit'].includes(fixture.status);
+    return showsFixtureScore(fixture.status);
   }
 
   trim(value: string): string {

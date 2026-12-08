@@ -2,7 +2,14 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, ou
 import { IonIcon } from '@ionic/angular/standalone';
 
 import { ApiService } from '../../../core/api.service';
-import type { Fixture, FixtureHighlight, FixtureSide, MatchRating } from '../../../core/models';
+import {
+  isFinishedFixture,
+  showsFixtureScore,
+  type Fixture,
+  type FixtureHighlight,
+  type FixtureSide,
+  type MatchRating,
+} from '../../../core/models';
 
 interface TreeSide {
   id: string;
@@ -427,7 +434,7 @@ export class KnockoutTreeComponent implements OnInit {
     return {
       id: fixture.id,
       fixture,
-      done: fixture.status === 'completed' || fixture.status === 'forfeit',
+      done: isFinishedFixture(fixture.status),
       live: fixture.status === 'live',
       sides: rows,
       moments: momentsFor(fixture),
@@ -436,11 +443,10 @@ export class KnockoutTreeComponent implements OnInit {
   }
 
   private asSide(side: FixtureSide, fixture: Fixture): TreeSide {
-    const decided = fixture.status === 'completed' || fixture.status === 'forfeit' || fixture.status === 'live';
     return {
       id: side.id,
       name: side.participant.short_name || side.participant.name,
-      score: decided ? trimScore(side.score) : '',
+      score: showsFixtureScore(fixture.status) ? trimScore(side.score) : '',
       win: side.outcome === 'win',
       lose: side.outcome === 'loss',
     };

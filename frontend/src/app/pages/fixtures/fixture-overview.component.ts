@@ -3,7 +3,12 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 import { IonIcon } from '@ionic/angular/standalone';
 
-import type { FixtureDetail, MatchRating, ScoringCategory } from '../../core/models';
+import {
+  isFinishedFixture,
+  type FixtureDetail,
+  type MatchRating,
+  type ScoringCategory,
+} from '../../core/models';
 
 type Moment = {
   id: string;
@@ -275,7 +280,7 @@ export class FixtureOverviewComponent {
     return side?.participant.short_name || side?.participant.name || '';
   }
 
-  readonly finished = computed(() => ['completed', 'forfeit'].includes(this.fixture().status));
+  readonly finished = computed(() => isFinishedFixture(this.fixture().status));
 
   readonly moments = computed<Moment[]>(() => {
     const fixture = this.fixture();

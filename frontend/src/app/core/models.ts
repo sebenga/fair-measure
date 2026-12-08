@@ -22,6 +22,16 @@ export type FixtureStatus =
   | 'cancelled'
   | 'forfeit';
 
+/** Full-time results: completed, match-card confirmed, or forfeit. */
+export function isFinishedFixture(status: FixtureStatus | string): boolean {
+  return status === 'completed' || status === 'confirmed' || status === 'forfeit';
+}
+
+/** Scores belong on the board once a match is live or finished. */
+export function showsFixtureScore(status: FixtureStatus | string): boolean {
+  return status === 'live' || isFinishedFixture(status);
+}
+
 export type Outcome = 'pending' | 'win' | 'draw' | 'loss';
 
 export type ReactionKind = 'like' | 'love' | 'laugh' | 'wow' | 'clap';
