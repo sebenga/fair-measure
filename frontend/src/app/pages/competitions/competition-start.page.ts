@@ -467,6 +467,32 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
         <p class="when">{{ whenLine() }}</p>
       </section>
 
+      <section id="visibility">
+        <h2>Who can see it?</h2>
+        <div class="visibility" role="radiogroup" aria-label="Visibility">
+          <button
+            type="button"
+            class="vis"
+            [class.selected]="!isPrivate()"
+            [disabled]="saving()"
+            (click)="isPrivate.set(false)"
+          >
+            <strong>Public</strong>
+            <p>Anyone signed in can find it.</p>
+          </button>
+          <button
+            type="button"
+            class="vis"
+            [class.selected]="isPrivate()"
+            [disabled]="saving()"
+            (click)="isPrivate.set(true)"
+          >
+            <strong>Private</strong>
+            <p>Invite only. People accept from their notifications.</p>
+          </button>
+        </div>
+      </section>
+
       @if (error()) {
         <p class="err" role="alert">{{ error() }}</p>
       }
@@ -491,6 +517,8 @@ export class CompetitionStartPage implements OnInit {
   readonly leagueName = signal('');
   readonly nameTouched = signal(false);
   readonly startsOn = signal(nextSaturday());
+  /** Private = invite only; invitees accept from notifications. */
+  readonly isPrivate = signal(false);
   readonly draft = signal<CompetitionDetail | null>(null);
   readonly preset = signal('');
   readonly saving = signal(false);
@@ -758,6 +786,8 @@ export class CompetitionStartPage implements OnInit {
         ends_on: null,
         match_weekdays: [],
         timezone: localTimezone(),
+        is_private: this.isPrivate(),
+        ...(this.isPrivate() ? { show_on_landing: false } : {}),
       })
       .subscribe({
         next: () => {
@@ -796,8 +826,8 @@ export class CompetitionStartPage implements OnInit {
       timezone: localTimezone(),
       open_to_scouts: false,
       show_on_landing: false,
+      is_private: this.isPrivate(),
     };
-    if (card.key !== 'kids') body['is_private'] = false;
     if (card.key === 'custom') {
       body['sport'] = 'Custom';
       const scoring = this.customScoring();

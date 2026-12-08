@@ -1364,6 +1364,11 @@ def test_a_fully_custom_competition_needs_no_preset(api):
 
 
 def test_private_competitions_are_hidden_from_non_members(api, anon_api, user, other_user):
+    from rest_framework.test import APIClient
+
+    from apps.competitions.invites import send_invite
+    from apps.competitions.models import CompetitionInvite
+
     private = Competition.objects.create(name="Invite Only", owner=user, is_private=True)
     Membership.objects.create(competition=private, user=user, role=Role.OWNER)
 
@@ -1372,6 +1377,19 @@ def test_private_competitions_are_hidden_from_non_members(api, anon_api, user, o
 
     # The owner can still see it.
     assert api.get(f"/api/v1/competitions/{private.id}").status_code == 200
+
+    outsider = APIClient()
+    outsider.force_authenticate(user=other_user)
+    assert outsider.get(f"/api/v1/competitions/{private.id}").status_code == 404
+    assert outsider.post(f"/api/v1/competitions/{private.id}/follow", {}, format="json").status_code == 404
+
+    invite = send_invite(private, other_user, Role.MEMBER, user)
+    assert invite.status == CompetitionInvite.Status.PENDING
+    # Invitees can open the private competition and accept from notifications.
+    assert outsider.get(f"/api/v1/competitions/{private.id}").status_code == 200
+    accepted = outsider.post(f"/api/v1/invites/{invite.id}/accept", {}, format="json")
+    assert accepted.status_code == 200, accepted.data
+    assert Membership.objects.filter(competition=private, user=other_user).exists()
 
 
 def test_members_cannot_edit_scoring(competition, other_user, rugby_scoring):

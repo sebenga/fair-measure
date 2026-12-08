@@ -1370,7 +1370,7 @@ function presetKind(preset: Preset): PresetKind {
                 <ion-icon name="lock-closed-outline" aria-hidden="true" />
                 <strong>Private</strong>
                 <p>
-                  Only people you add can see it.
+                  Invite only. People you invite get a notification and join when they accept.
                   @if (paymentsEnabled()) {
                     Pay {{ privatePrice() }} with Paystack after create.
                   }

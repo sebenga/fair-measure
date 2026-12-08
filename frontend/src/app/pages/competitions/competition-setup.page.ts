@@ -1684,8 +1684,8 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
           @case ('officials') {
             <h3 class="fm-section-title">Visibility</h3>
             <p class="hint">
-              Public competitions can be found in the app. Choose to show yours on the landing page
-              if you want visitors to see it before they sign in.
+              Public competitions can be found in the app. Private ones stay invite-only: people you
+              invite get a notification and only join once they accept.
               @if (paymentsEnabled()) {
                 Turning private or landing placement on uses Paystack (test):
                 {{ privatePrice() }} private, {{ landingPrice() }} landing.
@@ -1699,8 +1699,10 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   (ionChange)="onPublicToggle($any($event).detail.checked)"
                 >
                   <ion-label>
-                    <h2>{{ comp.is_private ? 'Private' : 'Public' }}</h2>
-                    @if (paymentsEnabled() && !comp.is_private) {
+                    <h2>{{ comp.is_private ? 'Private · invite only' : 'Public' }}</h2>
+                    @if (comp.is_private) {
+                      <p>Only invited people can see it and accept from notifications</p>
+                    } @else if (paymentsEnabled()) {
                       <p>Use Pay private below to lock this competition</p>
                     }
                   </ion-label>

@@ -5,14 +5,19 @@ import {
   inject,
   input,
   output,
+  signal,
 } from '@angular/core';
 import { TitleCasePipe } from '@angular/common';
 import { Router } from '@angular/router';
+import { ToastController } from '@ionic/angular/standalone';
 
+import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
 import { competitionTabCommands } from '../core/competition-id.guard';
+import { extractErrorMessage } from '../core/error-message';
 import { IonBadge, IonButton, IonIcon } from '@ionic/angular/standalone';
 
-import type { Competition, LiveMatchSummary } from '../core/models';
+import type { Competition, LiveMatchSummary, Role } from '../core/models';
 import { showsCup as competitionShowsCup } from '../core/models';
 
 export type CompetitionCardPromo = {
@@ -78,13 +83,35 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
             @if (competition().open_to_scouts) {
               <ion-badge color="tertiary">Open to scouts</ion-badge>
             }
-            @if (competition().my_role) {
+            @if (competition().my_role && competition().my_role !== 'viewer') {
               <ion-badge color="light">{{ competition().my_role | titlecase }}</ion-badge>
             }
           </div>
         </div>
 
-        @if (!showMenu()) {
+        @if (showFollow() && canFollow()) {
+          <ion-button
+            class="follow"
+            size="small"
+            fill="outline"
+            type="button"
+            [disabled]="followBusy()"
+            (click)="onFollow($event)"
+          >
+            Follow
+          </ion-button>
+        } @else if (showFollow() && isFollowing()) {
+          <ion-button
+            class="follow following"
+            size="small"
+            fill="solid"
+            type="button"
+            [disabled]="followBusy()"
+            (click)="onUnfollow($event)"
+          >
+            Following
+          </ion-button>
+        } @else if (!showMenu()) {
           <ion-icon name="chevron-forward-outline" class="chevron" aria-hidden="true" />
         }
       </button>
@@ -543,11 +570,36 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
         background: #ffedd5;
         color: var(--fm-on-light);
       }
+
+      .follow {
+        flex-shrink: 0;
+        margin: 0 10px 0 0;
+        --padding-start: 12px;
+        --padding-end: 12px;
+        font-weight: 700;
+        text-transform: none;
+      }
+
+      .card.has-banner .follow:not(.following) {
+        --border-color: rgb(255 255 255 / 55%);
+        --color: #fff;
+        --background: transparent;
+        --background-activated: rgb(255 255 255 / 14%);
+      }
+
+      .card.has-banner .follow.following {
+        --background: #fff;
+        --color: #0b1220;
+        --border-color: #fff;
+      }
     `,
   ],
 })
 export class CompetitionCardComponent {
+  private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly toasts = inject(ToastController);
 
   readonly competition = input.required<Competition>();
   readonly size = input<'default' | 'large'>('default');
@@ -555,10 +607,16 @@ export class CompetitionCardComponent {
   readonly showMenu = input(false);
   /** Discover: jump straight into fixtures, table, cup, feed, or a live match. */
   readonly shortcuts = input(false, { transform: booleanAttribute });
+  /** Discover: follow a public competition for feed updates. */
+  readonly showFollow = input(false, { transform: booleanAttribute });
   readonly promo = input<CompetitionCardPromo | null>(null);
   readonly open = output<void>();
   readonly promoClick = output<void>();
   readonly menuClick = output<void>();
+  /** Parent lists can patch `my_role` without a full reload. */
+  readonly roleChange = output<{ id: string; my_role: Role | null }>();
+
+  readonly followBusy = signal(false);
 
   liveMatches(): LiveMatchSummary[] {
     return this.competition().live_matches ?? [];
@@ -615,6 +673,79 @@ export class CompetitionCardComponent {
     event.preventDefault();
     event.stopPropagation();
     this.menuClick.emit();
+  }
+
+  canFollow(): boolean {
+    const competition = this.competition();
+    return !competition.is_private && !competition.my_role;
+  }
+
+  isFollowing(): boolean {
+    return this.competition().my_role === 'viewer';
+  }
+
+  onFollow(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.followBusy() || !this.canFollow()) return;
+    if (!this.auth.isAuthenticated()) {
+      void this.router.navigate(['/login'], {
+        queryParams: { next: this.router.url },
+      });
+      return;
+    }
+    const id = this.competition().id;
+    this.followBusy.set(true);
+    this.api.followCompetition(id).subscribe({
+      next: async () => {
+        this.followBusy.set(false);
+        this.roleChange.emit({ id, my_role: 'viewer' });
+        const toast = await this.toasts.create({
+          message: 'Following for updates.',
+          duration: 1800,
+          color: 'success',
+        });
+        await toast.present();
+      },
+      error: async (err: unknown) => {
+        this.followBusy.set(false);
+        const toast = await this.toasts.create({
+          message: extractErrorMessage(err, 'Could not follow this competition.'),
+          duration: 2400,
+          color: 'danger',
+        });
+        await toast.present();
+      },
+    });
+  }
+
+  onUnfollow(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.followBusy() || !this.isFollowing()) return;
+    const id = this.competition().id;
+    this.followBusy.set(true);
+    this.api.unfollowCompetition(id).subscribe({
+      next: async () => {
+        this.followBusy.set(false);
+        this.roleChange.emit({ id, my_role: null });
+        const toast = await this.toasts.create({
+          message: 'Unfollowed.',
+          duration: 1600,
+          color: 'medium',
+        });
+        await toast.present();
+      },
+      error: async (err: unknown) => {
+        this.followBusy.set(false);
+        const toast = await this.toasts.create({
+          message: extractErrorMessage(err, 'Could not unfollow this competition.'),
+          duration: 2400,
+          color: 'danger',
+        });
+        await toast.present();
+      },
+    });
   }
 
   initials(): string {

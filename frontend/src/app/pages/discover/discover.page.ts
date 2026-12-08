@@ -292,9 +292,11 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
                     [competition]="item.competition"
                     [size]="isSoccerLeague(item.competition) ? 'large' : 'default'"
                     shortcuts
+                    showFollow
                     [promo]="cardPromo(item.competition, index)"
                     (open)="open(item.competition)"
                     (promoClick)="onCardPromo(item.competition, index)"
+                    (roleChange)="onFollowChange($event)"
                   />
                 } @else if (item.kind === 'promo') {
                   <fm-promo-slot
@@ -596,6 +598,14 @@ export class DiscoverPage implements OnInit {
 
   removePost(postId: string): void {
     this.posts.update((current) => current.filter((row) => row.id !== postId));
+  }
+
+  onFollowChange(change: { id: string; my_role: Competition['my_role'] }): void {
+    const patch = (rows: Competition[]) =>
+      rows.map((row) => (row.id === change.id ? { ...row, my_role: change.my_role } : row));
+    this.results.update(patch);
+    this.mine.update(patch);
+    this.landing.update(patch);
   }
 
   onQuery(value: string): void {

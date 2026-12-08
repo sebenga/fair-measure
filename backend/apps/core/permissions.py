@@ -50,6 +50,32 @@ def role_in(competition: Any, user: Any) -> str | None:
     return membership.role if membership else None
 
 
+def has_pending_invite(competition: Any, user: Any) -> bool:
+    """True when this person has an unanswered invite (private leagues are invite-only)."""
+
+    if not user or not user.is_authenticated or competition is None:
+        return False
+    from apps.competitions.models import CompetitionInvite
+
+    return CompetitionInvite.objects.filter(
+        competition=competition,
+        user=user,
+        status=CompetitionInvite.Status.PENDING,
+    ).exists()
+
+
+def can_read_competition(competition: Any, user: Any) -> bool:
+    """Public boards are open; private ones need membership or a pending invite."""
+
+    if competition is None:
+        return False
+    if not competition.is_private:
+        return True
+    if role_in(competition, user) is not None:
+        return True
+    return has_pending_invite(competition, user)
+
+
 def has_at_least(competition: Any, user: Any, minimum: str) -> bool:
     role = role_in(competition, user)
     if role is None:
@@ -78,8 +104,8 @@ class IsCompetitionMember(permissions.BasePermission):
         competition = _competition_of(obj)
         if competition is None:
             return False
-        if request.method in permissions.SAFE_METHODS and not competition.is_private:
-            return True
+        if request.method in permissions.SAFE_METHODS:
+            return can_read_competition(competition, request.user)
         return role_in(competition, request.user) is not None
 
 
@@ -93,9 +119,7 @@ class IsCompetitionAdminOrReadOnly(permissions.BasePermission):
         if competition is None:
             return False
         if request.method in permissions.SAFE_METHODS:
-            if not competition.is_private:
-                return True
-            return role_in(competition, request.user) is not None
+            return can_read_competition(competition, request.user)
         return has_at_least(competition, request.user, Role.ADMIN)
 
 
@@ -109,9 +133,7 @@ class CanRecordScores(permissions.BasePermission):
         if competition is None:
             return False
         if request.method in permissions.SAFE_METHODS:
-            if not competition.is_private:
-                return True
-            return role_in(competition, request.user) is not None
+            return can_read_competition(competition, request.user)
         return has_at_least(competition, request.user, Role.SCORER)
 
 
@@ -123,9 +145,7 @@ class IsAuthorOrCompetitionAdmin(permissions.BasePermission):
     def has_object_permission(self, request: Request, view: APIView, obj: Any) -> bool:
         competition = _competition_of(obj)
         if request.method in permissions.SAFE_METHODS:
-            if competition is not None and not competition.is_private:
-                return True
-            return role_in(competition, request.user) is not None
+            return can_read_competition(competition, request.user)
         if getattr(obj, "author_id", None) == request.user.id:
             return True
         return has_at_least(competition, request.user, Role.ADMIN)

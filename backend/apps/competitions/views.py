@@ -114,13 +114,22 @@ def member_of(user) -> Q:
     return Q(owner=user) | Q(pk__in=joined)
 
 
+def invited_to(user) -> Q:
+    """Private competitions with a pending invite for this person (accept via notification)."""
+
+    waiting = CompetitionInvite.objects.filter(
+        user=user, status=CompetitionInvite.Status.PENDING
+    ).values("competition_id")
+    return Q(pk__in=waiting)
+
+
 def visible_competitions(user) -> QuerySet[Competition]:
-    """Released public competitions, plus any the user belongs to."""
+    """Public competitions, plus ones you belong to or have been invited to."""
 
     queryset = Competition.objects.select_related("owner").alive()
     if not user or not user.is_authenticated:
         return queryset.filter(released_competitions())
-    return queryset.filter(released_competitions() | member_of(user))
+    return queryset.filter(released_competitions() | member_of(user) | invited_to(user))
 
 
 @extend_schema_view(
