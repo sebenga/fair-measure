@@ -321,9 +321,16 @@ def generate_demo_league(competition: Competition, actor, *, finished: bool = Fa
 
 
 def clear_demo_league(competition: Competition) -> dict:
+    """Remove demo teams, fixtures and table rows; keep the competition itself."""
+
     if not demo_participants(competition).exists() and not demo_is_active(competition):
         raise ValidationError({"demo": "There is no demo competition to remove."})
-    return _delete_demo_competition(competition)
+    with transaction.atomic():
+        locked = Competition.objects.select_for_update().filter(pk=competition.pk).first()
+        if locked is not None:
+            competition.settings_json = locked.settings_json
+        cleared = _clear_demo(competition)
+    return {"active": False, "deleted": False, "cleared": True, **cleared}
 
 
 def _seed_cleanup_demo(competition: Competition, entrants: list, actor) -> None:
@@ -887,25 +894,75 @@ def _delete_demo_competition(competition: Competition) -> dict:
 
 
 def _clear_demo(competition: Competition) -> dict:
+    """Wipe demo teams, fixtures, scores and standings; leave the competition shell."""
+
+    from apps.competitions.models import Stage
+    from apps.fantasy.models import FantasyTeam
+    from apps.scouting.models import LeagueSquad
+    from apps.standings.models import StandingRow
+
     info = (competition.settings_json or {}).get("demo_league") or {}
     user_ids = list(info.get("user_ids") or [])
+    # Score events PROTECT scoring categories, so drop them before fixtures/participants.
+    ScoreEvent.objects.filter(scoring_category__competition=competition).delete()
     fixtures = Fixture.objects.filter(competition=competition)
     fixture_count = fixtures.count()
     fixtures.delete()
+    StandingRow.objects.filter(competition=competition).delete()
+    _clear_cleanup_demo_rows(competition)
     _, removed = demo_participants(competition).delete()
     team_count = removed.get(Participant._meta.label, 0)
     CompetitionOfficial.objects.filter(competition=competition).delete()
-    from apps.fantasy.models import FantasyTeam
-    from apps.scouting.models import LeagueSquad
-
     LeagueSquad.objects.filter(competition=competition).delete()
     FantasyTeam.objects.filter(competition=competition).delete()
+    # Demo cups leave empty knockout stages behind once fixtures are gone.
+    Stage.objects.filter(competition=competition).delete()
+    StandingRow.objects.filter(competition=competition).delete()
     settings = dict(competition.settings_json or {})
     settings.pop("demo_league", None)
     competition.settings_json = settings
-    competition.save(update_fields=["settings_json", "updated_at"])
+    fields = ["settings_json", "updated_at"]
+    if competition.open_to_scouts:
+        competition.open_to_scouts = False
+        fields.append("open_to_scouts")
+    competition.save(update_fields=fields)
     _delete_orphan_demo_users(user_ids, competition)
+    refresh_standings(competition)
     return {"teams": team_count, "fixtures": fixture_count}
+
+
+def _clear_cleanup_demo_rows(competition: Competition) -> None:
+    """Remove clean-up activity that feeds the league table for community demos."""
+
+    if (competition.settings_json or {}).get("preset") != "clean_and_proud":
+        return
+    from apps.cleanup.models import (
+        BadgeAward,
+        BadgeVote,
+        Challenge,
+        CheckIn,
+        CleanupEvent,
+        CleanupSite,
+        Evidence,
+        JudgeScore,
+        RecyclingEntry,
+        ScoreAudit,
+        Volunteer,
+    )
+
+    challenge = Challenge.objects.filter(competition=competition).first()
+    if challenge is None:
+        return
+    CheckIn.objects.filter(event__challenge=challenge).delete()
+    RecyclingEntry.objects.filter(challenge=challenge).delete()
+    Evidence.objects.filter(challenge=challenge).delete()
+    JudgeScore.objects.filter(challenge=challenge).delete()
+    BadgeVote.objects.filter(badge__challenge=challenge).delete()
+    BadgeAward.objects.filter(badge__challenge=challenge).delete()
+    ScoreAudit.objects.filter(challenge=challenge).delete()
+    CleanupEvent.objects.filter(challenge=challenge).delete()
+    CleanupSite.objects.filter(challenge=challenge).delete()
+    Volunteer.objects.filter(team__competition=competition).delete()
 
 
 def _delete_orphan_demo_users(user_ids, competition: Competition | None = None) -> None:

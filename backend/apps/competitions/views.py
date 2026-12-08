@@ -485,7 +485,22 @@ class CompetitionViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Only competition admins can change the demo league.")
         if request.method == "DELETE":
             payload = clear_demo_league(competition)
-            return Response(payload, status=status.HTTP_200_OK)
+            self.action = "retrieve"
+            competition = self.get_queryset().get(pk=competition.pk)
+            publish_event(
+                "competition.updated",
+                {"competition_id": str(competition.id)},
+                [competition_room(competition.id)],
+            )
+            return Response(
+                {
+                    **payload,
+                    "competition": CompetitionDetailSerializer(
+                        competition, context=self.get_serializer_context()
+                    ).data,
+                },
+                status=status.HTTP_200_OK,
+            )
         payload = generate_demo_league(
             competition, request.user, finished=request.data.get("season") == "finished"
         )

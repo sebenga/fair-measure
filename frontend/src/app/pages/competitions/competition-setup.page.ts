@@ -355,7 +355,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
           @case ('entrants') {
             <h3 class="fm-section-title">Entrants ({{ participants().length }})</h3>
 
-            @if (canManage()) {
+            @if (canManage() && showDemoTools()) {
               <div class="add-row demo-league">
                 @if (demoActive()) {
                   <p class="hint">
@@ -3482,7 +3482,17 @@ export class CompetitionSetupPage implements OnInit {
   }
 
   hasRealEntrants(): boolean {
-    return this.participants().some((participant) => !this.isDemo(participant));
+    return this.realEntrantCount() > 0;
+  }
+
+  realEntrantCount(): number {
+    return this.participants().filter((participant) => !this.isDemo(participant)).length;
+  }
+
+  /** Demo tools stay while empty/demo; once two real entrants exist they disappear. */
+  showDemoTools(): boolean {
+    if (this.demoActive()) return true;
+    return this.realEntrantCount() < 2;
   }
 
   sampleNoun(): string {
@@ -3551,7 +3561,7 @@ export class CompetitionSetupPage implements OnInit {
     if (this.busy() || !this.demoActive()) return;
     const alert = await this.alerts.create({
       header: 'Delete this demo?',
-      message: `The whole demo ${this.sampleNoun()} is deleted, including ${this.samplePeople()}, officials and fixtures.`,
+      message: `This clears demo ${this.samplePeople()}, fixtures, officials and league-table scores. The competition itself stays.`,
       buttons: [
         { text: 'Cancel', role: 'cancel' },
         { text: 'Delete demo', role: 'destructive' }],
@@ -3563,8 +3573,8 @@ export class CompetitionSetupPage implements OnInit {
     this.api.clearDemoLeague(this.competitionId).subscribe({
       next: async () => {
         this.busy.set(false);
-        await this.toast('Demo deleted.', 'success');
-        void this.router.navigate(['/tabs/competitions'], { replaceUrl: true });
+        this.load();
+        await this.toast('Demo data cleared.', 'success');
       },
       error: async (err: unknown) => {
         this.busy.set(false);

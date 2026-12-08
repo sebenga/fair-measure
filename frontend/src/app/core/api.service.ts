@@ -716,6 +716,7 @@ export class ApiService {
     return this.http.delete<{
       active: boolean;
       deleted?: boolean;
+      cleared?: boolean;
       teams: number;
       fixtures: number;
       competition?: CompetitionDetail;

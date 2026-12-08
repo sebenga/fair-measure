@@ -2388,8 +2388,21 @@ def test_a_sample_league_can_be_generated_updated_and_removed(api):
     assert all(row["kind"] == "individual" for row in table.data["participants"])
     removed = api.delete(f"/api/v1/competitions/{points.data['id']}/demo-league")
     assert removed.status_code == 200
-    assert removed.data["deleted"] is True
-    assert api.get(f"/api/v1/competitions/{points.data['id']}").status_code == 404
+    assert removed.data["cleared"] is True
+    assert removed.data["active"] is False
+    assert removed.data["teams"] == 16
+    emptied = api.get(f"/api/v1/competitions/{points.data['id']}")
+    assert emptied.status_code == 200
+    assert emptied.data["participants"] == []
+    assert emptied.data["settings_json"].get("demo_league") in (None, {})
+    from apps.fixtures.models import Fixture, ScoreEvent
+    from apps.standings.models import StandingRow
+
+    assert not Fixture.objects.filter(competition_id=points.data["id"]).exists()
+    assert not ScoreEvent.objects.filter(
+        scoring_category__competition_id=points.data["id"]
+    ).exists()
+    assert not StandingRow.objects.filter(competition_id=points.data["id"]).exists()
 
 
 def test_an_empty_post_is_rejected(api, competition):
