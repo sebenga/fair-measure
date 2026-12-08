@@ -313,6 +313,55 @@ def test_discover_feed_lists_public_posts_with_league_name(api, competition, use
     assert any(row["id"] == created.data["id"] for row in media_only.data["results"])
 
 
+def test_discover_feed_is_limited_to_your_leagues_follows_and_own_posts(
+    api, competition, outsider, user
+):
+    from apps.competitions.models import Membership
+    from apps.core.permissions import Role
+
+    mine = api.post(
+        f"/api/v1/competitions/{competition.id}/posts",
+        {"body": "From my league"},
+        format="json",
+    )
+    assert mine.status_code == 201
+
+    foreign = api.post(
+        "/api/v1/competitions",
+        {"name": "Someone else's public league", "format": "league", "preset": "soccer"},
+        format="json",
+    )
+    assert foreign.status_code == 201
+    # Hand ownership feel: outsider posts as a member of a league the caller is not in.
+    Membership.objects.filter(competition_id=foreign.data["id"], user=user).delete()
+    Membership.objects.create(
+        competition_id=foreign.data["id"], user=outsider, role=Role.MEMBER
+    )
+    from apps.competitions.models import Competition
+
+    Competition.objects.filter(pk=foreign.data["id"]).update(owner=outsider)
+    other_post = client_for(outsider).post(
+        f"/api/v1/competitions/{foreign.data['id']}/posts",
+        {"body": "Not your league"},
+        format="json",
+    )
+    assert other_post.status_code == 201
+
+    listed = api.get("/api/v1/discover/posts")
+    ids = {row["id"] for row in listed.data["results"]}
+    assert mine.data["id"] in ids
+    assert other_post.data["id"] not in ids
+
+    followed = api.post(f"/api/v1/competitions/{foreign.data['id']}/follow", {}, format="json")
+    assert followed.status_code == 201
+    assert followed.data["role"] == Role.VIEWER
+    after_follow = api.get("/api/v1/discover/posts")
+    assert any(row["id"] == other_post.data["id"] for row in after_follow.data["results"])
+
+    public = api.get("/api/v1/discover/posts", {"scope": "public"})
+    assert any(row["id"] == other_post.data["id"] for row in public.data["results"])
+
+
 def test_a_written_post_is_from_a_personal_profile(api, competition, user):
     user.headline = "Centre-back · Testing football"
     user.city = "Johannesburg"
@@ -386,3 +435,24 @@ def test_discover_feed_hides_private_league_posts(api, competition, outsider, po
 
     visible = api.get("/api/v1/discover/posts")
     assert any(row["id"] == post_id for row in visible.data["results"])
+
+
+def test_following_a_public_league_is_a_viewer_membership(api, outsider, competition):
+    from apps.core.permissions import Role
+
+    competition.is_private = False
+    competition.save(update_fields=["is_private"])
+    client = client_for(outsider)
+
+    blocked = client.post(f"/api/v1/competitions/{competition.id}/follow", {}, format="json")
+    # Visible public leagues can be followed by outsiders.
+    assert blocked.status_code == 201, blocked.data
+    assert blocked.data["role"] == Role.VIEWER
+
+    again = client.post(f"/api/v1/competitions/{competition.id}/follow", {}, format="json")
+    assert again.status_code == 200
+
+    gone = client.delete(f"/api/v1/competitions/{competition.id}/follow")
+    assert gone.status_code == 204
+    detail = client.get(f"/api/v1/competitions/{competition.id}")
+    assert detail.data["my_role"] is None

@@ -274,12 +274,13 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
             @if (stream().length === 0) {
               <div class="fm-empty">
                 <ion-icon name="search-outline" aria-hidden="true" />
-                <h3>{{ query() ? 'Nothing matched' : 'No public competitions yet' }}</h3>
+                <h3>{{ query() ? 'Nothing matched' : 'No updates yet' }}</h3>
                 <p>
                   @if (query()) {
                     Try a shorter search, or a sport name.
                   } @else {
-                    Public competitions others create will show up here.
+                    Updates from leagues you belong to or follow, and your own posts, show up here.
+                    Open a public league and tap Follow for updates.
                   }
                 </p>
               </div>

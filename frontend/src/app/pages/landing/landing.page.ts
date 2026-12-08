@@ -835,7 +835,7 @@ export class LandingPage {
       competitions: this.api
         .listCompetitions({ page_size: 8, show_on_landing: true })
         .pipe(catchError(() => this.api.listCompetitions({ page_size: 8, is_private: false }))),
-      posts: this.api.listDiscoverPosts({ page_size: 8 }).pipe(
+      posts: this.api.listDiscoverPosts({ page_size: 8, scope: 'public' }).pipe(
         catchError(() => of({ next: null, previous: null, results: [] })),
       ),
       placements: this.api.listPlacements().pipe(catchError(() => of([]))),

@@ -45,12 +45,6 @@ import { PostComposerComponent } from '../../../shared/post-composer.component';
       />
     }
 
-    @if (newPostCount() > 0) {
-      <button type="button" class="new-pill" (click)="load(false)">
-        {{ newPostCount() }} new {{ newPostCount() === 1 ? 'post' : 'posts' }}
-      </button>
-    }
-
     @if (loading()) {
       <div class="centered"><ion-spinner name="crescent" /></div>
     } @else if (error()) {
@@ -89,19 +83,6 @@ import { PostComposerComponent } from '../../../shared/post-composer.component';
         padding: 64px 0;
       }
 
-      .new-pill {
-        display: block;
-        margin: 4px auto 0;
-        padding: 7px 16px;
-        border: none;
-        border-radius: 999px;
-        background: var(--fm-gradient);
-        color: #fff;
-        font-size: 0.8rem;
-        font-weight: 600;
-        cursor: pointer;
-        box-shadow: var(--fm-shadow);
-      }
     `,
   ],
 })
@@ -116,22 +97,20 @@ export class CompetitionFeedComponent implements OnInit {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly nextUrl = signal<string | null>(null);
-  readonly newPostCount = signal(0);
 
   ngOnInit(): void {
     this.load();
 
-    // Someone else posting shouldn't yank the feed out from under the reader,
-    // so surface a pill they can tap instead of splicing the post in.
+    // Keep the latest event or post on top as soon as the feed changes.
     this.realtime
       .on<{ post_id: string; author_id: string }>('post.created')
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((payload) => {
-        const alreadyShown = this.posts().some((post) => post.id === payload.post_id);
-        if (!alreadyShown) {
-          this.newPostCount.update((count) => count + 1);
-        }
-      });
+      .subscribe(() => this.load(false));
+
+    this.realtime
+      .on<{ post_id: string }>('post.updated')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.load(false));
 
     this.realtime
       .on<{ post_id: string }>('post.deleted')
@@ -147,7 +126,6 @@ export class CompetitionFeedComponent implements OnInit {
       next: (page) => {
         this.posts.set(page.results);
         this.nextUrl.set(page.next);
-        this.newPostCount.set(0);
         this.loading.set(false);
       },
       error: (err: unknown) => {

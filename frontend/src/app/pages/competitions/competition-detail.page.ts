@@ -223,9 +223,17 @@ function tabFromSection(section: string | null): Tab | null {
         }
         @if (showFollow()) {
           <div class="pick-banner">
-            <p>Public league. The table, fixtures and feed are open to read.</p>
-            <ion-button size="small" (click)="follow()" [disabled]="following()">
-              Follow this league
+            <p>Public league. Follow it to get updates in Discover and on this feed.</p>
+            <ion-button size="small" (click)="follow()" [disabled]="followingBusy()">
+              Follow for updates
+            </ion-button>
+          </div>
+        }
+        @if (showUnfollow()) {
+          <div class="pick-banner">
+            <p>You follow this league for updates.</p>
+            <ion-button size="small" fill="outline" (click)="unfollow()" [disabled]="followingBusy()">
+              Unfollow
             </ion-button>
           </div>
         }
@@ -744,7 +752,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   readonly infoOpen = signal(false);
   readonly inviteOpen = signal(false);
   readonly loading = signal(true);
-  readonly following = signal(false);
+  readonly followingBusy = signal(false);
   readonly responding = signal(false);
   readonly error = signal<string | null>(null);
   readonly tab = signal<Tab>('feed');
@@ -756,6 +764,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     const competition = this.competition();
     return !!competition && !competition.is_private && !competition.my_role;
   });
+  readonly showUnfollow = computed(() => this.competition()?.my_role === 'viewer');
 
   constructor() {
     // The Kids toolbar button draws before the growth board does, so its icon is needed up front.
@@ -976,7 +985,23 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
       this.goLogin();
       return;
     }
-    this.join();
+    this.startFollow();
+  }
+
+  unfollow(): void {
+    if (this.followingBusy() || !this.competitionId) return;
+    this.followingBusy.set(true);
+    this.api.unfollowCompetition(this.competitionId).subscribe({
+      next: () => {
+        this.followingBusy.set(false);
+        this.load(false);
+        void this.toast('Unfollowed.', 'success');
+      },
+      error: (err: unknown) => {
+        this.followingBusy.set(false);
+        void this.toast(extractErrorMessage(err, 'Could not unfollow this league.'), 'danger');
+      },
+    });
   }
 
   canScore(): boolean {
@@ -1323,17 +1348,17 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     });
   }
 
-  private join(): void {
-    if (this.following() || !this.competitionId) return;
-    this.following.set(true);
-    this.api.joinCompetition(this.competitionId).subscribe({
+  private startFollow(): void {
+    if (this.followingBusy() || !this.competitionId) return;
+    this.followingBusy.set(true);
+    this.api.followCompetition(this.competitionId).subscribe({
       next: () => {
-        this.following.set(false);
+        this.followingBusy.set(false);
         this.load(false);
-        void this.toast("You're following this league.", 'success');
+        void this.toast("You're following this league for updates.", 'success');
       },
       error: (err: unknown) => {
-        this.following.set(false);
+        this.followingBusy.set(false);
         void this.toast(extractErrorMessage(err, 'Could not follow this league.'), 'danger');
       },
     });
@@ -1344,7 +1369,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     if (!this.auth.isAuthenticated() || !this.pendingFollow()) return;
     this.clearFollow();
     if (competition.my_role || competition.is_private) return;
-    this.join();
+    this.startFollow();
   }
 
   private pendingFollow(): boolean {

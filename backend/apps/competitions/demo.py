@@ -263,6 +263,9 @@ def generate_demo_league(competition: Competition, actor, *, finished: bool = Fa
         if (competition.settings_json or {}).get("preset") == "clean_and_proud":
             _seed_cleanup_demo(competition, entrants, actor)
         refresh_standings(competition)
+        from apps.social.live import backfill_competition
+
+        backfill_competition(competition)
         expires = timezone.now() + DEMO_TTL
         settings = dict(competition.settings_json or {})
         settings["demo_league"] = {

@@ -131,6 +131,15 @@ export class ApiService {
     return this.http.post(`${this.base}/competitions/${id}/leave`, {});
   }
 
+  /** Follow a public competition as a viewer for Discover / feed updates. */
+  followCompetition(id: string) {
+    return this.http.post(`${this.base}/competitions/${id}/follow`, {});
+  }
+
+  unfollowCompetition(id: string) {
+    return this.http.delete(`${this.base}/competitions/${id}/follow`);
+  }
+
   scheduleNextSeason(id: string, body: NextSeasonRequest) {
     return this.http.post<NextSeasonResponse>(`${this.base}/competitions/${id}/next-season`, body);
   }

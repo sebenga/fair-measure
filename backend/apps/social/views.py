@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from django.db import transaction
-from django.db.models import F, Prefetch
+from django.db.models import F, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
@@ -12,7 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.competitions.models import Competition
-from apps.competitions.views import visible_competitions
+from apps.competitions.views import member_of, visible_competitions
 from apps.core.bus import Queues, competition_room, enqueue_job, publish_event
 from apps.core.pagination import FeedPagination
 from apps.core.permissions import Role, has_at_least
@@ -209,16 +209,24 @@ class PostViewSet(ReactionMixin, viewsets.ModelViewSet):
 @extend_schema_view(
     list=extend_schema(
         tags=["Feed"],
-        summary="Public Discover feed",
-        description="Recent posts from competitions you can see, for the mixed Discover stream.",
+        summary="Discover feed",
+        description=(
+            "Your stream: posts from competitions you belong to or follow, plus your own posts. "
+            "Pass scope=public for the marketing landing stream of public competitions."
+        ),
         parameters=[
             OpenApiParameter("has_media", bool, description="Only posts with photos or videos."),
             OpenApiParameter("kind", str, description="profile | competition | live"),
+            OpenApiParameter(
+                "scope",
+                str,
+                description="omit for your competitions; public for marketing/landing.",
+            ),
         ],
     ),
 )
 class DiscoverPostViewSet(viewsets.ReadOnlyModelViewSet):
-    """Cross-league posts for Discover — updates, comments, photos and clips."""
+    """Cross-league posts for Discover — your leagues, follows, and your own updates."""
 
     serializer_class = PostSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
@@ -226,15 +234,28 @@ class DiscoverPostViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Post.objects.none()
 
     def get_queryset(self):
+        user = self.request.user
+        public = self.request.query_params.get("scope") == "public"
+        if public:
+            competitions = visible_competitions(user)
+            filters = Q(competition__in=competitions)
+        elif not user or not user.is_authenticated:
+            return Post.objects.none()
+        else:
+            # Membership includes viewer follows; own posts stay visible even if you left.
+            filters = Q(competition__in=Competition.objects.filter(member_of(user))) | Q(
+                author=user
+            )
+
         queryset = (
-            Post.objects.filter(competition__in=visible_competitions(self.request.user))
+            Post.objects.filter(filters)
             .alive()
             .select_related("author", "competition", "fixture")
             .prefetch_related("media__media_asset", "fixture__sides__participant")
         )
-        if self.request.user.is_authenticated:
+        if user and user.is_authenticated:
             queryset = queryset.prefetch_related(
-                Prefetch("reactions", queryset=Reaction.objects.filter(user=self.request.user))
+                Prefetch("reactions", queryset=Reaction.objects.filter(user=user))
             )
         if self.request.query_params.get("has_media") in {"1", "true", "yes"}:
             queryset = queryset.filter(media__isnull=False).distinct()

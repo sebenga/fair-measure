@@ -6,10 +6,16 @@ Each generated row is tied to the competition and to a personal profile
 
 from __future__ import annotations
 
+from django.utils import timezone
+
 from apps.core.bus import competition_room, publish_event
 from apps.fixtures.models import Fixture, ScoreEvent
 
 from .models import Post
+
+_FINISHED = frozenset(
+    {Fixture.Status.COMPLETED, Fixture.Status.CONFIRMED, Fixture.Status.FORFEIT}
+)
 
 _HIGHLIGHT_CODES = {
     "goal",
@@ -65,6 +71,26 @@ def _upsert(
 ) -> Post:
     existing = Post.objects.filter(source_key=key).alive().first()
     if existing:
+        stamp = created_at or timezone.now()
+        changed = existing.body != body
+        # Keep the latest wording and float the row to the top of the feed.
+        if changed or (stamp and stamp > existing.created_at):
+            when = timezone.now() if changed else stamp
+            Post.objects.filter(pk=existing.pk).update(
+                body=body, created_at=when, updated_at=timezone.now()
+            )
+            existing.body = body
+            existing.created_at = when
+            publish_event(
+                "post.updated",
+                {
+                    "competition_id": str(competition.id),
+                    "post_id": str(existing.id),
+                    "author_id": str(existing.author_id),
+                    "kind": Post.Kind.LIVE,
+                },
+                [competition_room(competition.id)],
+            )
         return existing
 
     post = Post.objects.create(
@@ -95,7 +121,7 @@ def _upsert(
 
 def publish_kickoff(fixture: Fixture) -> Post | None:
     fixture.refresh_from_db()
-    if fixture.status not in {Fixture.Status.LIVE, Fixture.Status.COMPLETED, Fixture.Status.FORFEIT}:
+    if fixture.status != Fixture.Status.LIVE and fixture.status not in _FINISHED:
         return None
     competition = fixture.competition
     if competition.owner_id is None:
@@ -113,7 +139,7 @@ def publish_kickoff(fixture: Fixture) -> Post | None:
 
 def publish_full_time(fixture: Fixture) -> Post | None:
     fixture.refresh_from_db()
-    if fixture.status not in {Fixture.Status.COMPLETED, Fixture.Status.FORFEIT}:
+    if fixture.status not in _FINISHED:
         return None
     competition = fixture.competition
     if competition.owner_id is None:
@@ -126,7 +152,7 @@ def publish_full_time(fixture: Fixture) -> Post | None:
         body=f"{verb} · {line}",
         key=f"live:{fixture.id}:ft",
         fixture=fixture,
-        created_at=fixture.completed_at,
+        created_at=fixture.completed_at or timezone.now(),
     )
 
 
@@ -177,7 +203,7 @@ def backfill_competition(competition) -> int:
         publish_kickoff(fixture)
         for event in fixture.events.all():
             publish_score_event(event)
-        if fixture.status in {Fixture.Status.COMPLETED, Fixture.Status.FORFEIT}:
+        if fixture.status in _FINISHED:
             publish_full_time(fixture)
         after = Post.objects.filter(source_key__startswith=f"live:{fixture.id}:").count()
         written += max(0, after - before)

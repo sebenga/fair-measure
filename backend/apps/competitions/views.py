@@ -586,6 +586,36 @@ class CompetitionViewSet(viewsets.ModelViewSet):
 
     @extend_schema(
         tags=["Competitions"],
+        summary="Follow or unfollow a public competition for feed updates",
+        description=(
+            "Following joins you as a viewer so Discover and the competition feed show its updates. "
+            "Unfollow only removes a viewer follow — stronger roles are left alone."
+        ),
+        request=None,
+        responses={200: MembershipSerializer, 201: MembershipSerializer, 204: None},
+    )
+    @action(detail=True, methods=["post", "delete"], permission_classes=[IsAuthenticated])
+    def follow(self, request: Request, pk: str | None = None) -> Response:
+        competition = get_object_or_404(visible_competitions(request.user), pk=pk)
+        if competition.is_private:
+            raise PermissionDenied("Private competitions are invite only.")
+
+        if request.method == "DELETE":
+            Membership.objects.filter(
+                competition=competition, user=request.user, role=Role.VIEWER
+            ).delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        membership, created = Membership.objects.get_or_create(
+            competition=competition, user=request.user, defaults={"role": Role.VIEWER}
+        )
+        return Response(
+            MembershipSerializer(membership).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        tags=["Competitions"],
         summary="Schedule the next season or a knockout after the current one finishes",
         request=NextSeasonSerializer,
         responses={201: dict},
