@@ -457,7 +457,7 @@ def upsert_fixture(
         league.save(update_fields=["current_season", "updated_at"])
     LeagueTeam.objects.get_or_create(league=league, team=home, season_year=season_year)
     LeagueTeam.objects.get_or_create(league=league, team=away, season_year=season_year)
-    if notify and before is not None:
+    if notify:
         _notify_changes(fixture, before)
     return fixture
 
@@ -491,7 +491,8 @@ def sync_fixtures_by_dates(days: list, provider=None) -> int:
         for payload in payloads:
             if payload.league_provider_id not in known:
                 continue
-            if upsert_fixture(payload, notify=False):
+            # Notify as soon as kick-off / goals / FT appear in the date sweep.
+            if upsert_fixture(payload, notify=True):
                 stored += 1
     now = timezone.now()
     FootballLeague.objects.filter(provider_id__in=known, featured=True).update(last_synced_at=now)
@@ -699,15 +700,37 @@ def matches_worth_polling():
     return (window.filter(tracked) | live).distinct()
 
 
+def _matchday_window_open() -> bool:
+    """True when a featured/followed fixture is near kick-off (worth a live scan)."""
+
+    now = timezone.now()
+    followed_teams = TeamFollow.objects.values("team_id")
+    followed_leagues = FootballLeague.objects.filter(follows__isnull=False).values("id")
+    tracked = (
+        Q(league__featured=True)
+        | Q(league_id__in=followed_leagues)
+        | Q(home_team_id__in=followed_teams)
+        | Q(away_team_id__in=followed_teams)
+    )
+    return FootballFixture.objects.filter(
+        tracked,
+        kickoff__gte=now - timedelta(hours=3),
+        kickoff__lte=now + timedelta(minutes=30),
+    ).exists()
+
+
 def sync_live(provider=None) -> dict:
-    """One request while a tracked match is in play, never faster than LIVE_POLL_SECONDS."""
+    """Refresh in-play matches as soon as the poll interval and budget allow.
+
+    Prefer updating fixtures we already track. When budget remains, also pull
+    `/fixtures?live=all` so newly kicked-off featured/followed matches enter the
+    Updates feed without waiting for the next date sweep.
+    """
 
     provider = provider if provider is not None else _provider()
     if provider is None:
         return {"skipped": "not_configured", "updated": 0}
     candidates = list(matches_worth_polling())
-    if not candidates:
-        return {"skipped": "nothing_in_play", "updated": 0}
     state = ProviderSyncState.objects.filter(key="live").first()
     interval = int(getattr(settings, "LIVE_POLL_SECONDS", 300))
     if (
@@ -718,23 +741,52 @@ def sync_live(provider=None) -> dict:
         return {"skipped": "poll_interval", "updated": 0}
     if remaining() < 1:
         return {"skipped": "budget", "updated": 0}
+
+    known = set(
+        FootballLeague.objects.filter(provider_id__isnull=False).values_list(
+            "provider_id", flat=True
+        )
+    )
+    payloads: list = []
+    used_live_endpoint = False
     provider_ids = [
         fixture.provider_id for fixture in candidates if fixture.provider == "api-football"
     ][:20]
-    if not provider_ids:
-        return {"skipped": "nothing_in_play", "updated": 0}
+
     try:
-        payloads = provider.fixtures_by_ids(provider_ids)
+        if provider_ids:
+            payloads.extend(provider.fixtures_by_ids(provider_ids))
+        # Discover newly live matches for leagues we store. Skip on quiet days so
+        # the free-plan budget is not spent every minute on an empty live scan.
+        scan_live = remaining(reserve=live_reserve()) >= 1 and hasattr(provider, "fixtures_live")
+        if scan_live and (provider_ids or _matchday_window_open()):
+            live_rows = provider.fixtures_live("all")
+            used_live_endpoint = True
+            seen = {row.provider_id for row in payloads}
+            for row in live_rows:
+                if row.league_provider_id not in known:
+                    continue
+                if row.provider_id in seen:
+                    continue
+                payloads.append(row)
+                seen.add(row.provider_id)
+        elif not provider_ids:
+            return {"skipped": "nothing_in_play", "updated": 0}
     except ProviderError as exc:
         logger.warning("Live sync failed: %s", exc)
         # Wait out the poll interval instead of retrying a failing call every cron tick.
         _mark_ran("live", {"updated": 0, "error": True})
         return {"skipped": "provider_error", "updated": 0, "notice": str(exc)}
+
+    if not payloads and not candidates:
+        _mark_ran("live", {"updated": 0, "live_scan": used_live_endpoint})
+        return {"skipped": "nothing_in_play", "updated": 0}
+
     updated = 0
     for payload in payloads:
         if upsert_fixture(payload, notify=True):
             updated += 1
-    _mark_ran("live", {"updated": updated})
+    _mark_ran("live", {"updated": updated, "live_scan": used_live_endpoint})
     return {"updated": updated}
 
 
@@ -766,9 +818,9 @@ def refresh_league_if_stale(league: FootballLeague, provider=None) -> dict:
         if not league.memberships.exists():
             sync_teams(league, provider)
         for payload in provider.fixtures_for_league(league.provider_id, season, next_n=10):
-            upsert_fixture(payload, notify=False)
+            upsert_fixture(payload, notify=True)
         for payload in provider.fixtures_for_league(league.provider_id, season, last_n=10):
-            upsert_fixture(payload, notify=False)
+            upsert_fixture(payload, notify=True)
         sync_standings(league, provider)
         sync_scorers(league, provider)
     except ProviderError as exc:
@@ -873,16 +925,21 @@ def _mark_ran(key: str, detail: dict) -> None:
     )
 
 
-def _notify_changes(fixture: FootballFixture, before: dict) -> None:
+def _notify_followers(fixture: FootballFixture):
     from django.contrib.auth import get_user_model
 
-    from apps.notifications.services import notify_users
-
     User = get_user_model()
-    users = User.objects.filter(
+    return User.objects.filter(
         Q(football_team_follows__team=fixture.home_team)
         | Q(football_team_follows__team=fixture.away_team)
+        | Q(football_league_follows__league=fixture.league)
     ).distinct()
+
+
+def _notify_changes(fixture: FootballFixture, before: dict | None) -> None:
+    from apps.notifications.services import notify_users
+
+    users = _notify_followers(fixture)
     if not users:
         return
     data = {
@@ -892,6 +949,40 @@ def _notify_changes(fixture: FootballFixture, before: dict) -> None:
     }
     title_match = f"{fixture.home_team.name} vs {fixture.away_team.name}"
     score = _scoreline(fixture)
+
+    # First time we store a near-term fixture: surface it on the Updates feed alerts.
+    if before is None:
+        if fixture.status in IN_PLAY:
+            notify_users(
+                users,
+                kind="football.kickoff",
+                title=f"Live: {title_match}",
+                body=score if fixture.home_score is not None else fixture.league.name,
+                category="score_updates",
+                data=data,
+            )
+        elif fixture.status in FINISHED:
+            notify_users(
+                users,
+                kind="football.fulltime",
+                title=f"Full time: {title_match}",
+                body=score,
+                category="score_updates",
+                data=data,
+            )
+        elif fixture.status in UPCOMING and fixture.kickoff:
+            horizon = timezone.now() + timedelta(hours=48)
+            if fixture.kickoff <= horizon:
+                notify_users(
+                    users,
+                    kind="football.upcoming",
+                    title=f"Upcoming: {title_match}",
+                    body=fixture.league.name,
+                    category="score_updates",
+                    data=data,
+                )
+        return
+
     old_status = before["status"]
     if old_status in UPCOMING and fixture.status in IN_PLAY:
         notify_users(

@@ -67,6 +67,14 @@ class ApiFootballProvider:
             parse_fixture(item) for item in self._pages("/fixtures", {"ids": joined}, max_pages=1)
         ]
 
+    def fixtures_live(self, live: str = "all") -> list[FixturePayload]:
+        """In-play matches worldwide (`live=all`) or for a league id list (`live=39-140`)."""
+
+        return [
+            parse_fixture(item)
+            for item in self._pages("/fixtures", {"live": live or "all"}, max_pages=1)
+        ]
+
     def fixtures_for_league(
         self, league_id: int, season: int, *, next_n: int | None = None, last_n: int | None = None
     ) -> list[FixturePayload]:

@@ -85,6 +85,10 @@ class FakeProvider:
             raise self.error
         return list(self.by_ids)
 
+    def fixtures_live(self, live: str = "all"):
+        self.calls.append(("live", live))
+        return []
+
     def fixtures_for_league(self, league_id, season, *, next_n=None, last_n=None):
         self.calls.append(("league-fixtures", league_id, next_n, last_n))
         if self.error:
@@ -424,25 +428,47 @@ def test_follows_belong_only_to_the_signed_in_user(api, other_user, settings):
     assert TeamFollow.objects.filter(user=other_user).count() == 0
 
 
-def test_updates_feed_is_limited_to_followed_teams(api, user, settings):
+def test_updates_feed_includes_featured_and_followed(api, user, settings):
     settings.API_FOOTBALL_KEY = ""
-    league = _league(provider="demo")
+    featured = _league(provider="demo", featured=True, catalog_key="psl-featured")
+    other = _league(
+        provider="demo",
+        name="Other Cup",
+        featured=False,
+        provider_id=999,
+        catalog_key="other-cup",
+    )
     pirates = _team(2, "Orlando Pirates", provider="demo")
     chiefs = _team(5, "Kaizer Chiefs", provider="demo")
-    _fixture(league, pirates, chiefs, provider="demo", provider_id=1, status="1H", home_score=1, away_score=0)
+    _fixture(featured, pirates, chiefs, provider="demo", provider_id=1, status="1H", home_score=1, away_score=0)
     _fixture(
-        league,
+        featured,
         chiefs,
         _team(3, "Stellenbosch FC", provider="demo"),
         provider="demo",
         provider_id=2,
         kickoff=timezone.now() + timedelta(days=1),
     )
-    TeamFollow.objects.create(user=user, team=pirates)
+    private_home = _team(8, "Private FC", provider="demo")
+    private_away = _team(9, "Quiet United", provider="demo")
+    _fixture(
+        other,
+        private_home,
+        private_away,
+        provider="demo",
+        provider_id=3,
+        status="1H",
+        home_score=2,
+        away_score=1,
+    )
+    TeamFollow.objects.create(user=user, team=private_home)
     feed = api.get("/api/v1/football/updates").json()
     titles = [f"{row['home']['name']} vs {row['away']['name']}" for row in feed["live"] + feed["upcoming"]]
+    # Featured board is visible without a follow.
     assert "Orlando Pirates vs Kaizer Chiefs" in titles
-    assert "Kaizer Chiefs vs Stellenbosch FC" not in titles
+    assert "Kaizer Chiefs vs Stellenbosch FC" in titles
+    # Non-featured only appears when the user follows a side.
+    assert "Private FC vs Quiet United" in titles
 
 
 def test_goal_and_kickoff_notify_followers_only(user, other_user, settings):
@@ -500,7 +526,10 @@ def test_live_sync_skips_a_quiet_day_and_a_spent_budget(settings):
     away = _team(2, "Kaizer Chiefs")
     _fixture(league, home, away, status="1H")
     TeamFollow.objects.create(user=_user(), team=home)
-    ApiUsageDay.objects.create(day=timezone.localdate(), request_count=2, budget=2)
+    ApiUsageDay.objects.update_or_create(
+        day=timezone.localdate(),
+        defaults={"request_count": 2, "budget": 2},
+    )
     assert sync_live(fake)["skipped"] == "budget"
     assert fake.calls == []
 

@@ -12,6 +12,7 @@ import {
   IonToolbar,
   type RefresherCustomEvent,
 } from '@ionic/angular/standalone';
+import { Subscription, interval, switchMap } from 'rxjs';
 
 import { extractErrorMessage } from '../../core/error-message';
 import type { FootballUpdates } from '../../core/football.models';
@@ -57,8 +58,8 @@ import { MatchRowComponent } from './match-row.component';
       } @else if (feed(); as data) {
         @if (!data.live.length && !data.upcoming.length && !data.results.length && !data.notifications.length) {
           <div class="coming">
-            <h2>Nothing followed yet</h2>
-            <p>Follow a league or a club and kick-offs, live scores and results will collect here.</p>
+            <h2>Nothing on the board yet</h2>
+            <p>Featured leagues and clubs you follow show live scores, upcoming fixtures and results here as soon as they sync.</p>
             <p><a routerLink="/tabs/football">Browse leagues</a></p>
           </div>
         }
@@ -77,13 +78,13 @@ import { MatchRowComponent } from './match-row.component';
         @for (match of data.live; track match.id) {
           <div class="fm-card"><fm-match-row [match]="match" /></div>
         } @empty {
-          <p class="empty">No followed match is live.</p>
+          <p class="empty">No match is live right now.</p>
         }
         <h3 class="fm-section-title">Upcoming</h3>
         @for (match of data.upcoming; track match.id) {
           <div class="fm-card"><fm-match-row [match]="match" /></div>
         } @empty {
-          <p class="empty">No upcoming fixtures for who you follow.</p>
+          <p class="empty">No upcoming fixtures yet.</p>
         }
         <h3 class="fm-section-title">Results</h3>
         @for (match of data.results; track match.id) {
@@ -99,12 +100,14 @@ import { MatchRowComponent } from './match-row.component';
 export class FootballUpdatesPage {
   private readonly football = inject(FootballService);
   private readonly destroyRef = inject(DestroyRef);
+  private livePoll: Subscription | null = null;
   readonly loading = signal(true);
   readonly error = signal('');
   readonly feed = signal<FootballUpdates | null>(null);
 
   constructor() {
     this.load();
+    this.destroyRef.onDestroy(() => this.livePoll?.unsubscribe());
   }
 
   reload(event: RefresherCustomEvent): void {
@@ -119,12 +122,38 @@ export class FootballUpdatesPage {
         next: (feed) => {
           this.feed.set(feed);
           this.loading.set(false);
+          this.syncLivePolling(feed);
           done?.();
         },
         error: (err: unknown) => {
           this.loading.set(false);
           this.error.set(extractErrorMessage(err, 'Could not load your updates.'));
           done?.();
+        },
+      });
+  }
+
+  private syncLivePolling(feed: FootballUpdates): void {
+    const hasLive = feed.live.length > 0;
+    if (!hasLive) {
+      this.livePoll?.unsubscribe();
+      this.livePoll = null;
+      return;
+    }
+    if (this.livePoll) return;
+    const seconds = Math.max(Number(feed.live_poll_seconds) || 60, 15);
+    this.livePoll = interval(seconds * 1000)
+      .pipe(
+        switchMap(() => this.football.updates()),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (next) => {
+          this.feed.set(next);
+          if (!next.live.length) {
+            this.livePoll?.unsubscribe();
+            this.livePoll = null;
+          }
         },
       });
   }

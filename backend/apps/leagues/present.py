@@ -412,10 +412,13 @@ def _teams_in_region(teams, region: str):
 def updates_payload(user) -> dict:
     followed_leagues, followed_teams = follow_sets(user)
     now = timezone.now()
+    # Followed clubs/leagues first; featured competitions fill the feed so live
+    # and upcoming appear as soon as sync lands even before someone follows.
     base = FootballFixture.objects.filter(
         Q(league_id__in=followed_leagues)
         | Q(home_team_id__in=followed_teams)
         | Q(away_team_id__in=followed_teams)
+        | Q(league__featured=True)
     ).select_related("home_team", "away_team", "league")
     live = [fixture_card(fixture) for fixture in base.filter(status__in=IN_PLAY).order_by("kickoff")[:10]]
     upcoming = [

@@ -75,9 +75,11 @@ What they do:
   season, that endpoint is skipped for 24 hours. A paid plan does not return
   that error, so those refreshes keep running.
 - **Live (every minute).** If no featured or followed match is in the kickoff
-  window, it makes **no** request. Otherwise it sends one `/fixtures?ids=` call,
-  then waits `LIVE_POLL_SECONDS` before the next one. Kick-off, goal and
-  full-time notices are written with the existing in-app notifications (and
+  window, it makes **no** request. Otherwise it sends one `/fixtures?ids=` call
+  (and, when budget remains on a match day, `/fixtures?live=all` for leagues we
+  store), then waits `LIVE_POLL_SECONDS` before the next one. Kick-off, upcoming,
+  goal and full-time notices are written as soon as sync sees them, using the
+  existing in-app notifications (and
   push, when Firebase is already configured) for people who follow either club.
 
 Opening a league that is not featured fetches it once and caches it for
