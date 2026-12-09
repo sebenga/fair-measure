@@ -265,6 +265,17 @@ frontend/src/app/
   shared/              post card, composer, competition card
 ```
 
+## Copyright
+
+Copyright (c) 2026 Kenneth's House (Pty) Ltd. All rights reserved.
+
+Fair Measure — the software, source code, designs and content — is proprietary.
+No permission is granted to copy, modify, distribute, sublicense or use it
+without the prior written permission of Kenneth's House (Pty) Ltd
+(CIPC registration number 2026/934018/07).
+
+The full notice, address and contact email are in [LICENSE](LICENSE).
+
 ## Notes for production
 
 - Set `DJANGO_SETTINGS_MODULE=config.settings.prod`, and give

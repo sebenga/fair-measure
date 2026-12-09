@@ -1,10 +1,23 @@
 /**
  * Fair Measure's legal notices, disclaimers and footer.
  *
- * Identity and contact values come from Company Legal Details (API). Tokens like
- * {{legalName}} and remaining [bracketed] placeholders are filled by legalPieces
- * / fillLegalText. Do not hardcode company values here once the form is in use.
+ * COPYRIGHT_OWNER is the statutory owner and is what the footer and Terms of Use
+ * always show. Company Legal Details (API) can fill the longer /legal disclosure;
+ * blank API fields fall back to these values. Tokens like {{legalName}} and
+ * remaining [bracketed] placeholders are filled by legalPieces / fillLegalText.
  */
+
+/** Owner of the platform. Use these strings in the footer, terms and LICENSE. */
+export const COPYRIGHT_OWNER = {
+  name: "Kenneth's House (Pty) Ltd",
+  registrationNumber: '2026/934018/07',
+  address:
+    '2-2h Indawo Lifestyle Estate, 2 Mushroom Road, Waterfall/Plooysville AH, Midrand, 1686, South Africa',
+  email: 'sebengamt@gmail.com',
+  year: 2026,
+  notice: "© 2026 Kenneth's House (Pty) Ltd. All rights reserved.",
+  termsUpdated: '2 December 2026',
+} as const;
 
 export interface CompanyLegal {
   id?: string;
@@ -47,27 +60,33 @@ export interface CompanyLegal {
   updated_at?: string;
 }
 
-/** Fallback identity until the public GET returns (or if it fails). */
+/** Fallback identity until the public GET returns (or if a field is still blank). */
 export const LEGAL_FALLBACK: CompanyLegal = {
   product: 'Fair Measure',
-  legal_name: '',
-  trading_name: '',
-  registration_number: '',
+  legal_name: COPYRIGHT_OWNER.name,
+  trading_name: 'Fair Measure',
+  registration_number: COPYRIGHT_OWNER.registrationNumber,
   vat_number: '',
   directors: [],
-  physical_address: { street: '', suburb: '', city: '', province: '', postal_code: '' },
+  physical_address: {
+    street: COPYRIGHT_OWNER.address,
+    suburb: '',
+    city: '',
+    province: '',
+    postal_code: '',
+  },
   postal_address: { street: '', suburb: '', city: '', province: '', postal_code: '' },
   postal_same_as_physical: true,
-  email: '',
+  email: COPYRIGHT_OWNER.email,
   phone: '',
   website: 'https://fairmeasure-v2.onrender.com',
   information_officer_name: '',
   information_officer_email: '',
   privacy_policy_effective_date: null,
-  copyright_holder: '',
-  copyright_start_year: new Date().getFullYear(),
+  copyright_holder: COPYRIGHT_OWNER.name,
+  copyright_start_year: COPYRIGHT_OWNER.year,
   trademarks: [],
-  terms_effective_date: null,
+  terms_effective_date: '2026-12-02',
   governing_law: 'Republic of South Africa',
 };
 
