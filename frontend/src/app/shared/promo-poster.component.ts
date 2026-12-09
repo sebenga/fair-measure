@@ -58,14 +58,14 @@ const POSTER_PDF = 'assets/marketing/fair-measure-poster.pdf';
   styles: `
     .promo {
       display: grid;
-      gap: 20px;
+      gap: 12px;
       align-items: start;
     }
 
     @media (min-width: 820px) {
       .promo:not(.compact) {
-        grid-template-columns: minmax(0, 1.05fr) minmax(240px, 0.85fr);
-        gap: 28px;
+        grid-template-columns: minmax(0, 1.1fr) minmax(200px, 0.7fr);
+        gap: 18px;
         align-items: center;
       }
     }
@@ -86,9 +86,9 @@ const POSTER_PDF = 'assets/marketing/fair-measure-poster.pdf';
     }
 
     .lede {
-      margin: 0 0 16px;
+      margin: 0 0 10px;
       color: var(--ion-color-medium, #5b6572);
-      line-height: 1.45;
+      line-height: 1.4;
       max-width: 42ch;
     }
 

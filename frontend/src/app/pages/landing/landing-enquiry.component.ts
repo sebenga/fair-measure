@@ -376,8 +376,8 @@ const INTERESTS: Record<Audience, string[]> = {
       position: relative;
       z-index: 1;
       display: grid;
-      gap: 14px;
-      padding: 28px 22px;
+      gap: 10px;
+      padding: 20px 18px;
     }
     .eyebrow {
       margin: 0;
@@ -672,19 +672,19 @@ const INTERESTS: Record<Audience, string[]> = {
       font-size: 0.74rem;
     }
     .form-card {
-      padding: 24px 20px 26px;
+      padding: 18px 16px 20px;
     }
     h3 {
       margin: 0;
-      font-size: 1.2rem;
+      font-size: 1.15rem;
     }
     .hint {
-      margin: 6px 0 16px;
+      margin: 4px 0 10px;
       color: var(--ion-color-medium);
     }
     form {
       display: grid;
-      gap: 16px;
+      gap: 12px;
     }
     .audience {
       display: grid;
@@ -831,10 +831,10 @@ const INTERESTS: Record<Audience, string[]> = {
         grid-template-columns: 0.95fr 1.05fr;
       }
       .pitch-copy {
-        padding: 40px 36px;
+        padding: 24px 22px;
       }
       .form-card {
-        padding: 36px;
+        padding: 22px;
       }
       .fields {
         grid-template-columns: 1fr 1fr;

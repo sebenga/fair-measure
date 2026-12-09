@@ -115,6 +115,24 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
           }
         </section>
 
+        <section class="leagues-gate" aria-label="Open football leagues">
+          <button type="button" class="leagues-tile" (click)="go('/tabs/football')">
+            <img
+              src="assets/landing/moment-fans.jpg"
+              alt=""
+              width="1280"
+              height="720"
+              loading="lazy"
+              decoding="async"
+            />
+            <span class="leagues-copy">
+              <span class="eyebrow">Football</span>
+              <strong>Open leagues</strong>
+              <small>Fixtures, tables and live scores →</small>
+            </span>
+          </button>
+        </section>
+
         <fm-landing-moments (engage)="openMoment($event)" />
 
         <section class="family-offer" id="kids">
@@ -515,6 +533,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
         @if (banners().length) {
           <section class="commercial" id="commercial">
             <fm-sponsor-showcase
+              class="compact"
               label="Commercial"
               [sponsors]="bannerSlides()"
               (open)="openThemed('sport')"
@@ -531,7 +550,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
           </p>
           <fm-story-tiles [stories]="corporateStories" (engage)="openStory($event)" />
           <fm-sponsor-showcase
-            class="offers"
+            class="offers compact"
             label="Corporate offers"
             [sponsors]="corporateSlides()"
             (open)="openThemed('workplace')"
@@ -547,7 +566,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
           </p>
           <fm-story-tiles [stories]="governmentStories" (engage)="openStory($event)" />
           <fm-sponsor-showcase
-            class="offers"
+            class="offers compact"
             label="Government offers"
             [sponsors]="governmentSlides()"
             (open)="openThemed('cleanup')"
@@ -557,7 +576,11 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
         <section class="sponsors" id="sponsors">
           <p class="eyebrow">Sponsors</p>
           <h2>Partners on the pitch, the feed, and at work</h2>
-          <fm-sponsor-showcase [sponsors]="logos()" (open)="openThemed('sport')" />
+          <fm-sponsor-showcase
+            class="compact"
+            [sponsors]="logos()"
+            (open)="openThemed('sport')"
+          />
           <button type="button" class="text become" (click)="scrollTo('enquire')">
             Become a sponsor or partner →
           </button>

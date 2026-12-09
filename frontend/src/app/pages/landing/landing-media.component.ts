@@ -317,8 +317,8 @@ const FADE_EVERY_MS = 4500;
     :host {
       display: grid;
       align-items: start;
-      gap: 12px;
-      margin-top: 12px;
+      gap: 10px;
+      margin-top: 8px;
     }
     figure.story {
       position: relative;
@@ -326,7 +326,7 @@ const FADE_EVERY_MS = 4500;
       align-content: start;
       margin: 0;
       overflow: hidden;
-      border-radius: 18px;
+      border-radius: 14px;
       background: var(--fm-surface, #fff);
       box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
       cursor: pointer;
@@ -337,7 +337,7 @@ const FADE_EVERY_MS = 4500;
     }
     .frames {
       position: relative;
-      aspect-ratio: 4 / 3;
+      aspect-ratio: 16 / 10;
       background: #0b1220;
     }
     .frames img {
@@ -402,8 +402,8 @@ const FADE_EVERY_MS = 4500;
     }
     figcaption {
       display: grid;
-      gap: 4px;
-      padding: 14px 16px 16px;
+      gap: 2px;
+      padding: 10px 12px 12px;
     }
     figcaption span:last-child {
       color: var(--ion-color-medium);
@@ -486,7 +486,7 @@ interface Moment {
       the feed — with your team, your office or the whole town.
     </p>
     <fm-sponsor-showcase
-      class="grid"
+      class="grid compact"
       label="Match day photos"
       [sponsors]="slides"
       (open)="engage.emit($event)"
@@ -495,11 +495,11 @@ interface Moment {
   styles: `
     :host {
       display: block;
-      margin-top: 36px;
+      margin-top: 14px;
     }
     .eyebrow {
-      margin: 0 0 6px;
-      color: #0f766e;
+      margin: 0 0 4px;
+      color: var(--fm-accent, #0f766e);
       font-size: 0.72rem;
       font-weight: 800;
       letter-spacing: 0.12em;
@@ -507,15 +507,17 @@ interface Moment {
     }
     h2 {
       margin: 0;
+      color: var(--fm-ink);
     }
     .lede {
+      margin: 4px 0 0;
       max-width: 60ch;
       color: var(--ion-color-medium);
-      line-height: 1.55;
+      line-height: 1.45;
     }
     .grid {
       display: block;
-      margin-top: 16px;
+      margin-top: 8px;
     }
   `,
 })

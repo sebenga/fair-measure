@@ -107,16 +107,16 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
   styles: `
     :host {
       display: block;
-      margin-top: 16px;
+      margin-top: 10px;
     }
     .stage {
       position: relative;
       overflow: hidden;
       touch-action: pan-y;
-      min-height: 320px;
-      border-radius: 22px;
+      min-height: 180px;
+      border-radius: 16px;
       background: #0b1220;
-      box-shadow: 0 12px 30px rgb(15 23 42 / 12%);
+      box-shadow: 0 10px 24px rgb(15 23 42 / 12%);
     }
     .slide {
       position: absolute;
@@ -158,11 +158,11 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
       position: relative;
       z-index: 1;
       display: grid;
-      gap: 6px;
+      gap: 4px;
       max-width: 560px;
-      padding: 22px 20px 26px;
+      padding: 14px 16px 16px;
       color: #fff;
-      transform: translateY(10px);
+      transform: translateY(8px);
       transition: transform 0.9s ease;
     }
     .slide.on .copy {
@@ -186,13 +186,17 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
     }
     h3 {
       margin: 0;
-      font-size: clamp(1.4rem, 3.5vw, 2rem);
+      font-size: clamp(1.15rem, 2.8vw, 1.55rem);
       letter-spacing: -0.02em;
     }
     p {
       margin: 0;
       color: rgb(255 255 255 / 85%);
-      line-height: 1.5;
+      line-height: 1.4;
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
     }
     .copy button {
       justify-self: start;
@@ -236,11 +240,11 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
     .picker {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 12px;
+      gap: 6px;
+      margin-top: 8px;
     }
     .picker button {
-      padding: 8px 14px;
+      padding: 6px 11px;
       border: 1px solid var(--fm-line, #e2e8f0);
       border-radius: 999px;
       background: var(--fm-surface, #fff);
@@ -257,18 +261,18 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
     }
     @media (min-width: 880px) {
       .stage {
-        min-height: 420px;
+        min-height: 220px;
       }
       .copy {
-        padding: 32px 36px 40px;
+        padding: 18px 22px 20px;
       }
     }
     :host(.compact) {
       margin-top: 0;
     }
     :host(.compact) .stage {
-      min-height: 240px;
-      border-radius: 18px;
+      min-height: 168px;
+      border-radius: 14px;
     }
     :host(.compact) .copy {
       gap: 4px;
