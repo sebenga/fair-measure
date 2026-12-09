@@ -42,32 +42,37 @@ export const routes: Routes = [
       },
       {
         path: 'football',
+        canActivate: [featureGuard('football')],
         loadComponent: () =>
           import('./pages/football/leagues-home.page').then((m) => m.LeaguesHomePage),
       },
       {
         path: 'football/search',
+        canActivate: [featureGuard('football')],
         loadComponent: () =>
           import('./pages/football/leagues-search.page').then((m) => m.LeaguesSearchPage),
       },
       {
         path: 'football/updates',
-        canActivate: [authGuard],
+        canActivate: [authGuard, featureGuard('football')],
         loadComponent: () =>
           import('./pages/football/updates.page').then((m) => m.FootballUpdatesPage),
       },
       {
         path: 'football/leagues/:id',
+        canActivate: [featureGuard('football')],
         loadComponent: () =>
           import('./pages/football/league.page').then((m) => m.FootballLeaguePage),
       },
       {
         path: 'football/teams/:id',
+        canActivate: [featureGuard('football')],
         loadComponent: () =>
           import('./pages/football/team.page').then((m) => m.FootballTeamPage),
       },
       {
         path: 'football/matches/:id',
+        canActivate: [featureGuard('football')],
         loadComponent: () =>
           import('./pages/football/match.page').then((m) => m.FootballMatchPage),
       },

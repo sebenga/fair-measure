@@ -16,6 +16,7 @@ _SCOUT_TOOLS = (
 
 FEATURE_PATHS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"^/api/v1/games(/|$)"), "games"),
+    (re.compile(r"^/api/v1/football(/|$)"), "football"),
     (re.compile(rf"^/api/v1/scouting/({_SCOUT_TOOLS})(/|$)"), "scouting"),
     (re.compile(rf"^/api/v1/competitions/{_UUID}/fantasy(/|$)"), "fantasy"),
     (re.compile(r"^/api/v1/pilot(/|$)"), "pilot"),

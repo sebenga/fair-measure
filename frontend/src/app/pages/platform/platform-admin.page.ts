@@ -352,9 +352,11 @@ export class PlatformAdminPage implements OnInit {
   featureIcon(key: string): string {
     const icons: Record<string, string> = {
       games: 'trophy-outline',
+      football: 'football-outline',
       scouting: 'ribbon-outline',
       fantasy: 'star-outline',
       discover: 'search-outline',
+      pilot: 'bulb-outline',
       partnerships: 'briefcase-outline',
       horses: 'paw-outline',
     };

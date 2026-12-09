@@ -163,6 +163,11 @@ type DashTile = {
             @if (releases.platformAdmin()) {
               <fm-feature-switch feature="games" label="Games" icon="trophy-outline" />
               <fm-feature-switch
+                feature="football"
+                label="Leagues"
+                icon="football-outline"
+              />
+              <fm-feature-switch
                 feature="pilot"
                 label="Pilot suggestions"
                 icon="bulb-outline"

@@ -8,6 +8,7 @@ import { AuthService } from './auth.service';
 
 export type FeatureKey =
   | 'games'
+  | 'football'
   | 'scouting'
   | 'fantasy'
   | 'discover'
@@ -75,6 +76,7 @@ export interface PlatformCompetition {
 /** Until the server answers, features are assumed open except the horse register. */
 const OPTIMISTIC: Record<FeatureKey, boolean> = {
   games: true,
+  football: true,
   scouting: true,
   fantasy: true,
   discover: true,

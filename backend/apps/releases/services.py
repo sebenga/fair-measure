@@ -17,6 +17,15 @@ FEATURES: list[dict] = [
         "default": True,
     },
     {
+        "key": "football",
+        "label": "Football leagues",
+        "description": (
+            "The Leagues tab: live scores, tables and follow for football leagues "
+            "(PSL and beyond)."
+        ),
+        "default": True,
+    },
+    {
         "key": "scouting",
         "label": "Scouting",
         "description": "Talent search, shortlists, ratings, tests, scout reports, league squads.",
