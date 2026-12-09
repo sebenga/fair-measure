@@ -306,6 +306,8 @@ MEDIA_ROOT = Path(env("MEDIA_ROOT", str(BASE_DIR / "mediafiles")))
 PUBLIC_API_ORIGIN = env("PUBLIC_API_ORIGIN", "http://localhost:8000")
 # Where the app is served; QR codes on player profiles open the rate screen here.
 PUBLIC_APP_ORIGIN = env("PUBLIC_APP_ORIGIN", "http://localhost:8100")
+# Inbox for Pilot tab suggestions (product + scale-up feedback).
+PILOT_FEEDBACK_EMAIL = env("PILOT_FEEDBACK_EMAIL", "sebengamt@gmail.com")
 
 # --- Billing (Paystack visibility upgrades) ---------------------------------
 # Empty secret keeps toggles free (local/dev). Set test keys to require payment.

@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core import mail
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.marketing.models import PilotSuggestion
-from apps.releases.models import Release
 
 pytestmark = pytest.mark.django_db
 
@@ -60,6 +60,11 @@ def test_member_can_submit_and_list_own_suggestions(api, admin_api, other_user):
     assert created.status_code == 201, created.data
     assert created.data["kind"] == "functionality"
     assert PilotSuggestion.objects.filter(user=other_user).count() == 1
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ["sebengamt@gmail.com"]
+    assert "Clearer team sheets" in mail.outbox[0].subject
+    assert "match-day sheet" in mail.outbox[0].body
+    assert other_user.email in mail.outbox[0].body
 
     mine = invitee.get("/api/v1/pilot/suggestions")
     assert mine.status_code == 200
@@ -75,6 +80,9 @@ def test_member_can_submit_and_list_own_suggestions(api, admin_api, other_user):
         format="json",
     )
     assert scale.status_code == 201, scale.data
+    assert len(mail.outbox) == 2
+    assert mail.outbox[1].to == ["sebengamt@gmail.com"]
+    assert "School districts" in mail.outbox[1].subject
 
 
 def test_platform_admin_sees_every_suggestion(api, admin_api, other_user):

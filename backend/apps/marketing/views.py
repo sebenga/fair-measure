@@ -57,6 +57,9 @@ class PilotSuggestionListCreateView(APIView):
         serializer = PilotSuggestionWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         suggestion = serializer.save(user=request.user)
+        from .services import send_pilot_suggestion_email
+
+        send_pilot_suggestion_email(suggestion)
         return Response(
             PilotSuggestionSerializer(suggestion).data, status=status.HTTP_201_CREATED
         )
