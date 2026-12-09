@@ -56,7 +56,7 @@ describe('AdBreakComponent', () => {
     expect(shell?.getAttribute('data-theme')).toBe('teal');
 
     const video = root.querySelector('video') as HTMLVideoElement;
-    expect(video.getAttribute('src')).toContain('hero-loop.mp4');
+    expect(video.getAttribute('src')).toContain('fair-measure-video-ad.mp4');
     expect(video.hasAttribute('playsinline')).toBeTrue();
     expect(video.loop).toBeFalse();
 
@@ -189,7 +189,7 @@ describe('AdBreakComponent', () => {
       ...HOUSE_COMPETITION_AD,
       media: {
         type: 'video',
-        src: 'assets/landing/hero-loop.mp4',
+        src: 'assets/marketing/fair-measure-video-ad.mp4',
         poster: 'assets/landing/hero.jpg',
         sound: true,
         loop: false,
@@ -197,7 +197,7 @@ describe('AdBreakComponent', () => {
     };
     setup(creative);
     const video = fixture.nativeElement.querySelector('video') as HTMLVideoElement;
-    expect(video.getAttribute('src')).toContain('hero-loop.mp4');
+    expect(video.getAttribute('src')).toContain('fair-measure-video-ad.mp4');
     expect(video.autoplay).toBeTrue();
     expect(video.hasAttribute('playsinline')).toBeTrue();
     expect(video.getAttribute('poster')).toContain('hero.jpg');

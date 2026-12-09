@@ -60,8 +60,11 @@ export interface AdCreative {
 /** Matches the print poster CTA — free to browse, free to start. */
 const HOUSE_HREF = 'https://fair-measure.com/login';
 const HOUSE_CTA = 'Scan to sign in';
-/** Bundled house spot with AAC audio — plays once for the break. */
-const HOUSE_VIDEO = 'assets/landing/hero-loop.mp4';
+/**
+ * Fair Measure house spot for competition ad breaks and other advert areas.
+ * Bundled under assets/marketing — plays once with sound when the browser allows.
+ */
+const HOUSE_VIDEO = 'assets/marketing/fair-measure-video-ad.mp4';
 const HOUSE_POSTER = 'assets/landing/hero.jpg';
 /** Print / share poster art — used as the video poster frame. */
 const MARKETING_POSTER = 'assets/marketing/fair-measure-poster.jpg';

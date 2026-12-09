@@ -173,6 +173,7 @@ interface DraftWord {
       display: grid;
       gap: 14px;
       padding: 8px 0 24px;
+      color: var(--ion-text-color, var(--fm-ink, #111));
     }
     .lede {
       margin: 0;
@@ -184,17 +185,23 @@ interface DraftWord {
       display: grid;
       gap: 6px;
       font-weight: 700;
+      color: var(--ion-text-color, inherit);
     }
     input {
       min-height: 44px;
       padding: 8px 12px;
-      border: 1px solid var(--fm-line, #d7dde5);
+      border: 1px solid var(--fm-line, var(--ion-color-step-200, #d7dde5));
       border-radius: 12px;
-      background: var(--ion-background-color, #fff);
-      color: inherit;
+      background: var(--ion-item-background, var(--ion-background-color, #fff));
+      color: var(--ion-text-color, #111);
+      caret-color: var(--ion-text-color, #111);
       font: inherit;
       font-weight: 600;
       text-transform: uppercase;
+    }
+    input::placeholder {
+      color: var(--ion-color-medium);
+      opacity: 0.85;
     }
     .tile-list {
       list-style: none;
@@ -209,21 +216,23 @@ interface DraftWord {
       align-items: center;
       gap: 10px;
       padding: 8px 10px;
-      border: 1px solid var(--fm-line, #d7dde5);
+      border: 1px solid var(--fm-line, var(--ion-color-step-200, #d7dde5));
       border-radius: 12px;
-      background: #f8fafc;
+      background: var(--ion-color-step-50, var(--fm-surface, #f8fafc));
+      color: var(--ion-text-color, #111);
     }
     .tile-row.dl {
-      border-color: #2563eb;
-      background: color-mix(in srgb, #2563eb 10%, #fff);
+      border-color: #60a5fa;
+      background: color-mix(in srgb, #2563eb 22%, var(--ion-background-color, #fff));
     }
     .tile-row.tl {
-      border-color: #7c3aed;
-      background: color-mix(in srgb, #7c3aed 12%, #fff);
+      border-color: #c4b5fd;
+      background: color-mix(in srgb, #7c3aed 24%, var(--ion-background-color, #fff));
     }
     .tile-row.blank {
       border-style: dashed;
-      background: #fff7ed;
+      border-color: #fb923c;
+      background: color-mix(in srgb, #ea580c 18%, var(--ion-background-color, #fff));
     }
     .face {
       display: grid;
@@ -231,11 +240,13 @@ interface DraftWord {
       width: 44px;
       height: 48px;
       border-radius: 8px;
-      background: #fff;
-      border: 1px solid var(--fm-line, #d7dde5);
+      background: var(--ion-item-background, var(--ion-background-color, #fff));
+      border: 1px solid var(--fm-line, var(--ion-color-step-200, #d7dde5));
+      color: var(--ion-text-color, #111);
     }
     .face strong {
       font-size: 1.15rem;
+      color: inherit;
     }
     .face small {
       color: var(--ion-color-medium);
@@ -252,10 +263,10 @@ interface DraftWord {
     .mults button {
       min-height: 36px;
       padding: 0 10px;
-      border: 1px solid var(--fm-line, #d7dde5);
+      border: 1px solid var(--fm-line, var(--ion-color-step-200, #d7dde5));
       border-radius: 999px;
-      background: #fff;
-      color: inherit;
+      background: var(--ion-item-background, var(--ion-background-color, #fff));
+      color: var(--ion-text-color, #111);
       font: inherit;
       font-weight: 700;
       cursor: pointer;
@@ -267,29 +278,31 @@ interface DraftWord {
     .letter-mults button.on,
     .mults button.on {
       border-color: var(--ion-color-primary);
-      background: color-mix(in srgb, var(--ion-color-primary) 14%, #fff);
+      background: color-mix(in srgb, var(--ion-color-primary) 28%, var(--ion-background-color, #fff));
+      color: var(--ion-text-color, #111);
     }
     .letter-mults .dl.on {
-      border-color: #2563eb;
-      background: color-mix(in srgb, #2563eb 16%, #fff);
+      border-color: #60a5fa;
+      background: color-mix(in srgb, #2563eb 30%, var(--ion-background-color, #fff));
     }
     .letter-mults .tl.on {
-      border-color: #7c3aed;
-      background: color-mix(in srgb, #7c3aed 16%, #fff);
+      border-color: #c4b5fd;
+      background: color-mix(in srgb, #7c3aed 30%, var(--ion-background-color, #fff));
     }
     .letter-mults .blank-btn.on {
-      border-color: #c2410c;
-      background: #ffedd5;
+      border-color: #fb923c;
+      background: color-mix(in srgb, #ea580c 28%, var(--ion-background-color, #fff));
     }
     .mults .dw.on {
-      border-color: #0f766e;
+      border-color: #2dd4bf;
     }
     .mults .tw.on {
-      border-color: #b45309;
+      border-color: #fbbf24;
     }
     .total {
       margin: 0;
       font-size: 1.05rem;
+      color: var(--ion-text-color, inherit);
     }
     .err {
       margin: 0;

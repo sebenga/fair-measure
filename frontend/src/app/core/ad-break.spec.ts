@@ -45,7 +45,7 @@ describe('competition ad creative', () => {
       expect(ad.media?.type).toBe('video');
       expect(adFollowsMedia(ad)).toBeTrue();
       if (ad.media?.type === 'video') {
-        expect(ad.media.src).toContain('hero-loop.mp4');
+        expect(ad.media.src).toContain('fair-measure-video-ad.mp4');
         expect(ad.media.sound).toBeTrue();
         expect(ad.media.loop).toBeFalse();
       }
