@@ -122,6 +122,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             <fm-hero-media
               [poster]="familyPoster"
               [clipSrc]="familyClipSrc"
+              [shade]="false"
               (engage)="openThemed('kids')"
             />
           </div>
