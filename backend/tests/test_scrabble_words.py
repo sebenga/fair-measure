@@ -56,6 +56,23 @@ def test_shipped_wordlists_accept_and_reject():
     assert len(load_lexicon("csw")) > 100
 
 
+def test_online_english_dictionary_accepts_missing_local_words(monkeypatch, settings):
+    settings.SCRABBLE_ONLINE_DICTIONARY = True
+
+    def fake_lookup(word: str):
+        return str(word).upper() == "MISSION"
+
+    monkeypatch.setattr(
+        "apps.competitions.scrabble.dictionary.lookup_english_online",
+        fake_lookup,
+    )
+    assert "MISSION" not in load_lexicon("csw")
+    assert is_valid_word("MISSION", "csw")
+    assert_words_valid(["MISSION"], "csw")
+    with pytest.raises(ValidationError):
+        assert_words_valid(["NOTAWORDXYZ"], "csw")
+
+
 def test_score_math_blanks_premiums_and_bingo():
     plain = score_word(_word("CAT"))
     assert plain == 5
@@ -181,3 +198,38 @@ def test_csw_accepts_colour_on_submit(api):
     )
     assert saved.status_code == 201, saved.data
     assert Decimal(saved.data["awarded"]) == Decimal(score_word(_word("COLOUR")))
+
+
+def test_letter_premiums_apply_and_bingo_is_excluded(api):
+    competition, person = _board(api, dictionary="csw")
+    url = f"/api/v1/competitions/{competition.id}/scrabble-words"
+    # Q on DL + TW, and a 7-letter word must not get +50 bingo.
+    quiz = _word("QUIZ", letter_mults={0: 2}, word_mult=3)
+    saved = api.post(
+        url,
+        {
+            "type": "play",
+            "participant": str(person.id),
+            "bingo": True,
+            "words": [quiz],
+        },
+        format="json",
+    )
+    assert saved.status_code == 201, saved.data
+    assert Decimal(saved.data["awarded"]) == Decimal("96")
+    assert saved.data["preview"]["bingo"] is False
+
+    seven = _word("MEASURE")
+    again = api.post(
+        url,
+        {
+            "type": "play",
+            "participant": str(person.id),
+            "bingo": True,
+            "words": [seven],
+        },
+        format="json",
+    )
+    assert again.status_code == 201, again.data
+    assert Decimal(again.data["awarded"]) == Decimal(score_word(seven))
+    assert again.data["preview"]["bingo"] is False

@@ -361,6 +361,9 @@ LEAGUES_LIVE_RESERVE = env_int("LEAGUES_LIVE_RESERVE", 15)
 # --- Search -----------------------------------------------------------------
 
 SEARCH_ENABLED = env_bool("SEARCH_ENABLED", False)
+
+# Scrabble word challenge: confirm missing words via Free Dictionary API.
+SCRABBLE_ONLINE_DICTIONARY = env_bool("SCRABBLE_ONLINE_DICTIONARY", True)
 MEILISEARCH_URL = env("MEILISEARCH_URL", "http://localhost:7700")
 MEILISEARCH_API_KEY = env("MEILISEARCH_API_KEY")
 

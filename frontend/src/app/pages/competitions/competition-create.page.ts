@@ -539,7 +539,7 @@ function presetKind(preset: Preset): PresetKind {
                     </ion-item>
                   </ion-list>
                   <p class="hint">
-                    Words are checked against this list when players submit plays. You can change it later in setup.
+                    Preferred list for local spellings. Missing words are also checked against an online English dictionary. You can change this later in setup.
                   </p>
                 }
                 <div class="scoring-list">
@@ -2473,7 +2473,7 @@ export class CompetitionCreatePage implements OnInit {
     const preset = this.activePreset();
     if (!preset) return '';
     if (this.isScrabbleWordsPreset()) {
-      return 'League only. Players do not play fixtures — each submitted word’s Scrabble score is added to that player’s points on the table. Highest total ranks first.';
+      return 'League only. Players do not play fixtures — each submitted word’s tile score (with DL/TL and DW/TW) is added to that player’s points on the table. Highest total ranks first.';
     }
     if (preset.table_mode === 'points') {
       const order = preset.accumulation_ranking === 'lowest_first' ? 'lowest total first' : 'highest first';
@@ -2656,12 +2656,17 @@ export class CompetitionCreatePage implements OnInit {
 
   structureChoices(): FormatOption[] {
     if (this.selectedPreset() === 'clean_and_proud') return this.structureFormats;
+    // Scrabble and other points boards never offer playoffs / cups.
+    if (this.isScrabbleWordsPreset() || this.pointsTable()) {
+      return this.structureFormats.filter((option) => option.value === 'league' && !option.playoffs);
+    }
     const allowed = new Set(this.formatChoices().map((option) => option.value));
     const choices = this.structureFormats.filter((option) => {
-      if (option.playoffs) return allowed.has('league');
+      // Playoffs is only for custom / Clean & Proud, not league-only locked sports.
+      if (option.playoffs) return false;
       return allowed.has(option.value);
     });
-    return choices.length ? choices : this.structureFormats;
+    return choices.length ? choices : this.structureFormats.filter((option) => !option.playoffs);
   }
 
   private modelFormat(value: string): CompetitionFormat {

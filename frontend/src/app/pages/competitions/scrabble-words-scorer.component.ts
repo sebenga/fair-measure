@@ -36,6 +36,7 @@ interface DraftWord {
 /**
  * Solo Scrabble word challenge: enter a word, mark blanks / DL / TL / DW / TW,
  * validate against CSW or TWL, and add the total to the league table.
+ * No bingo bonus.
  */
 @Component({
   selector: 'fm-scrabble-words-scorer',
@@ -45,8 +46,9 @@ interface DraftWord {
   template: `
     <section class="solo">
       <p class="lede">
-        Type a word. Tap a tile for DL/TL, long-press for a blank. Choose DW or TW, then submit to
-        the league table. Dictionary: {{ dictionary().toUpperCase() }}.
+        Type a word. On each letter choose DL or TL to double or triple that letter’s value, mark a
+        blank if needed, then choose DW or TW for the whole word. Words are checked against
+        {{ dictionary().toUpperCase() }} and an online English dictionary.
       </p>
 
       <label class="field">
@@ -76,25 +78,56 @@ interface DraftWord {
               placeholder="Type the word"
             />
           </label>
-          <div class="tiles" role="group" aria-label="Letter premiums">
-            @for (tile of word.tiles; track tile.id) {
-              <button
-                type="button"
-                class="tile"
-                [class.dl]="tile.letter_mult === 2 && !tile.blank"
-                [class.tl]="tile.letter_mult === 3 && !tile.blank"
-                [class.blank]="tile.blank"
-                [attr.aria-label]="tileHint(tile)"
-                (pointerdown)="pressStart(word.key, tile.id, $event)"
-                (pointerup)="pressEnd(word.key, tile.id)"
-                (pointercancel)="cancelPress()"
-                (pointerleave)="cancelPress()"
-              >
-                <strong>{{ tile.letter }}</strong>
-                <small>{{ tile.blank ? 0 : tileValue(tile) }}</small>
-              </button>
-            }
-          </div>
+
+          @if (word.tiles.length) {
+            <ul class="tile-list" aria-label="Letter premiums">
+              @for (tile of word.tiles; track tile.id) {
+                <li class="tile-row" [class.blank]="tile.blank" [class.dl]="tile.letter_mult === 2 && !tile.blank" [class.tl]="tile.letter_mult === 3 && !tile.blank">
+                  <div class="face">
+                    <strong>{{ tile.letter }}</strong>
+                    <small>{{ tile.blank ? 0 : tileValue(tile) }}</small>
+                  </div>
+                  <div class="letter-mults" role="group" [attr.aria-label]="'Premium for ' + tile.letter">
+                    <button
+                      type="button"
+                      [class.on]="!tile.blank && tile.letter_mult === 1"
+                      [disabled]="tile.blank"
+                      (click)="setLetterMult(word.key, tile.id, 1)"
+                    >
+                      1×
+                    </button>
+                    <button
+                      type="button"
+                      class="dl"
+                      [class.on]="!tile.blank && tile.letter_mult === 2"
+                      [disabled]="tile.blank"
+                      (click)="setLetterMult(word.key, tile.id, 2)"
+                    >
+                      DL
+                    </button>
+                    <button
+                      type="button"
+                      class="tl"
+                      [class.on]="!tile.blank && tile.letter_mult === 3"
+                      [disabled]="tile.blank"
+                      (click)="setLetterMult(word.key, tile.id, 3)"
+                    >
+                      TL
+                    </button>
+                    <button
+                      type="button"
+                      class="blank-btn"
+                      [class.on]="tile.blank"
+                      (click)="toggleBlank(word.key, tile.id)"
+                    >
+                      Blank
+                    </button>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+
           <div class="mults" role="group" aria-label="Word premium">
             <button type="button" [class.on]="word.dw === 0 && word.tw === 0" (click)="clearWordMult(word.key)">
               None
@@ -109,19 +142,8 @@ interface DraftWord {
         </div>
       }
 
-      <label class="bingo">
-        <input type="checkbox" [checked]="bingo()" (change)="setBingo($any($event.target).checked)" />
-        Bingo (+50 for 7 tiles)
-        @if (autoBingo() && !overrodeBingo()) {
-          <em>auto</em>
-        }
-      </label>
-
       <p class="total" aria-live="polite">
         Local total: <strong>{{ localPreview().total }}</strong>
-        @if (localPreview().bingo) {
-          <em>includes bingo</em>
-        }
       </p>
 
       @if (serverError()) {
@@ -174,52 +196,62 @@ interface DraftWord {
       font-weight: 600;
       text-transform: uppercase;
     }
-    .tiles {
+    .tile-list {
+      list-style: none;
+      margin: 10px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 8px;
+    }
+    .tile-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    .tile {
-      display: grid;
-      place-items: center;
-      width: 48px;
-      height: 56px;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
       border: 1px solid var(--fm-line, #d7dde5);
-      border-radius: 10px;
+      border-radius: 12px;
       background: #f8fafc;
-      color: inherit;
-      font: inherit;
-      cursor: pointer;
     }
-    .tile strong {
-      font-size: 1.15rem;
-    }
-    .tile small {
-      color: var(--ion-color-medium);
-      font-size: 0.7rem;
-    }
-    .tile.dl {
+    .tile-row.dl {
       border-color: #2563eb;
-      background: color-mix(in srgb, #2563eb 14%, #fff);
+      background: color-mix(in srgb, #2563eb 10%, #fff);
     }
-    .tile.tl {
+    .tile-row.tl {
       border-color: #7c3aed;
-      background: color-mix(in srgb, #7c3aed 16%, #fff);
+      background: color-mix(in srgb, #7c3aed 12%, #fff);
     }
-    .tile.blank {
+    .tile-row.blank {
       border-style: dashed;
       background: #fff7ed;
     }
+    .face {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 48px;
+      border-radius: 8px;
+      background: #fff;
+      border: 1px solid var(--fm-line, #d7dde5);
+    }
+    .face strong {
+      font-size: 1.15rem;
+    }
+    .face small {
+      color: var(--ion-color-medium);
+      font-size: 0.7rem;
+    }
+    .letter-mults,
     .mults,
     .actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
     }
+    .letter-mults button,
     .mults button {
       min-height: 36px;
-      padding: 0 12px;
+      padding: 0 10px;
       border: 1px solid var(--fm-line, #d7dde5);
       border-radius: 999px;
       background: #fff;
@@ -228,26 +260,32 @@ interface DraftWord {
       font-weight: 700;
       cursor: pointer;
     }
+    .letter-mults button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .letter-mults button.on,
     .mults button.on {
       border-color: var(--ion-color-primary);
       background: color-mix(in srgb, var(--ion-color-primary) 14%, #fff);
+    }
+    .letter-mults .dl.on {
+      border-color: #2563eb;
+      background: color-mix(in srgb, #2563eb 16%, #fff);
+    }
+    .letter-mults .tl.on {
+      border-color: #7c3aed;
+      background: color-mix(in srgb, #7c3aed 16%, #fff);
+    }
+    .letter-mults .blank-btn.on {
+      border-color: #c2410c;
+      background: #ffedd5;
     }
     .mults .dw.on {
       border-color: #0f766e;
     }
     .mults .tw.on {
       border-color: #b45309;
-    }
-    .bingo {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 700;
-    }
-    .bingo em {
-      color: var(--ion-color-medium);
-      font-style: normal;
-      font-weight: 600;
     }
     .total {
       margin: 0;
@@ -272,17 +310,12 @@ export class ScrabbleWordsScorerComponent implements OnInit {
   readonly recorded = output<void>();
 
   readonly words = signal<DraftWord[]>([emptyWord()]);
-  readonly bingo = signal(false);
   readonly participantId = signal('');
   readonly busy = signal<'preview' | 'submit' | null>(null);
   readonly serverError = signal<string | null>(null);
-  private overrode = false;
-  private press: ReturnType<typeof setTimeout> | null = null;
-  private pressed = false;
 
-  readonly autoBingo = computed(() => uniqueNew(this.words()) >= 7);
   readonly mainWord = computed(() => (this.words()[0]?.text.trim().length ?? 0) > 0);
-  readonly localPreview = computed(() => previewDraft(this.words(), this.bingo(), ENGLISH_VALUES));
+  readonly localPreview = computed(() => previewDraft(this.words(), ENGLISH_VALUES));
 
   ngOnInit(): void {
     const first = this.participants()[0];
@@ -293,20 +326,9 @@ export class ScrabbleWordsScorerComponent implements OnInit {
     return (event.target as HTMLInputElement).value;
   }
 
-  overrodeBingo(): boolean {
-    return this.overrode;
-  }
-
   tileValue(tile: DraftTile): number {
     if (tile.blank) return 0;
     return ENGLISH_VALUES[tile.letter] ?? 0;
-  }
-
-  tileHint(tile: DraftTile): string {
-    if (tile.blank) return 'Blank · long-press to restore';
-    if (tile.letter_mult === 3) return 'Triple letter';
-    if (tile.letter_mult === 2) return 'Double letter';
-    return 'Tap for DL/TL · long-press for blank';
   }
 
   setText(key: string, text: string): void {
@@ -323,40 +345,22 @@ export class ScrabbleWordsScorerComponent implements OnInit {
         return { ...word, text: clean, tiles };
       }),
     );
-    this.syncBingo();
     this.serverError.set(null);
   }
 
-  pressStart(wordKey: string, tileId: string, event: PointerEvent): void {
-    event.preventDefault();
-    this.pressed = false;
-    this.cancelPress();
-    this.press = setTimeout(() => {
-      this.pressed = true;
-      this.toggleBlank(wordKey, tileId);
-    }, 480);
-  }
-
-  pressEnd(wordKey: string, tileId: string): void {
-    this.cancelPress();
-    if (!this.pressed) this.cyclePremium(wordKey, tileId);
-  }
-
-  cancelPress(): void {
-    if (this.press) clearTimeout(this.press);
-    this.press = null;
-  }
-
-  cyclePremium(wordKey: string, tileId: string): void {
+  setLetterMult(wordKey: string, tileId: string, mult: number): void {
     this.patchTile(wordKey, tileId, (tile) => {
       if (tile.blank) return tile;
-      const next = tile.letter_mult === 1 ? 2 : tile.letter_mult === 2 ? 3 : 1;
-      return { ...tile, letter_mult: next };
+      return { ...tile, letter_mult: mult };
     });
   }
 
   toggleBlank(wordKey: string, tileId: string): void {
-    this.patchTile(wordKey, tileId, (tile) => ({ ...tile, blank: !tile.blank, letter_mult: 1 }));
+    this.patchTile(wordKey, tileId, (tile) => ({
+      ...tile,
+      blank: !tile.blank,
+      letter_mult: tile.blank ? tile.letter_mult : 1,
+    }));
   }
 
   cycleDw(key: string): void {
@@ -375,11 +379,6 @@ export class ScrabbleWordsScorerComponent implements OnInit {
     this.words.update((words) => words.map((word) => (word.key === key ? { ...word, dw: 0, tw: 0 } : word)));
   }
 
-  setBingo(on: boolean): void {
-    this.overrode = true;
-    this.bingo.set(on);
-  }
-
   check(): void {
     if (!this.mainWord() || this.busy()) return;
     this.busy.set('preview');
@@ -388,7 +387,7 @@ export class ScrabbleWordsScorerComponent implements OnInit {
       next: async (preview) => {
         this.busy.set(null);
         const toast = await this.toasts.create({
-          message: `Valid · ${preview.total} points${preview.bingo ? ' (bingo)' : ''}.`,
+          message: `Valid · ${preview.total} points.`,
           duration: 2200,
           color: 'success',
         });
@@ -409,8 +408,6 @@ export class ScrabbleWordsScorerComponent implements OnInit {
       next: async (result) => {
         this.busy.set(null);
         this.words.set([emptyWord()]);
-        this.bingo.set(false);
-        this.overrode = false;
         this.recorded.emit();
         const toast = await this.toasts.create({
           message: `Added ${result.awarded} points to the table.`,
@@ -430,7 +427,7 @@ export class ScrabbleWordsScorerComponent implements OnInit {
     return {
       type: 'play',
       participant: this.participantId(),
-      bingo: this.bingo(),
+      bingo: false,
       words: this.words()
         .filter((word) => word.text)
         .map((word) => ({
@@ -440,15 +437,11 @@ export class ScrabbleWordsScorerComponent implements OnInit {
             letter: tile.letter,
             blank: tile.blank,
             letter_mult: tile.letter_mult,
-            new: tile.new,
+            new: true,
             id: tile.id,
           })),
         })),
     };
-  }
-
-  private syncBingo(): void {
-    if (!this.overrode) this.bingo.set(uniqueNew(this.words()) >= 7);
   }
 
   private patchTile(wordKey: string, tileId: string, update: (tile: DraftTile) => DraftTile): void {
@@ -459,7 +452,6 @@ export class ScrabbleWordsScorerComponent implements OnInit {
           : word,
       ),
     );
-    this.syncBingo();
   }
 }
 
@@ -476,29 +468,18 @@ function wordMult(word: DraftWord): number {
   return 1;
 }
 
-function uniqueNew(words: DraftWord[]): number {
-  const ids = new Set<string>();
-  for (const word of words) {
-    for (const tile of word.tiles) {
-      if (tile.new) ids.add(tile.id);
-    }
-  }
-  return ids.size;
-}
-
-function previewDraft(words: DraftWord[], bingo: boolean, values: Record<string, number>) {
+function previewDraft(words: DraftWord[], values: Record<string, number>) {
   const rows = words
     .filter((word) => word.text)
     .map((word) => {
       let letterSum = 0;
       for (const tile of word.tiles) {
         const value = tile.blank ? 0 : (values[tile.letter] ?? 0);
-        const mult = tile.blank || !tile.new ? 1 : tile.letter_mult;
+        const mult = tile.blank ? 1 : tile.letter_mult;
         letterSum += value * mult;
       }
-      const mult = word.tiles.some((tile) => tile.new) ? wordMult(word) : 1;
-      return { total: letterSum * mult };
+      return { total: letterSum * wordMult(word) };
     });
-  const subtotal = rows.reduce((sum, row) => sum + row.total, 0);
-  return { bingo, total: subtotal + (bingo ? 50 : 0) };
+  const total = rows.reduce((sum, row) => sum + row.total, 0);
+  return { total };
 }

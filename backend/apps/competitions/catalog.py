@@ -718,8 +718,9 @@ CATALOG: dict[str, dict] = {
         lock_when_started=True,
         description=(
             "League only. Players submit words anytime; each word’s Scrabble score "
-            "(tile values, blanks, DL/TL, DW/TW, bingo) is added to that player’s "
-            "points on the league table. Choose CSW or TWL. Highest total ranks first."
+            "(tile values, blanks, double/triple letter, double/triple word) is added "
+            "to that player’s points on the league table. Choose CSW or TWL. Highest "
+            "total ranks first."
         ),
         win_condition="highest_total",
         accumulation_ranking="highest_first",

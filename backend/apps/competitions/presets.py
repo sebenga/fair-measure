@@ -657,7 +657,9 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
 
     # Re-applying a preset updates categories it already added instead of
     # stacking a second copy of every score type.
+    desired_codes = set()
     for index, item in enumerate(_categories(score_types)):
+        desired_codes.add(item["code"])
         values = {
             "name": item["name"],
             "description": item.get("description", ""),
@@ -676,6 +678,10 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
                     continue
                 setattr(current, field, value)
             current.save()
+    # Locked presets (e.g. Scrabble moving from match to word challenge) drop
+    # score types that are no longer part of the preset.
+    if desired_codes and bool(preset.get("locked", preset_key != "custom")):
+        competition.scoring_categories.exclude(code__in=desired_codes).delete()
 
     PointsPolicy.objects.update_or_create(
         competition=competition, defaults=_policy(preset)

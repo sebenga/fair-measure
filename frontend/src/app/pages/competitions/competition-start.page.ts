@@ -159,6 +159,9 @@ const STRUCTURE_OPTIONS: StructureOption[] = [
 function needsMatchStructure(preset: Preset | undefined, customScoring: CustomScoring): boolean {
   if (!preset) return false;
   if (preset.key === 'kids' || preset.key === 'workplace_kpi' || preset.key === 'kpi') return false;
+  // Points / accumulation boards (e.g. Scrabble) are league-only — no structure picker.
+  if (preset.table_mode === 'points' || preset.contest_type === 'accumulation') return false;
+  if (preset.key === 'scrabble' || preset.key === 'scrabble_words') return false;
   if (preset.key === 'clean_and_proud') return true;
   if (preset.key === 'custom') return customScoring === 'matches';
   return preset.format !== 'freeform';
@@ -191,7 +194,8 @@ function structureAllowed(preset: Preset | undefined, value: MatchStructure): bo
       return item;
     }),
   );
-  if (value === 'league_playoffs') return mapped.has('league');
+  // Playoffs is only for custom / Clean & Proud — not for league-only sports like Scrabble.
+  if (value === 'league_playoffs') return false;
   if (value === 'league_knockout') {
     return mapped.has('league_knockout') || (mapped.has('league') && mapped.has('knockout'));
   }
@@ -874,6 +878,15 @@ export class CompetitionStartPage implements OnInit {
       }
     } else if (needsMatchStructure(card, this.customScoring())) {
       this.applyMatchStructure(body);
+    } else if (
+      card.table_mode === 'points' ||
+      card.contest_type === 'accumulation' ||
+      card.key === 'scrabble' ||
+      card.key === 'scrabble_words'
+    ) {
+      // Scrabble and other points boards: league only, never playoffs.
+      body['format'] = 'league';
+      body['match_weekdays'] = [];
     }
     return body;
   }

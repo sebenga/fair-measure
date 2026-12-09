@@ -45,12 +45,18 @@ def _tile_set(competition: Competition) -> str:
 def _preview_payload(competition: Competition, move: dict) -> dict:
     tile_set = _tile_set(competition)
     lexicon = lexicon_for_competition(competition)
-    cleaned = validate_move(move, tile_set=tile_set)
+    # League word challenge: no bingo, words may be longer than a 7-tile rack.
+    cleaned = validate_move(move, tile_set=tile_set, max_new_tiles=15, allow_bingo=False)
     if cleaned["type"] != "play":
         raise ValidationError({"type": "Submit a word play."})
     texts = [word["text"] for word in cleaned["words"]]
     assert_words_valid(texts, lexicon)
-    preview = preview_move(cleaned, tile_set)
+    preview = preview_move(
+        cleaned,
+        tile_set,
+        max_new_tiles=15,
+        allow_bingo=False,
+    )
     preview["dictionary"] = lexicon
     return preview
 
@@ -85,8 +91,6 @@ class ScrabbleWordsPlayView(APIView):
         words = preview.get("words") or []
         main = words[0]["text"] if words else "WORD"
         note_parts = [row.get("breakdown") or row.get("text") for row in words]
-        if preview.get("bingo"):
-            note_parts.append("bingo +50")
         note = f"{main}: " + "; ".join(str(part) for part in note_parts if part)
 
         event = award_criterion(

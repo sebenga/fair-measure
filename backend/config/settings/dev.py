@@ -13,6 +13,13 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.JSONRenderer",
         "rest_framework.renderers.BrowsableAPIRenderer",
     ),
+    # Local Angular reloads spam /auth/refresh; production rates stay in base.py.
+    "DEFAULT_THROTTLE_RATES": {
+        **REST_FRAMEWORK.get("DEFAULT_THROTTLE_RATES", {}),
+        "auth": "120/min",
+        "anon": "300/min",
+        "user": "6000/hour",
+    },
 }
 
 CORS_ALLOW_ALL_ORIGINS = True

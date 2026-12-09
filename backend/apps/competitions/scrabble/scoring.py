@@ -197,7 +197,14 @@ def _clean_word(word: dict) -> dict:
     return {"text": text, "tiles": tiles, "word_mult": word_mult}
 
 
-def validate_move(move: dict, *, used_blanks: int = 0, tile_set: str = DEFAULT_SET) -> dict:
+def validate_move(
+    move: dict,
+    *,
+    used_blanks: int = 0,
+    tile_set: str = DEFAULT_SET,
+    max_new_tiles: int = MAX_NEW_TILES,
+    allow_bingo: bool = True,
+) -> dict:
     kind = str(move.get("type") or "play").strip().lower()
     if kind not in PLAY_TYPES:
         raise ValidationError({"type": "Use play, pass, exchange or challenge_lost."})
@@ -207,8 +214,8 @@ def validate_move(move: dict, *, used_blanks: int = 0, tile_set: str = DEFAULT_S
     if not words:
         raise ValidationError({"words": "Type the word that was played."})
     placed = unique_new_tiles(words)
-    if placed > MAX_NEW_TILES:
-        raise ValidationError({"words": f"At most {MAX_NEW_TILES} tiles can be placed in one turn."})
+    if placed > max_new_tiles:
+        raise ValidationError({"words": f"At most {max_new_tiles} tiles can be placed in one turn."})
     blanks = sum(
         1
         for word in words
@@ -218,15 +225,36 @@ def validate_move(move: dict, *, used_blanks: int = 0, tile_set: str = DEFAULT_S
     allowed = blank_count(tile_set)
     if used_blanks + blanks > allowed:
         raise ValidationError({"words": f"This set has {allowed} blanks."})
-    bingo = move.get("bingo")
-    if bingo is not None:
-        bingo = bool(bingo)
+    if not allow_bingo:
+        bingo = False
+    else:
+        bingo = move.get("bingo")
+        if bingo is not None:
+            bingo = bool(bingo)
     return {"type": "play", "words": words, "bingo": bingo}
 
 
-def preview_move(move: dict, tile_set: str = DEFAULT_SET) -> dict[str, Any]:
-    cleaned = validate_move(move, tile_set=tile_set)
+def preview_move(
+    move: dict,
+    tile_set: str = DEFAULT_SET,
+    *,
+    max_new_tiles: int = MAX_NEW_TILES,
+    allow_bingo: bool = True,
+) -> dict[str, Any]:
+    cleaned = validate_move(
+        move,
+        tile_set=tile_set,
+        max_new_tiles=max_new_tiles,
+        allow_bingo=allow_bingo,
+    )
+    if not allow_bingo:
+        cleaned = {**cleaned, "bingo": False}
     total, bingo = score_move(cleaned, tile_set)
+    if not allow_bingo:
+        # score_move may still auto-award bingo from tile count; strip it.
+        if bingo:
+            total -= 50
+            bingo = False
     return {
         "type": cleaned["type"],
         "words": [

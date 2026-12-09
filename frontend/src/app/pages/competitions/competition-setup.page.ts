@@ -794,7 +794,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   </ion-select>
                 </ion-item>
               </ion-list>
-              <p class="hint">Submitted words are checked against this list before points are added.</p>
+              <p class="hint">Preferred list for local spellings. Missing words are also checked against an online English dictionary before points are added.</p>
             }
 
             @if (!scoringLocked() && canManageMeasureGroups()) {
