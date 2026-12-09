@@ -73,6 +73,79 @@ def test_kids_board_can_be_public_and_exposes_age_bands(api, user):
     assert detail.data["kids_ad_bands"] == ["early", "middle", "teen"]
 
 
+def test_kids_children_get_profiles_and_can_be_added_from_profile(api, user):
+    from datetime import date
+
+    from django.utils import timezone
+
+    from apps.accounts.models import User
+
+    created = api.post(
+        "/api/v1/competitions",
+        {"name": "Profile family", "preset": "kids"},
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    cid = created.data["id"]
+
+    made = api.post(
+        f"/api/v1/kids/competitions/{cid}/children",
+        {"name": "Thandi", "age": 10, "pin": "4321"},
+        format="json",
+    )
+    assert made.status_code == 201, made.data
+    assert made.data["has_profile"] is True
+    assert made.data["user_id"]
+
+    today = timezone.localdate()
+    other = User.objects.create_user(
+        email="sibongile@example.com",
+        password="fairmeasure",
+        display_name="Sibongile",
+        date_of_birth=date(today.year - 12, 6, 1),
+    )
+    adult = User.objects.create_user(
+        email="adult@example.com",
+        password="fairmeasure",
+        display_name="Adult",
+        date_of_birth=date(today.year - 30, 1, 1),
+    )
+    no_dob = User.objects.create_user(
+        email="mystery@example.com",
+        password="fairmeasure",
+        display_name="Mystery",
+    )
+
+    kids_search = api.get("/api/v1/auth/profiles", {"under_age": 21, "page_size": 100})
+    assert kids_search.status_code == 200, kids_search.data
+    ids = {row["id"] for row in kids_search.data["results"]}
+    assert str(other.id) in ids
+    assert str(made.data["user_id"]) in ids
+    assert str(adult.id) not in ids
+    assert str(no_dob.id) not in ids
+
+    linked = api.post(
+        f"/api/v1/kids/competitions/{cid}/children",
+        {"user": str(other.id), "age": 12},
+        format="json",
+    )
+    assert linked.status_code == 201, linked.data
+    assert linked.data["user_id"] == str(other.id)
+    assert linked.data["name"] == "Sibongile"
+    assert linked.data["has_profile"] is True
+
+    again = api.post(
+        f"/api/v1/kids/competitions/{cid}/children",
+        {"user": str(other.id)},
+        format="json",
+    )
+    assert again.status_code == 400
+
+    family = api.get(f"/api/v1/kids/competitions/{cid}/family")
+    assert family.status_code == 200
+    assert all(child["has_profile"] for child in family.data["children"])
+
+
 def test_kids_tick_approve_awards_points(api, user):
     created = api.post(
         "/api/v1/competitions",

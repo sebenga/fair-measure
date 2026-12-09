@@ -49,8 +49,21 @@ const OTHER_LOOK: KidsCategoryLook = {
   color: 'var(--ion-color-medium)',
 };
 
+function titleizeCategoryKey(key: string): string {
+  const cleaned = key.replace(/[-_]+/g, ' ').trim();
+  if (!cleaned) return 'Other';
+  return cleaned.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export function kidsCategoryLook(key: string | null | undefined): KidsCategoryLook {
-  return CATEGORY_LOOKS[key ?? ''] ?? OTHER_LOOK;
+  const k = key ?? '';
+  if (CATEGORY_LOOKS[k]) return CATEGORY_LOOKS[k];
+  if (!k || k === 'other') return OTHER_LOOK;
+  return {
+    label: titleizeCategoryKey(k),
+    icon: OTHER_LOOK.icon,
+    color: OTHER_LOOK.color,
+  };
 }
 
 const REWARD_ICONS: Record<string, string> = {

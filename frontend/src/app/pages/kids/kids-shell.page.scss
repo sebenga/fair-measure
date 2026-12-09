@@ -82,6 +82,28 @@ ion-list[inset='true'] {
   margin-top: 0;
 }
 
+.hint {
+  margin: 0 20px 10px;
+  color: var(--ion-color-medium);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.profiles {
+  margin-bottom: 8px;
+
+  h2 {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+
+  p {
+    margin: 2px 0 0;
+    color: var(--ion-color-medium);
+    font-size: 0.78rem;
+  }
+}
+
 .submit {
   margin: 0 16px 8px;
 }

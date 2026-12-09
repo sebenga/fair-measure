@@ -545,7 +545,11 @@ class CompetitionInvite(BaseModel):
 
 
 class CompetitionInviteLink(BaseModel):
-    """A signed link an organiser shares. One person joins by name; no account yet."""
+    """A signed link an organiser shares.
+
+    Open QR links (no email) stay reusable until they expire. Email invites are
+    one-person links: the recipient must have a Fair Measure profile first.
+    """
 
     competition = models.ForeignKey(
         Competition, on_delete=models.CASCADE, related_name="invite_links"

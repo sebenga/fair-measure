@@ -1,10 +1,11 @@
-"""Shareable invite links: a name is enough to join, and an account can come later."""
+"""Shareable invite links: a Fair Measure profile is required before joining."""
 
 from __future__ import annotations
 
 from datetime import timedelta
 
 import pytest
+from django.core import mail
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -19,12 +20,16 @@ def _token(url: str) -> str:
     return url.rsplit("/invite/", 1)[-1]
 
 
-def test_an_organiser_creates_a_scorer_link_and_a_name_joins_without_an_account(
-    api, anon_api, competition, user
-):
+def _member_client(person: User) -> APIClient:
+    client = APIClient()
+    client.force_authenticate(user=person)
+    return client
+
+
+def test_open_qr_requires_a_profile_and_stays_reusable(api, anon_api, competition, other_user):
     created = api.post(
         f"/api/v1/competitions/{competition.id}/invites",
-        {"role": "scorer", "email": "bench@example.com"},
+        {"role": "scorer"},
         format="json",
     )
     assert created.status_code == 201, created.data
@@ -41,69 +46,97 @@ def test_an_organiser_creates_a_scorer_link_and_a_name_joins_without_an_account(
     assert preview.data["role"] == "scorer"
 
     before = User.objects.count()
-    joined = anon_api.post(
+    anonymous = anon_api.post(
         f"/api/v1/invites/open/{token}/join",
-        {"name": "Thabo Moyo"},
+        {},
         format="json",
     )
+    assert anonymous.status_code == 401
+    assert anonymous.data["error"]["code"] == "profile_required"
+    assert User.objects.count() == before
+
+    joiner = _member_client(other_user)
+    joined = joiner.post(f"/api/v1/invites/open/{token}/join", {}, format="json")
     assert joined.status_code == 200, joined.data
-    assert joined.data["guest"] is True
-    assert joined.data["user"]["display_name"] == "Thabo Moyo"
-    assert joined.data["access"]
-    assert User.objects.count() == before + 1
-    member = Membership.objects.get(competition=competition, user__display_name="Thabo Moyo")
+    assert joined.data["guest"] is False
+    assert joined.data["role"] == "scorer"
+    assert joined.data["competition_id"] == str(competition.id)
+    member = Membership.objects.get(competition=competition, user=other_user)
     assert member.role == "scorer"
-    assert member.user.email.endswith("@join.fair-measure.invalid")
 
-    again = APIClient().post(
-        f"/api/v1/invites/open/{token}/join",
-        {"name": "Someone Else"},
-        format="json",
+    # Open QR links stay reusable for the next person with a profile.
+    another = User.objects.create_user(
+        email="touchline@example.com", password="s3cret-password", display_name="Touchline"
     )
-    assert again.status_code == 410
-    assert again.data["error"]["code"] == "invite_used"
+    again = _member_client(another).post(
+        f"/api/v1/invites/open/{token}/join", {}, format="json"
+    )
+    assert again.status_code == 200, again.data
+    assert Membership.objects.filter(competition=competition, user=another).exists()
+    link = CompetitionInviteLink.objects.get(pk=created.data["id"])
+    assert link.used_at is None
 
-    session = APIClient()
-    session.credentials(HTTP_AUTHORIZATION=f"Bearer {joined.data['access']}")
-    back = session.get(f"/api/v1/invites/open/{token}")
+    back = joiner.get(f"/api/v1/invites/open/{token}")
     assert back.data["status"] == "joined"
-    assert back.data["guest"] is True
-
-    claimed = session.post(
-        "/api/v1/auth/claim",
-        {"email": "thabo@example.com", "password": "pitch-side-88"},
-        format="json",
-    )
-    assert claimed.status_code == 200, claimed.data
-    assert claimed.data["user"]["email"] == "thabo@example.com"
-    signed_in = APIClient().post(
-        "/api/v1/auth/login",
-        {"email": "thabo@example.com", "password": "pitch-side-88"},
-        format="json",
-    )
-    assert signed_in.status_code == 200
+    assert back.data["guest"] is False
 
     qr = anon_api.get("/api/v1/invites/open/qr.svg", {"url": created.data["url"]})
     assert qr.status_code == 200
     assert qr["Content-Type"].startswith("image/svg+xml")
     assert b"<svg" in qr.content
-    assert user.email  # organiser still exists; the link did not require their invitee to
 
 
-def test_a_player_link_stores_a_member_and_a_viewer_cannot_be_created_by_a_stranger(
-    api, anon_api, competition, other_user
-):
+def test_email_invite_is_one_use_and_can_be_sent(api, competition, other_user):
     created = api.post(
         f"/api/v1/competitions/{competition.id}/invites",
-        {"role": "player", "phone": "0825550101", "expires_in_days": 3},
+        {
+            "role": "player",
+            "email": "invitee@example.com",
+            "send_email": True,
+            "expires_in_days": 3,
+        },
         format="json",
     )
     assert created.status_code == 201, created.data
     assert created.data["role"] == "player"
+    assert created.data["email"] == "invitee@example.com"
+    assert created.data["emailed"] is True
+    assert len(mail.outbox) == 1
+    assert "Fourways Winter League" in mail.outbox[0].subject
+    assert "invitee@example.com" in mail.outbox[0].to
+    assert "/invite/" in mail.outbox[0].body
+    assert created.data["url"] in mail.outbox[0].body
+    html = mail.outbox[0].alternatives[0][0]
+    assert created.data["url"] in html
+    assert "Open invite" in html
+    assert "cid:invite-qr" in html
+
     link = CompetitionInviteLink.objects.get(pk=created.data["id"])
     assert link.role == "member"
-    assert link.phone == "0825550101"
+    token = _token(created.data["url"])
 
+    wrong = _member_client(other_user).post(
+        f"/api/v1/invites/open/{token}/join", {}, format="json"
+    )
+    assert wrong.status_code == 400
+
+    invitee = User.objects.create_user(
+        email="invitee@example.com", password="s3cret-password", display_name="Invitee"
+    )
+    joined = _member_client(invitee).post(
+        f"/api/v1/invites/open/{token}/join", {}, format="json"
+    )
+    assert joined.status_code == 200, joined.data
+    assert Membership.objects.get(competition=competition, user=invitee).role == "member"
+
+    reused = _member_client(invitee).post(
+        f"/api/v1/invites/open/{token}/join", {}, format="json"
+    )
+    assert reused.status_code == 410
+    assert reused.data["error"]["code"] == "invite_used"
+
+
+def test_a_viewer_cannot_be_created_by_a_stranger(api, competition, other_user):
     stranger = APIClient()
     stranger.force_authenticate(user=other_user)
     refused = stranger.post(
@@ -120,13 +153,11 @@ def test_a_player_link_stores_a_member_and_a_viewer_cannot_be_created_by_a_stran
     )
     assert viewer.status_code == 201
     token = _token(viewer.data["url"])
-    joined = anon_api.post(
-        f"/api/v1/invites/open/{token}/join",
-        {"name": "Amahle Khumalo"},
-        format="json",
+    joined = _member_client(other_user).post(
+        f"/api/v1/invites/open/{token}/join", {}, format="json"
     )
     assert joined.status_code == 200, joined.data
-    assert Membership.objects.get(user__display_name="Amahle Khumalo").role == "viewer"
+    assert Membership.objects.get(competition=competition, user=other_user).role == "viewer"
 
 
 def test_an_expired_link_asks_the_organiser_for_a_new_one(api, anon_api, competition, user):
@@ -145,11 +176,9 @@ def test_an_expired_link_asks_the_organiser_for_a_new_one(api, anon_api, competi
     assert preview.status_code == 200
     assert preview.data["status"] == "expired"
     blocked = anon_api.post(
-        f"/api/v1/invites/open/{token}/join", {"name": "Late Arrival"}, format="json"
+        f"/api/v1/invites/open/{token}/join", {}, format="json"
     )
-    assert blocked.status_code == 410
-    assert blocked.data["error"]["code"] == "invite_expired"
-    assert not Membership.objects.filter(user__display_name="Late Arrival").exists()
+    assert blocked.status_code == 401
 
     asked = anon_api.post(
         f"/api/v1/invites/open/{token}/request",

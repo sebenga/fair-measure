@@ -145,17 +145,82 @@ export const KPI_MEASURE_GROUPS: MeasureGroupOption[] = [
   { key: 'conduct', label: 'Conduct and values' },
 ];
 
+/** Fair Measure Kids measure groups (chores → character). */
+export const KIDS_MEASURE_GROUPS: MeasureGroupOption[] = [
+  { key: 'chores', label: 'Chores' },
+  { key: 'education', label: 'Education' },
+  { key: 'sport', label: 'Sport' },
+  { key: 'character', label: 'Character' },
+];
+
+/** Sentinel value for "add a new group" in measure-group selects. */
+export const NEW_MEASURE_GROUP_VALUE = '__new__';
+
 export function isKpiBoard(competition: { settings_json?: Record<string, unknown> } | null | undefined): boolean {
   const preset = competition?.settings_json?.['preset'];
   return preset === 'kpi' || preset === 'workplace_kpi';
 }
 
-/** KPI and Clean & Proud boards use grouped measures + name-click analysis. */
+export function presetUsesMeasureGroups(preset: string | null | undefined): boolean {
+  return (
+    preset === 'kpi' ||
+    preset === 'workplace_kpi' ||
+    preset === 'clean_and_proud' ||
+    preset === 'kids'
+  );
+}
+
+/** Default group catalogue for a preset (empty when the preset has none). */
+export function seedMeasureGroupsForPreset(
+  preset: string | null | undefined,
+): MeasureGroupOption[] {
+  if (preset === 'clean_and_proud') return [...CLEANUP_MEASURE_GROUPS];
+  if (preset === 'kids') return [...KIDS_MEASURE_GROUPS];
+  if (preset === 'kpi' || preset === 'workplace_kpi') return [...KPI_MEASURE_GROUPS];
+  return [];
+}
+
+export function parseMeasureGroups(raw: unknown): MeasureGroupOption[] {
+  if (!Array.isArray(raw)) return [];
+  const out: MeasureGroupOption[] = [];
+  const seen = new Set<string>();
+  for (const row of raw) {
+    if (!row || typeof row !== 'object') continue;
+    const key = String((row as { key?: unknown }).key ?? '')
+      .trim()
+      .slice(0, 40);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const label =
+      String((row as { label?: unknown }).label ?? '')
+        .trim()
+        .slice(0, 80) || titleizeMeasureGroup(key);
+    out.push({ key, label });
+  }
+  return out;
+}
+
+/**
+ * Whether measure groups apply on this board.
+ * Explicit settings_json.measure_groups_enabled wins; otherwise preset default.
+ */
 export function usesMeasureGroups(
   competition: { settings_json?: Record<string, unknown> } | null | undefined,
 ): boolean {
-  const preset = competition?.settings_json?.['preset'];
-  return preset === 'kpi' || preset === 'workplace_kpi' || preset === 'clean_and_proud';
+  const settings = competition?.settings_json ?? {};
+  const flag = settings['measure_groups_enabled'];
+  if (typeof flag === 'boolean') return flag;
+  return presetUsesMeasureGroups(String(settings['preset'] ?? ''));
+}
+
+/** Stored or seeded group list for a competition. */
+export function competitionMeasureGroups(
+  competition: { settings_json?: Record<string, unknown> } | null | undefined,
+): MeasureGroupOption[] {
+  const settings = competition?.settings_json ?? {};
+  const stored = parseMeasureGroups(settings['measure_groups']);
+  if (stored.length) return stored;
+  return seedMeasureGroupsForPreset(String(settings['preset'] ?? ''));
 }
 
 export const CLEANUP_MEASURE_GROUPS: MeasureGroupOption[] = [
@@ -168,12 +233,29 @@ export const CLEANUP_MEASURE_GROUPS: MeasureGroupOption[] = [
   { key: 'creativity', label: 'Creativity' },
 ];
 
+/** Turn free text into a stable measure-group key (max 40 chars). */
+export function slugifyMeasureGroup(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+}
+
+export function titleizeMeasureGroup(key: string): string {
+  const cleaned = key.replace(/[-_]+/g, ' ').trim();
+  if (!cleaned) return 'Other';
+  return cleaned.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export function kpiGroupLabel(key: string | undefined | null): string {
   if (!key) return 'Other';
   return (
     KPI_MEASURE_GROUPS.find((row) => row.key === key)?.label ||
     CLEANUP_MEASURE_GROUPS.find((row) => row.key === key)?.label ||
-    key
+    KIDS_MEASURE_GROUPS.find((row) => row.key === key)?.label ||
+    titleizeMeasureGroup(key)
   );
 }
 
@@ -267,7 +349,7 @@ export interface PilotSuggestion {
 
 export type InviteRole = 'scorer' | 'player' | 'viewer';
 
-/** A shareable invite. One person joins by name; they can add a login afterwards. */
+/** A shareable invite. Recipients need a Fair Measure profile before joining. */
 export interface InviteLink {
   id: string;
   role: InviteRole;
@@ -278,6 +360,7 @@ export interface InviteLink {
   token: string;
   url: string;
   status: 'open' | 'expired' | 'used';
+  emailed?: boolean;
 }
 
 export interface InvitePreview {

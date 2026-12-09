@@ -16,7 +16,7 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToolbar, AlertController, NavController, IonBackButton } from '@ionic/angular/standalone';
+import { IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToggle, IonToolbar, AlertController, NavController, IonBackButton } from '@ionic/angular/standalone';
 
 import { ApiService } from '../../core/api.service';
 import { ENTRY_POINT_KEY } from '../../core/funnel.service';
@@ -27,7 +27,15 @@ import { PaystackService } from '../../core/paystack.service';
 import type { ScoutingCatalog } from '../../core/scouting.models';
 import { ScoutingService, scoutingSportFor } from '../../core/scouting.service';
 import type { CompetitionFormat, Preset, PresetKind } from '../../core/models';
-import { CLEANUP_MEASURE_GROUPS, isPointsPreset, KPI_MEASURE_GROUPS } from '../../core/models';
+import {
+  isPointsPreset,
+  NEW_MEASURE_GROUP_VALUE,
+  kpiGroupLabel,
+  presetUsesMeasureGroups,
+  seedMeasureGroupsForPreset,
+  slugifyMeasureGroup,
+  type MeasureGroupOption,
+} from '../../core/models';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
 import {
   saveCreateFixturePlan,
@@ -220,6 +228,7 @@ function presetKind(preset: Preset): PresetKind {
     IonSelect,
     IonSelectOption,
     IonCheckbox,
+    IonToggle,
     IonButton,
     IonIcon,
     IonSpinner,
@@ -529,6 +538,58 @@ function presetKind(preset: Preset): PresetKind {
                   }
                 </div>
               } @else {
+              @if (canManageMeasureGroups()) {
+                <div class="measure-groups-panel">
+                  <div class="measure-groups-toggle">
+                    <div>
+                      <strong>Measure groups</strong>
+                      <p class="hint">
+                        @if (isCustom()) {
+                          Optional on a custom board. Group related criteria for standings analysis,
+                          or leave off for a flat list.
+                        } @else {
+                          Group related measures for standings and setup. Turn off to keep a flat list.
+                        }
+                      </p>
+                    </div>
+                    <ion-toggle
+                      [checked]="measureGroupsOn()"
+                      (ionChange)="setMeasureGroupsOn(!!$any($event).detail.checked)"
+                      aria-label="Use measure groups"
+                    />
+                  </div>
+                  @if (measureGroupsOn()) {
+                    <ul class="measure-groups-list">
+                      @for (group of managedMeasureGroups(); track group.key) {
+                        <li>
+                          <ion-input
+                            [value]="group.label"
+                            label="Group name"
+                            labelPlacement="stacked"
+                            maxlength="80"
+                            (ionInput)="renameMeasureGroup(group.key, stringValue($event))"
+                          />
+                          <ion-button
+                            fill="clear"
+                            color="danger"
+                            size="small"
+                            type="button"
+                            [disabled]="managedMeasureGroups().length <= 1"
+                            (click)="confirmRemoveMeasureGroup(group.key)"
+                            [attr.aria-label]="'Delete ' + group.label"
+                          >
+                            <ion-icon slot="icon-only" name="trash-outline" aria-hidden="true" />
+                          </ion-button>
+                        </li>
+                      }
+                    </ul>
+                    <ion-button fill="outline" size="small" type="button" (click)="promptNewMeasureGroup()">
+                      <ion-icon slot="start" name="add-outline" />
+                      Add group
+                    </ion-button>
+                  }
+                </div>
+              }
               <div class="scoring-list">
                 @for (row of scoringDrafts(); track row.key) {
                   <div class="score-row fm-card">
@@ -569,21 +630,18 @@ function presetKind(preset: Preset): PresetKind {
                         />
                       </ion-button>
                     </div>
-                    @if (
-                      selectedPreset() === 'kpi' ||
-                      selectedPreset() === 'workplace_kpi' ||
-                      selectedPreset() === 'clean_and_proud'
-                    ) {
+                    @if (showsMeasureGroups()) {
                       <ion-select
                         label="Group"
                         labelPlacement="stacked"
                         [value]="row.measure_group || defaultMeasureGroup()"
                         interface="popover"
-                        (ionChange)="patchDraft(row.key, { measure_group: stringValue($event) })"
+                        (ionChange)="onDraftGroupChange(row.key, stringValue($event))"
                       >
                         @for (group of kpiGroups(); track group.key) {
                           <ion-select-option [value]="group.key">{{ group.label }}</ion-select-option>
                         }
+                        <ion-select-option [value]="newGroupValue">+ Add new group…</ion-select-option>
                       </ion-select>
                     }
                     <ion-textarea
@@ -2001,17 +2059,40 @@ export class CompetitionCreatePage implements OnInit {
     return preset.scoring_locked !== false;
   });
 
+  readonly newGroupValue = NEW_MEASURE_GROUP_VALUE;
+  /** Master switch: when off, scoring stays a flat list. */
+  readonly measureGroupsOn = signal(false);
+  /** Editable catalogue shown in the groups panel. */
+  readonly managedMeasureGroups = signal<MeasureGroupOption[]>([]);
+
+  /** Any editable points board — including custom — can turn groups on. */
+  readonly canManageMeasureGroups = computed(
+    () => !this.scoringLocked() && this.pointsTable(),
+  );
+
+  readonly showsMeasureGroups = computed(
+    () => this.canManageMeasureGroups() && this.measureGroupsOn(),
+  );
+
   readonly kpiGroups = computed(() => {
-    const preset = this.activePreset();
-    const fromApi = preset?.measure_groups;
-    if (fromApi?.length) return fromApi;
-    if (preset?.key === 'clean_and_proud') return CLEANUP_MEASURE_GROUPS;
-    return KPI_MEASURE_GROUPS;
+    const known = new Map(this.managedMeasureGroups().map((row) => [row.key, row]));
+    for (const row of this.scoringDrafts()) {
+      const key = (row.measure_group || '').trim();
+      if (key && key !== NEW_MEASURE_GROUP_VALUE && !known.has(key)) {
+        known.set(key, { key, label: kpiGroupLabel(key) });
+      }
+    }
+    return [...known.values()];
   });
 
-  readonly defaultMeasureGroup = computed(() =>
-    this.selectedPreset() === 'clean_and_proud' ? 'area' : 'attendance',
-  );
+  readonly defaultMeasureGroup = computed(() => {
+    const first = this.managedMeasureGroups()[0]?.key;
+    if (first) return first;
+    const key = this.selectedPreset();
+    if (key === 'clean_and_proud') return 'area';
+    if (key === 'kids') return 'chores';
+    return 'attendance';
+  });
 
   readonly timezones = this.buildTimezones();
 
@@ -2127,11 +2208,141 @@ export class CompetitionCreatePage implements OnInit {
       this.form.controls.name.setValue('Clean & Proud Challenge');
     }
     // Workplace KPI: name stays empty until the organiser enters one (required).
+    this.resetMeasureGroupsForPreset(key, preset?.measure_groups);
+  }
+
+  private resetMeasureGroupsForPreset(
+    key: string,
+    fromApi?: MeasureGroupOption[] | null,
+  ): void {
+    const on = presetUsesMeasureGroups(key);
+    this.measureGroupsOn.set(on);
+    const seed = fromApi?.length ? fromApi : seedMeasureGroupsForPreset(key);
+    this.managedMeasureGroups.set(seed.map((row) => ({ ...row })));
+  }
+
+  setMeasureGroupsOn(enabled: boolean): void {
+    this.measureGroupsOn.set(enabled);
+    if (enabled && !this.managedMeasureGroups().length) {
+      const seed = seedMeasureGroupsForPreset(this.selectedPreset());
+      this.managedMeasureGroups.set(
+        seed.length
+          ? seed.map((row) => ({ ...row }))
+          : [{ key: 'general', label: 'General' }],
+      );
+      const fallback = this.defaultMeasureGroup();
+      this.scoringDrafts.update((rows) =>
+        rows.map((row) => ({
+          ...row,
+          measure_group: row.measure_group || fallback,
+        })),
+      );
+    }
+  }
+
+  renameMeasureGroup(key: string, label: string): void {
+    const next = label.trim().slice(0, 80);
+    if (!next) return;
+    this.managedMeasureGroups.update((rows) =>
+      rows.map((row) => (row.key === key ? { ...row, label: next } : row)),
+    );
+  }
+
+  async confirmRemoveMeasureGroup(key: string): Promise<void> {
+    if (this.managedMeasureGroups().length <= 1) return;
+    const group = this.managedMeasureGroups().find((row) => row.key === key);
+    if (!group) return;
+    const alert = await this.alerts.create({
+      header: `Delete ${group.label}?`,
+      message: 'Measures in this group move to another group.',
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        {
+          text: 'Delete',
+          role: 'destructive',
+          handler: () => this.removeMeasureGroup(key),
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  private removeMeasureGroup(key: string): void {
+    const remaining = this.managedMeasureGroups().filter((row) => row.key !== key);
+    if (!remaining.length) return;
+    this.managedMeasureGroups.set(remaining);
+    const fallback = remaining[0].key;
+    this.scoringDrafts.update((rows) =>
+      rows.map((row) =>
+        row.measure_group === key ? { ...row, measure_group: fallback } : row,
+      ),
+    );
+  }
+
+  async promptNewMeasureGroup(assignToDraftKey?: number): Promise<string | null> {
+    const alert = await this.alerts.create({
+      header: 'New measure group',
+      inputs: [
+        {
+          name: 'label',
+          type: 'text',
+          placeholder: 'e.g. Health',
+          attributes: { maxlength: 80 },
+        },
+      ],
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Add', role: 'confirm' },
+      ],
+    });
+    await alert.present();
+    const result = await alert.onDidDismiss();
+    if (result.role !== 'confirm') {
+      if (assignToDraftKey !== undefined) {
+        this.patchDraft(assignToDraftKey, {
+          measure_group: this.defaultMeasureGroup(),
+        });
+      }
+      return null;
+    }
+    const label = String(
+      (result.data?.values as { label?: string } | undefined)?.label ?? '',
+    ).trim();
+    if (!label) {
+      if (assignToDraftKey !== undefined) {
+        this.patchDraft(assignToDraftKey, {
+          measure_group: this.defaultMeasureGroup(),
+        });
+      }
+      return null;
+    }
+    let key = slugifyMeasureGroup(label) || 'group';
+    const used = new Set(this.managedMeasureGroups().map((row) => row.key));
+    if (used.has(key)) {
+      let n = 2;
+      while (used.has(`${key}-${n}`)) n += 1;
+      key = `${key}-${n}`;
+    }
+    this.managedMeasureGroups.update((rows) => [...rows, { key, label }]);
+    this.measureGroupsOn.set(true);
+    if (assignToDraftKey !== undefined) {
+      this.patchDraft(assignToDraftKey, { measure_group: key });
+    }
+    return key;
+  }
+
+  async onDraftGroupChange(draftKey: number, value: string): Promise<void> {
+    if (value === NEW_MEASURE_GROUP_VALUE) {
+      await this.promptNewMeasureGroup(draftKey);
+      return;
+    }
+    this.patchDraft(draftKey, { measure_group: value });
   }
 
   setCustomMode(mode: 'points' | 'versus'): void {
     if (mode === 'versus') {
       this.scoringBasis.set('results');
+      this.measureGroupsOn.set(false);
       this.scoreAllOnCriterion.set(false);
       this.pointsByVoting.set(false);
       this.votingVisibility.set('secret');
@@ -2775,12 +2986,42 @@ export class CompetitionCreatePage implements OnInit {
           : row.points || (this.pointsTable() ? '1' : '0'),
       affects_score: row.affects_score,
       ...(row.code ? { code: row.code } : {}),
-      ...(this.selectedPreset() === 'kpi' ||
-      this.selectedPreset() === 'workplace_kpi' ||
-      this.selectedPreset() === 'clean_and_proud'
+      ...(this.showsMeasureGroups()
         ? { measure_group: row.measure_group || this.defaultMeasureGroup() }
         : {}),
     }));
+
+    const settingsJson: Record<string, unknown> = {};
+    if (this.isCustom() && this.pointsTable()) {
+      settingsJson['score_all_on_criterion'] = this.scoreAllOnCriterion();
+      settingsJson['points_by_voting'] = this.pointsByVoting();
+      settingsJson['voting_visibility'] = this.pointsByVoting()
+        ? this.votingVisibility()
+        : 'secret';
+      if (this.pointsByVoting()) {
+        settingsJson['votes_per_member'] = this.votesPerMember();
+        settingsJson['accumulate_as_vote_count'] = this.accumulateAsVoteCount();
+        settingsJson['voting_open_to'] = raw.is_private ? 'members' : this.votingOpenTo();
+      }
+    }
+    if (this.playoffsAfterLeague()) {
+      settingsJson['playoffs_after_league'] = true;
+    }
+    if (this.canManageMeasureGroups()) {
+      settingsJson['measure_groups_enabled'] = this.measureGroupsOn();
+      settingsJson['measure_groups'] = this.managedMeasureGroups().map((row) => ({
+        key: row.key,
+        label: row.label,
+      }));
+      if (preset === 'kids') {
+        settingsJson['kids'] = {
+          categories: this.managedMeasureGroups().map((row) => ({
+            key: row.key,
+            label: row.label,
+          })),
+        };
+      }
+    }
 
     this.api
       .createCompetition({
@@ -2798,22 +3039,6 @@ export class CompetitionCreatePage implements OnInit {
         ...(locked ? {} : { scoring_basis: this.scoringBasis(), scoring_categories }),
         ...(this.unitCountOptions() && this.unitCount() ? { unit_count: this.unitCount() } : {}),
         ...(this.isCustom() ? { participant_type: this.versusEntrants() } : {}),
-        ...(this.isCustom() && this.pointsTable()
-          ? {
-              settings_json: {
-                score_all_on_criterion: this.scoreAllOnCriterion(),
-                points_by_voting: this.pointsByVoting(),
-                voting_visibility: this.pointsByVoting() ? this.votingVisibility() : 'secret',
-                ...(this.pointsByVoting()
-                  ? {
-                      votes_per_member: this.votesPerMember(),
-                      accumulate_as_vote_count: this.accumulateAsVoteCount(),
-                      voting_open_to: raw.is_private ? 'members' : this.votingOpenTo(),
-                    }
-                  : {}),
-              },
-            }
-          : {}),
         ...(this.isCustom() && !this.pointsTable()
           ? {
               league_points: {
@@ -2822,14 +3047,9 @@ export class CompetitionCreatePage implements OnInit {
                 loss: Number(this.lossPoints() || 0),
               },
               table_bonus: this.tableBonusPayload(),
-              ...(this.playoffsAfterLeague()
-                ? { settings_json: { playoffs_after_league: true } }
-                : {}),
             }
           : {}),
-        ...(!this.isCustom() && this.playoffsAfterLeague()
-          ? { settings_json: { playoffs_after_league: true } }
-          : {}),
+        ...(Object.keys(settingsJson).length ? { settings_json: settingsJson } : {}),
         // When Paystack is on, create public/hidden first; Setup starts checkout from intent.
         // Kids defaults to private on the form, but a public family board is allowed.
         is_private: this.paymentsEnabled() && preset !== 'kids' ? false : raw.is_private,

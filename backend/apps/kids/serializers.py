@@ -15,6 +15,9 @@ from .models import (
 class ChildProfileSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source="participant.name", read_only=True)
     participant_id = serializers.UUIDField(source="participant.id", read_only=True)
+    user_id = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
+    has_profile = serializers.SerializerMethodField()
     has_pin = serializers.SerializerMethodField()
 
     class Meta:
@@ -22,6 +25,9 @@ class ChildProfileSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "participant_id",
+            "user_id",
+            "avatar_url",
+            "has_profile",
             "name",
             "age",
             "grade",
@@ -37,18 +43,40 @@ class ChildProfileSerializer(serializers.ModelSerializer):
     def get_has_pin(self, obj: ChildProfile) -> bool:
         return bool(obj.pin_hash)
 
+    def get_user_id(self, obj: ChildProfile) -> str | None:
+        user_id = obj.participant.managed_by_id
+        return str(user_id) if user_id else None
+
+    def get_avatar_url(self, obj: ChildProfile) -> str:
+        user = obj.participant.managed_by
+        return getattr(user, "avatar_url", "") or ""
+
+    def get_has_profile(self, obj: ChildProfile) -> bool:
+        return bool(obj.participant.managed_by_id)
+
 
 class ChildWriteSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=200)
-    age = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=21)
+    user = serializers.UUIDField(
+        required=False,
+        help_text="Existing Fair Measure profile to add as a child on this board.",
+    )
+    name = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    age = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=20)
     grade = serializers.CharField(required=False, allow_blank=True, max_length=40)
     pin = serializers.CharField(required=False, allow_blank=True, max_length=12)
     weekly_goal = serializers.DictField(required=False)
 
+    def validate(self, attrs: dict) -> dict:
+        if not attrs.get("user") and not str(attrs.get("name") or "").strip():
+            raise serializers.ValidationError(
+                {"name": "Enter a name, or choose a profile."}
+            )
+        return attrs
+
 
 class ChildUpdateSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, max_length=200)
-    age = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=21)
+    age = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=20)
     grade = serializers.CharField(required=False, allow_blank=True, max_length=40)
     weekly_goal = serializers.DictField(required=False)
 

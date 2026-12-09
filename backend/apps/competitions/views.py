@@ -769,10 +769,26 @@ class ScoringCategoryViewSet(CompetitionScopedViewSet):
     def perform_create(self, serializer) -> None:
         self._assert_scoring_editable()
         super().perform_create(serializer)
+        self._sync_kids_measure_meta(serializer.instance)
 
     def perform_update(self, serializer) -> None:
         self._assert_scoring_editable()
         super().perform_update(serializer)
+        self._sync_kids_measure_meta(serializer.instance)
+
+    def _sync_kids_measure_meta(self, category: ScoringCategory) -> None:
+        """Keep Kids MeasureMeta.measure_category aligned with measure_group."""
+        competition = category.competition
+        settings = competition.settings_json or {}
+        if settings.get("preset") != "kids" and not settings.get("kids"):
+            return
+        from apps.kids.services import ensure_measure_meta
+
+        group = (category.measure_group or "").strip()
+        meta = ensure_measure_meta(category, measure_category=group)
+        if meta.measure_category != group:
+            meta.measure_category = group
+            meta.save(update_fields=["measure_category", "updated_at"])
 
     def perform_destroy(self, instance: ScoringCategory) -> None:
         self._assert_can_write()

@@ -23,12 +23,19 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
     <section class="hero" [attr.aria-label]="kid.name + ' progress'">
       <span class="stripes" aria-hidden="true"></span>
       <div class="who">
-        <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+        @if (kid.avatar_url) {
+          <img class="avatar photo" [src]="kid.avatar_url" [alt]="" />
+        } @else {
+          <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+        }
         <div class="names">
           <h2>{{ kid.name }}</h2>
           <span class="level">
             <ion-icon name="ribbon-outline" aria-hidden="true" />
             {{ kid.level.label }} · Level {{ kid.level_progress.number }}
+            @if (kid.has_profile) {
+              · Profile
+            }
           </span>
         </div>
         <div class="balance">
@@ -154,6 +161,11 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
         background: rgb(255 255 255 / 18%);
         font-size: 1.2rem;
         font-weight: 800;
+
+        &.photo {
+          object-fit: cover;
+          padding: 0;
+        }
       }
 
       .names {

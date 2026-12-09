@@ -496,10 +496,16 @@ export class ApiService {
     );
   }
 
-  /** A signed link for a scorer, player or viewer. No account is required to join. */
+  /** A signed link for a scorer, player or viewer. Recipients need a profile first. */
   createInviteLink(
     competitionId: string,
-    body: { role: InviteRole; email?: string; phone?: string; expires_in_days?: number },
+    body: {
+      role: InviteRole;
+      email?: string;
+      phone?: string;
+      expires_in_days?: number;
+      send_email?: boolean;
+    },
   ) {
     return this.http.post<InviteLink>(`${this.base}/competitions/${competitionId}/invites`, body);
   }
@@ -508,10 +514,10 @@ export class ApiService {
     return this.http.get<InvitePreview>(`${this.base}/invites/open/${encodeURIComponent(token)}`);
   }
 
-  joinInvite(token: string, name: string): Observable<InviteJoinResult> {
+  joinInvite(token: string): Observable<InviteJoinResult> {
     return this.http.post<InviteJoinResult>(
       `${this.base}/invites/open/${encodeURIComponent(token)}/join`,
-      { name },
+      {},
     );
   }
 
@@ -602,9 +608,12 @@ export class ApiService {
     );
   }
 
-  listProfiles(): Observable<Paginated<ProfileSummary>> {
+  listProfiles(options?: { underAge?: number }): Observable<Paginated<ProfileSummary>> {
     const first = this.http.get<Paginated<ProfileSummary>>(`${this.base}/auth/profiles`, {
-      params: toParams({ page_size: 100 }),
+      params: toParams({
+        page_size: 100,
+        ...(options?.underAge != null ? { under_age: options.underAge } : {}),
+      }),
     });
     return first.pipe(
       expand((page) =>
@@ -1125,7 +1134,8 @@ export class ApiService {
   kidsCreateChild(
     competitionId: string,
     body: {
-      name: string;
+      user?: string;
+      name?: string;
       age?: number | null;
       grade?: string;
       pin?: string;

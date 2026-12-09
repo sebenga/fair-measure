@@ -488,6 +488,17 @@ def kpi_measure_groups() -> list[dict]:
     ]
 
 
+def kids_measure_groups() -> list[dict]:
+    """Group labels for Fair Measure Kids boards (Chores → Character)."""
+
+    return [
+        {"key": "chores", "label": "Chores"},
+        {"key": "education", "label": "Education"},
+        {"key": "sport", "label": "Sport"},
+        {"key": "character", "label": "Character"},
+    ]
+
+
 def preset_score_types(key: str, preset: Preset | None = None) -> list[dict]:
     """Score types shown in Setup / create — including seeded challenge measures."""
 
@@ -547,6 +558,8 @@ def public_preset(key: str, preset: Preset) -> dict:
             if key in {"kpi", "workplace_kpi"}
             else cleanup_measure_groups()
             if key == "clean_and_proud"
+            else kids_measure_groups()
+            if key == "kids"
             else []
         ),
         "rules": list(preset.get("rules") or []),
@@ -742,9 +755,22 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
     if regulation and not settings.get("time_limit_minutes"):
         settings["time_limit_minutes"] = regulation
         settings.setdefault("overtime_minutes", overtime)
+    group_presets = {"kpi", "workplace_kpi", "clean_and_proud", "kids"}
+    if preset_key in group_presets:
+        groups = (
+            kpi_measure_groups()
+            if preset_key in {"kpi", "workplace_kpi"}
+            else cleanup_measure_groups()
+            if preset_key == "clean_and_proud"
+            else kids_measure_groups()
+        )
+        settings.setdefault("measure_groups_enabled", True)
+        settings.setdefault("measure_groups", groups)
+
     if preset_key == "kids":
         settings["score_all_on_criterion"] = False
         settings["show_on_discover"] = False
+        kids_groups = settings.get("measure_groups") or kids_measure_groups()
         settings["kids"] = {
             **{
                 "deductions_enabled": False,
@@ -758,12 +784,19 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
                     {"key": "big-five", "label": "Big Five", "min_points": 700},
                 ],
                 "improvement_bonus": 10,
-                "categories": [
-                    {"key": "chores", "label": "Chores"},
-                    {"key": "education", "label": "Education"},
-                    {"key": "sport", "label": "Sport and extramurals"},
-                    {"key": "character", "label": "Character"},
-                ],
+                "categories": (
+                    [
+                        {"key": row["key"], "label": row["label"]}
+                        for row in kids_groups
+                        if isinstance(row, dict) and row.get("key")
+                    ]
+                    or [
+                        {"key": "chores", "label": "Chores"},
+                        {"key": "education", "label": "Education"},
+                        {"key": "sport", "label": "Sport and extramurals"},
+                        {"key": "character", "label": "Character"},
+                    ]
+                ),
             },
             **dict(settings.get("kids") or {}),
         }

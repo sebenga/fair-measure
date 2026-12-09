@@ -20,6 +20,7 @@ else:
     DATABASES = {"default": {"ENGINE": SQLITE_LIKE_POSTGRES, "NAME": BASE_DIR / "test.sqlite3"}}
 
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,

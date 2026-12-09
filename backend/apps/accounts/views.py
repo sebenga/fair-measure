@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -186,11 +188,45 @@ class ChangePasswordView(generics.GenericAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-@extend_schema(tags=["Auth"], summary="List profiles that can form a team")
+@extend_schema(
+    tags=["Auth"],
+    summary="List profiles that can form a team",
+    parameters=[
+        OpenApiParameter(
+            name="under_age",
+            type=OpenApiTypes.INT,
+            location=OpenApiParameter.QUERY,
+            required=False,
+            description=(
+                "Only profiles with a date of birth whose age is strictly under this "
+                "number (e.g. 21 for Fair Measure Kids)."
+            ),
+        ),
+    ],
+)
 class ProfileListView(generics.ListAPIView):
     serializer_class = ProfileSerializer
     permission_classes = [IsAuthenticated]
-    queryset = User.objects.filter(is_active=True).order_by("display_name", "email")
+
+    def get_queryset(self):
+        qs = User.objects.filter(is_active=True)
+        raw = self.request.query_params.get("under_age")
+        if raw not in (None, ""):
+            try:
+                limit = int(raw)
+            except (TypeError, ValueError) as exc:
+                raise ValidationError({"under_age": "Use a whole number."}) from exc
+            if limit < 1 or limit > 120:
+                raise ValidationError({"under_age": "Use an age between 1 and 120."})
+            today = timezone.localdate()
+            try:
+                born_after = today.replace(year=today.year - limit)
+            except ValueError:
+                # 29 Feb on a non-leap target year.
+                born_after = today.replace(year=today.year - limit, day=28)
+            # Strictly under `limit`: birthday must be after (today − limit years).
+            qs = qs.filter(date_of_birth__isnull=False, date_of_birth__gt=born_after)
+        return qs.order_by("display_name", "email")
 
 
 # --- Identity documents (optional, owner-only) ---------------------------------

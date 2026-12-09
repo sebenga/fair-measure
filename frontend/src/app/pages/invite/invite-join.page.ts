@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonHeader, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular/standalone';
 
 import { ApiService } from '../../core/api.service';
@@ -17,7 +17,16 @@ const ROLE_WORD: Record<InviteRole, string> = {
 @Component({
   selector: 'fm-invite-join',
   standalone: true,
-  imports: [ReactiveFormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonSpinner],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonContent,
+    IonButton,
+    IonSpinner,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'ion-page' },
   template: `
@@ -47,8 +56,8 @@ const ROLE_WORD: Record<InviteRole, string> = {
             <p>
               {{
                 row.status === 'expired'
-                  ? 'It can no longer be used. The organiser can send a fresh link in a few seconds.'
-                  : 'Each link works once. Ask the organiser for a new one if you still need to join.'
+                  ? 'It can no longer be used. The organiser can send a fresh link.'
+                  : 'This email invite was already accepted. Ask the organiser for a new one if you still need to join.'
               }}
             </p>
             @if (asked()) {
@@ -63,7 +72,7 @@ const ROLE_WORD: Record<InviteRole, string> = {
               </ion-button>
             }
           </section>
-        } @else if (joined()) {
+        } @else if (joined() || row.status === 'joined') {
           <section class="card">
             <h1>You're in</h1>
             <p>
@@ -71,26 +80,24 @@ const ROLE_WORD: Record<InviteRole, string> = {
               {{ ROLE_WORD[row.role] }}.
             </p>
             <ion-button expand="block" (click)="openLeague()">Open the league</ion-button>
-            @if (guest()) {
-              <form class="claim" [formGroup]="claim" (ngSubmit)="saveLogin()">
-                <h2>Create an account</h2>
-                <p>Optional. Add an email so you can sign in next time.</p>
-                @if (claimError()) {
-                  <p class="err" role="alert">{{ claimError() }}</p>
-                }
-                <label>
-                  Email
-                  <input type="email" formControlName="email" autocomplete="email" />
-                </label>
-                <label>
-                  Password
-                  <input type="password" formControlName="password" autocomplete="new-password" />
-                </label>
-                <ion-button expand="block" type="submit" [disabled]="busy()">
-                  {{ claimed() ? 'Account saved' : 'Save this login' }}
-                </ion-button>
-              </form>
-            }
+          </section>
+        } @else if (!signedIn()) {
+          <section class="card">
+            <h1>Join {{ row.competition_name }}</h1>
+            <p>
+              @if (row.invited_by_name) {
+                {{ row.invited_by_name }} invited you as {{ ROLE_WORD[row.role] }}.
+              } @else {
+                You're invited as {{ ROLE_WORD[row.role] }}.
+              }
+              Create a Fair Measure profile (or sign in), then come back to this link.
+            </p>
+            <ion-button expand="block" [routerLink]="['/register']" [queryParams]="authQuery()">
+              Create a profile
+            </ion-button>
+            <ion-button expand="block" fill="outline" [routerLink]="['/login']" [queryParams]="authQuery()">
+              Sign in
+            </ion-button>
           </section>
         } @else {
           <section class="card">
@@ -101,15 +108,16 @@ const ROLE_WORD: Record<InviteRole, string> = {
               } @else {
                 You're invited as {{ ROLE_WORD[row.role] }}.
               }
-              Enter your name. You do not need an account.
+              Join with your Fair Measure profile
+              @if (auth.user(); as person) {
+                ({{ person.display_name || person.email }}).
+              } @else {
+                .
+              }
             </p>
             @if (error()) {
               <p class="err" role="alert">{{ error() }}</p>
             }
-            <label>
-              Your name
-              <input type="text" [formControl]="name" autocomplete="name" maxlength="120" />
-            </label>
             <ion-button expand="block" (click)="join()" [disabled]="busy()">
               @if (busy()) {
                 <ion-spinner name="crescent" />
@@ -143,8 +151,7 @@ const ROLE_WORD: Record<InviteRole, string> = {
       margin: 0 auto;
     }
 
-    h1,
-    h2 {
+    h1 {
       margin: 0;
     }
 
@@ -171,13 +178,6 @@ const ROLE_WORD: Record<InviteRole, string> = {
       font-weight: 500;
     }
 
-    .claim {
-      display: grid;
-      gap: 12px;
-      margin-top: 8px;
-      padding-top: 8px;
-    }
-
     .err {
       color: var(--ion-color-danger);
     }
@@ -188,8 +188,8 @@ const ROLE_WORD: Record<InviteRole, string> = {
   `,
 })
 export class InviteJoinPage implements OnInit {
+  readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
-  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
@@ -199,19 +199,12 @@ export class InviteJoinPage implements OnInit {
   readonly invalid = signal(false);
   readonly busy = signal(false);
   readonly joined = signal(false);
-  readonly guest = signal(false);
-  readonly claimed = signal(false);
   readonly asked = signal(false);
   readonly error = signal<string | null>(null);
-  readonly claimError = signal<string | null>(null);
   readonly preview = signal<InvitePreview | null>(null);
+  readonly signedIn = computed(() => this.auth.isAuthenticated());
 
-  readonly name = this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(120)]);
   readonly askName = this.fb.nonNullable.control('');
-  readonly claim = this.fb.nonNullable.group({
-    email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(8)]],
-  });
 
   private token = '';
 
@@ -226,7 +219,6 @@ export class InviteJoinPage implements OnInit {
       next: (row) => {
         this.preview.set(row);
         this.joined.set(row.status === 'joined');
-        this.guest.set(row.guest);
         this.loading.set(false);
       },
       error: () => {
@@ -236,29 +228,38 @@ export class InviteJoinPage implements OnInit {
     });
   }
 
+  authQuery(): { next: string } {
+    return { next: `/invite/${this.token}` };
+  }
+
   join(): void {
-    const name = this.name.value.trim();
-    if (!name || this.busy()) {
-      this.error.set('Enter the name people should see.');
-      return;
-    }
+    if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
-    this.api.joinInvite(this.token, name).subscribe({
+    this.api.joinInvite(this.token).subscribe({
       next: (result) => {
         this.auth.acceptSession(result);
         this.busy.set(false);
         this.joined.set(true);
-        this.guest.set(result.guest);
         this.preview.update((row) =>
           row
-            ? { ...row, status: 'joined', competition_name: result.competition_name, role: result.role }
+            ? {
+                ...row,
+                status: 'joined',
+                competition_name: result.competition_name,
+                role: result.role,
+                guest: false,
+              }
             : row,
         );
       },
       error: (err: unknown) => {
         this.busy.set(false);
         const code = (err as { error?: { error?: { code?: string } } })?.error?.error?.code;
+        if (code === 'profile_required') {
+          void this.router.navigate(['/register'], { queryParams: this.authQuery() });
+          return;
+        }
         if (code === 'invite_expired' || code === 'invite_used') {
           this.preview.update((row) =>
             row ? { ...row, status: code === 'invite_expired' ? 'expired' : 'used' } : row,
@@ -281,28 +282,6 @@ export class InviteJoinPage implements OnInit {
       error: (err: unknown) => {
         this.busy.set(false);
         this.error.set(extractErrorMessage(err, 'Could not ask for a new link.'));
-      },
-    });
-  }
-
-  saveLogin(): void {
-    if (this.claimed() || this.busy()) return;
-    if (this.claim.invalid) {
-      this.claimError.set('Use an email and a password of at least 8 characters.');
-      return;
-    }
-    this.busy.set(true);
-    this.claimError.set(null);
-    const { email, password } = this.claim.getRawValue();
-    this.auth.claimAccount(email.trim(), password).subscribe({
-      next: () => {
-        this.busy.set(false);
-        this.claimed.set(true);
-        this.guest.set(false);
-      },
-      error: (err: unknown) => {
-        this.busy.set(false);
-        this.claimError.set(extractErrorMessage(err, 'Could not save that login.'));
       },
     });
   }

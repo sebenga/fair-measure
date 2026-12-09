@@ -171,7 +171,9 @@ def seed_measure_meta(competition: Competition) -> int:
         info = by_code.get(category.code) or {}
         MeasureMeta.objects.create(
             category=category,
-            measure_category=str(info.get("category") or ""),
+            measure_category=str(
+                info.get("category") or category.measure_group or ""
+            ),
             frequency=str(info.get("frequency") or MeasureMeta.Frequency.EACH),
         )
         created += 1
@@ -261,36 +263,193 @@ def week_bounds(day: date | None = None) -> tuple[date, date]:
     return start, end
 
 
-def create_child(
+def _age_from_user(user) -> int | None:
+    born = getattr(user, "date_of_birth", None)
+    if born is None:
+        return None
+    today = timezone.localdate()
+    years = today.year - born.year
+    if (today.month, today.day) < (born.month, born.day):
+        years -= 1
+    if years < 1 or years > 21:
+        return None
+    return years
+
+
+def _profile_already_on_board(competition: Competition, user) -> bool:
+    from apps.competitions.models import RosterMember
+
+    return (
+        RosterMember.objects.filter(participant__competition=competition, user=user).exists()
+        or competition.participants.filter(managed_by=user).exists()
+    )
+
+
+def _require_kids_age_profile(user) -> None:
+    """Family boards only accept profiles with a known age under 21."""
+
+    years = _age_from_user(user)
+    if years is None:
+        raise ValidationError(
+            {"user": "That profile needs a date of birth under 21 to join a Kids board."}
+        )
+    if years >= 21:
+        raise ValidationError({"user": "Only profiles under 21 can join a Kids board."})
+
+
+def _link_child_profile(
     *,
     competition: Competition,
+    user,
+    actor,
     name: str,
-    age: int | None = None,
-    grade: str = "",
-    pin: str = "",
-    weekly_goal: dict | None = None,
+    age: int | None,
+    grade: str,
+    pin: str,
+    weekly_goal: dict | None,
 ) -> ChildProfile:
-    require_kids(competition)
-    name = (name or "").strip()
-    if not name:
-        raise ValidationError({"name": "Enter a name."})
+    """Attach a Fair Measure profile to a new child entrant on this family board."""
+
+    from apps.competitions.models import Membership, RosterMember
+    from apps.core.funnel import record_entrants
+
+    _require_kids_age_profile(user)
+    if _profile_already_on_board(competition, user):
+        raise ValidationError({"user": "That profile is already on this family board."})
+
+    display = (name or user.get_full_name() or user.email).strip()[:200]
+    if competition.participants.filter(name=display).exists():
+        display = f"{display} ({user.email})"[:200]
+
+    membership = Membership.objects.filter(competition=competition, user=user).first()
+    if membership is None:
+        Membership.objects.create(
+            competition=competition,
+            user=user,
+            role=Role.MEMBER,
+            invited_by=actor if getattr(actor, "is_authenticated", False) else None,
+        )
+    elif membership.role in (Role.OWNER, Role.ADMIN):
+        if getattr(actor, "id", None) != user.id:
+            raise ValidationError(
+                {"user": "An admin can only add themselves as a child from their own profile."}
+            )
+
     participant = Participant.objects.create(
         competition=competition,
         kind=Participant.Kind.INDIVIDUAL,
-        name=name,
-        short_name=name[:40],
+        name=display,
+        short_name=display[:40],
+        managed_by=user,
         metadata={"kids": True},
     )
-    from apps.core.funnel import record_entrants
-
-    record_entrants(competition)
-    child = ChildProfile.objects.create(
+    RosterMember.objects.create(
         participant=participant,
-        age=age,
+        user=user,
+        name=user.get_full_name() or user.email,
+    )
+    record_entrants(competition)
+    resolved_age = age if age is not None else _age_from_user(user)
+    return ChildProfile.objects.create(
+        participant=participant,
+        age=resolved_age,
         grade=(grade or "").strip(),
         pin_hash=hash_pin(pin) if pin else "",
         weekly_goal=weekly_goal or {},
     )
+
+
+def create_kid_user_profile(*, name: str, age: int | None = None) -> Any:
+    """Create a Fair Measure profile for a child who does not have an account yet."""
+
+    from uuid import uuid4
+
+    from apps.accounts.models import User
+
+    clean = (name or "").strip()
+    if not clean:
+        raise ValidationError({"name": "Enter a name."})
+    email = f"kid.{uuid4().hex}@kids.fairmeasure.app"
+    parts = clean.split(None, 1)
+    extras: dict[str, Any] = {
+        "display_name": clean[:120],
+        "given_name": parts[0][:80],
+        "family_name": (parts[1][:80] if len(parts) > 1 else ""),
+        "email_verified": False,
+        "headline": "Fair Measure Kids",
+    }
+    # Always store a DOB so Kids search (under 21) can include them.
+    years = int(age) if age is not None and 1 <= int(age) <= 20 else 10
+    extras["date_of_birth"] = date(timezone.localdate().year - years, 1, 1)
+    return User.objects.create_user(email=email, password=None, **extras)
+
+
+@transaction.atomic
+def create_child(
+    *,
+    competition: Competition,
+    name: str = "",
+    age: int | None = None,
+    grade: str = "",
+    pin: str = "",
+    weekly_goal: dict | None = None,
+    user=None,
+    user_id: str | None = None,
+    actor=None,
+) -> ChildProfile:
+    """Add a child from an existing profile, or create a new kid profile then add them."""
+
+    require_kids(competition)
+    from apps.accounts.models import User
+
+    profile = user
+    if profile is None and user_id:
+        profile = User.objects.filter(pk=user_id, is_active=True).first()
+        if profile is None:
+            raise ValidationError({"user": "Choose a profile that exists."})
+
+    if profile is None:
+        clean_name = (name or "").strip()
+        if not clean_name:
+            raise ValidationError({"name": "Enter a name, or choose a profile."})
+        profile = create_kid_user_profile(name=clean_name, age=age)
+
+    return _link_child_profile(
+        competition=competition,
+        user=profile,
+        actor=actor,
+        name=(name or "").strip(),
+        age=age,
+        grade=grade,
+        pin=pin,
+        weekly_goal=weekly_goal,
+    )
+
+
+def ensure_child_has_profile(child: ChildProfile, *, actor=None) -> ChildProfile:
+    """Backfill a Fair Measure profile onto a legacy free-text child."""
+
+    participant = child.participant
+    if participant.managed_by_id:
+        return child
+    user = create_kid_user_profile(name=participant.name, age=child.age)
+    from apps.competitions.models import Membership, RosterMember
+
+    if not Membership.objects.filter(competition=participant.competition, user=user).exists():
+        Membership.objects.create(
+            competition=participant.competition,
+            user=user,
+            role=Role.MEMBER,
+            invited_by=actor if getattr(actor, "is_authenticated", False) else None,
+        )
+    participant.managed_by = user
+    participant.save(update_fields=["managed_by", "updated_at"])
+    if not RosterMember.objects.filter(participant=participant, user=user).exists():
+        RosterMember.objects.create(
+            participant=participant,
+            user=user,
+            name=user.get_full_name() or user.email,
+        )
     return child
 
 
@@ -350,6 +509,7 @@ def create_measure(
         description=description or "",
         affects_score=True,
         display_order=order,
+        measure_group=measure_category or "",
     )
     meta = MeasureMeta.objects.create(
         category=category,
@@ -799,7 +959,41 @@ def score_exam_percent(
     }
 
 
-def _wheel_slices(events) -> list[dict]:
+def _wheel_categories(competition: Competition | None) -> list[tuple[str, str]]:
+    """Ordered (key, label) slices for the growth wheel."""
+
+    settings = getattr(competition, "settings_json", None) or {}
+    groups = settings.get("measure_groups")
+    if isinstance(groups, list) and groups:
+        rows: list[tuple[str, str]] = []
+        for row in groups:
+            if not isinstance(row, dict):
+                continue
+            key = str(row.get("key") or "").strip()
+            if not key:
+                continue
+            label = str(row.get("label") or key).strip() or key
+            rows.append((key, label))
+        if rows:
+            return rows
+    kids = settings.get("kids") if isinstance(settings.get("kids"), dict) else {}
+    cats = kids.get("categories") if isinstance(kids, dict) else None
+    if isinstance(cats, list) and cats:
+        rows = []
+        for row in cats:
+            if not isinstance(row, dict):
+                continue
+            key = str(row.get("key") or "").strip()
+            if not key:
+                continue
+            label = str(row.get("label") or key).strip() or key
+            rows.append((key, label))
+        if rows:
+            return rows
+    return list(WHEEL_CATEGORIES)
+
+
+def _wheel_slices(events, competition: Competition | None = None) -> list[dict]:
     """Earned points per measure group, as slices of one child's own total.
 
     Only points earned count: spending on rewards is not growth going backwards.
@@ -807,7 +1001,7 @@ def _wheel_slices(events) -> list[dict]:
     comparison with a sibling.
     """
 
-    known = dict(WHEEL_CATEGORIES)
+    known = dict(_wheel_categories(competition))
     buckets: dict[str, Decimal] = {key: ZERO for key in known}
     for event in events:
         category = event.scoring_category
@@ -843,7 +1037,7 @@ def growth_wheel(child: ChildProfile) -> list[dict]:
         # A corrected award is replaced by the event that supersedes it.
         superseded_by__isnull=True,
     ).select_related("scoring_category", "scoring_category__measure_meta")
-    return _wheel_slices(events)
+    return _wheel_slices(events, child.competition)
 
 
 def level_progress(competition: Competition, points: Decimal | float | int) -> dict:
@@ -943,9 +1137,13 @@ def child_dashboard(child: ChildProfile) -> dict:
             status=Redemption.Status.PENDING
         ).values_list("reward_id", flat=True)
     ]
+    profile = child.participant.managed_by
     return {
         "child_id": str(child.id),
         "participant_id": str(child.participant_id),
+        "user_id": str(profile.id) if profile else None,
+        "avatar_url": getattr(profile, "avatar_url", "") or "",
+        "has_profile": bool(profile),
         "name": child.participant.name,
         "age": child.age,
         "grade": child.grade,
@@ -1027,12 +1225,14 @@ def build_weekly_report(competition: Competition, child: ChildProfile | None = N
 def family_overview(competition: Competition) -> dict:
     require_kids(competition)
     bootstrap_kids(competition)
-    children = [
-        child_dashboard(child)
-        for child in ChildProfile.objects.filter(participant__competition=competition)
-        .select_related("participant")
+    children = []
+    for child in (
+        ChildProfile.objects.filter(participant__competition=competition)
+        .select_related("participant", "participant__managed_by")
         .order_by("participant__name")
-    ]
+    ):
+        ensure_child_has_profile(child)
+        children.append(child_dashboard(child))
     pending_ticks = TaskTick.objects.filter(
         competition=competition, status=TaskTick.Status.PENDING
     ).count()

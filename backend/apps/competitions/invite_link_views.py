@@ -1,4 +1,4 @@
-"""Signed invite links: create one, look it up, join by name, ask for another."""
+"""Signed invite links: create one, look it up, join with a profile, ask for another."""
 
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def closed_response(state: str) -> Response:
     )
 
 
-def create_invite_link_response(request: Request, competition) -> Response:
+def _parse_invite_fields(request: Request) -> dict:
     role = str(request.data.get("role") or "").strip().lower()
     if role not in {"scorer", "player", "viewer"}:
         raise ValidationError({"role": "Choose scorer, player or viewer."})
@@ -107,15 +107,35 @@ def create_invite_link_response(request: Request, competition) -> Response:
             validate_email(email)
         except DjangoValidationError as exc:
             raise ValidationError({"email": "Enter a valid email address."}) from exc
+    return {
+        "role": role,
+        "email": email,
+        "phone": str(request.data.get("phone") or ""),
+        "expires_in_days": days,
+    }
+
+
+def create_invite_link_response(request: Request, competition) -> Response:
+    fields = _parse_invite_fields(request)
     link = create_invite_link(
         competition,
-        role=role,
+        role=fields["role"],
         by=request.user,
-        email=email,
-        phone=str(request.data.get("phone") or ""),
-        expires_in_days=days,
+        email=fields["email"],
+        phone=fields["phone"],
+        expires_in_days=fields["expires_in_days"],
     )
-    return Response(link_payload(link, request), status=status.HTTP_201_CREATED)
+    send = bool(request.data.get("send_email"))
+    if send:
+        if not fields["email"]:
+            raise ValidationError({"email": "Enter an email address to send this invite."})
+        from .invites import send_invite_email
+
+        send_invite_email(link, request=request)
+    payload = link_payload(link, request)
+    if send:
+        payload["emailed"] = True
+    return Response(payload, status=status.HTTP_201_CREATED)
 
 
 class InviteLinkPreviewView(APIView):
@@ -130,8 +150,23 @@ class InviteLinkPreviewView(APIView):
 class InviteLinkJoinView(APIView):
     permission_classes = [AllowAny]
 
-    @extend_schema(tags=["Members"], summary="Join with a name. No account required.")
+    @extend_schema(
+        tags=["Members"],
+        summary="Join with a Fair Measure profile. Sign in or register first.",
+    )
     def post(self, request: Request, token: str) -> Response:
+        if not getattr(request.user, "is_authenticated", False):
+            return Response(
+                {
+                    "error": {
+                        "code": "profile_required",
+                        "message": (
+                            "Create a Fair Measure profile (or sign in), then open this invite again."
+                        ),
+                    }
+                },
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
         try:
             link, user, guest = join_invite_link(
                 token, str(request.data.get("name") or ""), request.user

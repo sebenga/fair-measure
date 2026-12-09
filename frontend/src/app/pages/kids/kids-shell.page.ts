@@ -46,6 +46,15 @@ import {
   registerKidsIcons,
   type KidsCategoryLook,
 } from '../../core/kids-ui';
+import {
+  competitionMeasureGroups,
+  KIDS_MEASURE_GROUPS,
+  NEW_MEASURE_GROUP_VALUE,
+  slugifyMeasureGroup,
+  usesMeasureGroups,
+  type MeasureGroupOption,
+  type ProfileSummary,
+} from '../../core/models';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 import {
   CelebrateOverlayComponent,
@@ -64,8 +73,6 @@ const FREQUENCY_LABELS: Record<string, string> = {
   weekly: 'Weekly',
   once: 'Once',
 };
-
-const MEASURE_GROUPS = ['chores', 'education', 'sport', 'character'];
 
 interface MeasureGroup {
   key: string;
@@ -245,7 +252,50 @@ interface ChildMode {
             </div>
 
             @if (guardian()) {
-              <h3 class="fm-section-title">Add a child</h3>
+              <h3 class="fm-section-title">Add from a profile</h3>
+              <p class="hint">
+                Only profiles under 21 are listed. Or create a new kid profile below.
+              </p>
+              <ion-list inset="true">
+                <ion-item>
+                  <ion-input
+                    label="Find a profile"
+                    labelPlacement="stacked"
+                    [value]="profileQuery()"
+                    (ionInput)="profileQuery.set(stringValue($event))"
+                    placeholder="Name or email"
+                  />
+                </ion-item>
+              </ion-list>
+              <ion-list inset="true" class="profiles" lines="none">
+                @for (profile of visibleProfiles(); track profile.id) {
+                  <ion-item>
+                    <ion-label>
+                      <h2>{{ profile.display_name || profile.email }}</h2>
+                      <p>{{ childProfileNote(profile) }}</p>
+                    </ion-label>
+                    <ion-button
+                      slot="end"
+                      size="small"
+                      [disabled]="profileBlocked(profile.id) || busy()"
+                      (click)="addChildFromProfile(profile)"
+                    >
+                      Add
+                    </ion-button>
+                  </ion-item>
+                } @empty {
+                  <ion-item>
+                    <ion-label>
+                      <p>No matching profiles. Create a new kid profile below.</p>
+                    </ion-label>
+                  </ion-item>
+                }
+              </ion-list>
+
+              <h3 class="fm-section-title">Create a kid profile</h3>
+              <p class="hint">
+                Makes a Fair Measure profile for the child and adds them to this board.
+              </p>
               <ion-list inset="true">
                 <ion-item>
                   <ion-input
@@ -272,10 +322,13 @@ interface ChildMode {
                   <ion-input
                     label="Grade"
                     labelPlacement="stacked"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="12"
                     [(ngModel)]="newChildGrade"
                     name="child-grade"
-                    maxlength="20"
-                    placeholder="e.g. Grade 4"
+                    placeholder="e.g. 4"
                   />
                 </ion-item>
                 <ion-item>
@@ -308,7 +361,7 @@ interface ChildMode {
                 [disabled]="busy() || !newChildName.trim()"
                 (click)="addChild()"
               >
-                Add child
+                Create profile &amp; add
               </ion-button>
             }
           }
@@ -387,7 +440,9 @@ interface ChildMode {
 
           @case ('measures') {
             @for (group of measureGroups(); track group.key) {
-              <h3 class="fm-section-title">{{ group.look.label }}</h3>
+              @if (groupsEnabled() && group.look.label) {
+                <h3 class="fm-section-title">{{ group.look.label }}</h3>
+              }
               <ul class="rows fm-card">
                 @for (measure of group.measures; track measure.meta_id) {
                   <li>
@@ -459,19 +514,22 @@ interface ChildMode {
                     name="measure-points"
                   />
                 </ion-item>
-                <ion-item>
-                  <ion-select
-                    label="Group"
-                    labelPlacement="stacked"
-                    [(ngModel)]="newMeasureCategory"
-                    name="measure-group"
-                  >
-                    <ion-select-option value="chores">Chores</ion-select-option>
-                    <ion-select-option value="education">Education</ion-select-option>
-                    <ion-select-option value="sport">Sport</ion-select-option>
-                    <ion-select-option value="character">Character</ion-select-option>
-                  </ion-select>
-                </ion-item>
+                @if (groupsEnabled()) {
+                  <ion-item>
+                    <ion-select
+                      label="Group"
+                      labelPlacement="stacked"
+                      [value]="newMeasureCategory"
+                      name="measure-group"
+                      (ionChange)="onNewMeasureGroupChange(stringValue($event))"
+                    >
+                      @for (group of availableGroups(); track group.key) {
+                        <ion-select-option [value]="group.key">{{ group.label }}</ion-select-option>
+                      }
+                      <ion-select-option [value]="newGroupValue">+ Add new group…</ion-select-option>
+                    </ion-select>
+                  </ion-item>
+                }
                 <ion-item>
                   <ion-select
                     label="How often"
@@ -710,6 +768,12 @@ export class KidsShellPage implements OnInit {
   readonly busy = signal(false);
   /** Owners and admins of the board are the guardians: they approve and manage. */
   readonly guardian = signal(false);
+  readonly groupsEnabled = signal(true);
+  readonly availableGroups = signal<MeasureGroupOption[]>([...KIDS_MEASURE_GROUPS]);
+  readonly newGroupValue = NEW_MEASURE_GROUP_VALUE;
+  private competitionSettings: Record<string, unknown> = {};
+  readonly profiles = signal<ProfileSummary[]>([]);
+  readonly profileQuery = signal('');
   readonly family = signal<KidsFamily | null>(null);
   readonly activeTab = signal<KidsTab>('family');
   readonly childTab = signal<KidsChildTab>('dashboard');
@@ -730,18 +794,60 @@ export class KidsShellPage implements OnInit {
     return id ? `/tabs/competitions/${id}` : '/tabs/competitions';
   });
 
+  readonly visibleProfiles = computed(() => {
+    const query = this.profileQuery().trim().toLowerCase();
+    const profiles = this.profiles();
+    if (!query) return profiles.slice(0, 40);
+    return profiles
+      .filter((profile) => {
+        const name = (profile.display_name || '').toLowerCase();
+        const email = (profile.email || '').toLowerCase();
+        return name.includes(query) || email.includes(query);
+      })
+      .slice(0, 40);
+  });
+
+  readonly reservedProfileIds = computed(() => {
+    const ids = new Set<string>();
+    for (const child of this.family()?.children ?? []) {
+      if (child.user_id) ids.add(child.user_id);
+    }
+    return ids;
+  });
+
   /** Measures under their group heading, in the same order as the growth wheel. */
   readonly measureGroups = computed<MeasureGroup[]>(() => {
+    if (!this.groupsEnabled()) {
+      return [
+        {
+          key: '',
+          look: kidsCategoryLook('other'),
+          measures: this.measures(),
+        },
+      ];
+    }
+    const order = this.availableGroups().map((row) => row.key);
+    const labels = new Map(this.availableGroups().map((row) => [row.key, row.label]));
     const byKey = new Map<string, KidsMeasure[]>();
     for (const measure of this.measures()) {
-      const key = MEASURE_GROUPS.includes(measure.measure_category)
+      const key = order.includes(measure.measure_category)
         ? measure.measure_category
         : 'other';
       byKey.set(key, [...(byKey.get(key) ?? []), measure]);
     }
-    return [...MEASURE_GROUPS, 'other']
+    return [...order, 'other']
       .filter((key) => byKey.has(key))
-      .map((key) => ({ key, look: kidsCategoryLook(key), measures: byKey.get(key) ?? [] }));
+      .map((key) => {
+        const look = kidsCategoryLook(key);
+        return {
+          key,
+          look: {
+            ...look,
+            label: labels.get(key) || look.label,
+          },
+          measures: byKey.get(key) ?? [],
+        };
+      });
   });
 
   private readonly measureGroupById = computed(
@@ -750,7 +856,7 @@ export class KidsShellPage implements OnInit {
 
   newChildName = '';
   newChildAge: number | string | null = null;
-  newChildGrade = '';
+  newChildGrade: number | string | null = null;
   newChildPin = '';
   newChildGoal: number | string | null = 30;
   newMeasureName = '';
@@ -786,11 +892,92 @@ export class KidsShellPage implements OnInit {
     try {
       const competition = await firstValueFrom(this.api.getCompetition(id));
       this.guardian.set(competition.my_role === 'owner' || competition.my_role === 'admin');
+      this.competitionSettings = { ...(competition.settings_json ?? {}) };
+      this.groupsEnabled.set(usesMeasureGroups(competition));
+      const groups = competitionMeasureGroups(competition);
+      this.availableGroups.set(groups.length ? groups : [...KIDS_MEASURE_GROUPS]);
+      if (!this.availableGroups().some((row) => row.key === this.newMeasureCategory)) {
+        this.newMeasureCategory = this.availableGroups()[0]?.key || 'chores';
+      }
+      this.ensureProfiles();
       await this.refresh();
     } catch (err) {
       this.error.set(extractErrorMessage(err));
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  stringValue(event: Event): string {
+    return String((event as CustomEvent<{ value: string | null | undefined }>).detail?.value ?? '');
+  }
+
+  async onNewMeasureGroupChange(value: string): Promise<void> {
+    if (value === NEW_MEASURE_GROUP_VALUE) {
+      await this.promptNewMeasureGroup();
+      return;
+    }
+    this.newMeasureCategory = value;
+  }
+
+  async promptNewMeasureGroup(): Promise<void> {
+    const alert = await this.alerts.create({
+      header: 'New measure group',
+      inputs: [
+        {
+          name: 'label',
+          type: 'text',
+          placeholder: 'e.g. Health',
+          attributes: { maxlength: 80 },
+        },
+      ],
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Add', role: 'confirm' },
+      ],
+    });
+    await alert.present();
+    const result = await alert.onDidDismiss();
+    if (result.role !== 'confirm') {
+      this.newMeasureCategory = this.availableGroups()[0]?.key || 'chores';
+      return;
+    }
+    const label = String(
+      (result.data?.values as { label?: string } | undefined)?.label ?? '',
+    ).trim();
+    if (!label) {
+      this.newMeasureCategory = this.availableGroups()[0]?.key || 'chores';
+      return;
+    }
+    let key = slugifyMeasureGroup(label) || 'group';
+    const used = new Set(this.availableGroups().map((row) => row.key));
+    if (used.has(key)) {
+      let n = 2;
+      while (used.has(`${key}-${n}`)) n += 1;
+      key = `${key}-${n}`;
+    }
+    const groups = [...this.availableGroups(), { key, label }];
+    this.availableGroups.set(groups);
+    this.newMeasureCategory = key;
+    const id = this.competitionId();
+    if (!id) return;
+    const kids = {
+      ...((this.competitionSettings['kids'] as Record<string, unknown> | undefined) ?? {}),
+      categories: groups,
+    };
+    const settings = {
+      ...this.competitionSettings,
+      measure_groups_enabled: true,
+      measure_groups: groups,
+      kids,
+    };
+    try {
+      const updated = await firstValueFrom(
+        this.api.updateCompetition(id, { settings_json: settings }),
+      );
+      this.competitionSettings = { ...(updated.settings_json ?? settings) };
+    } catch {
+      // Local group still works for the measure being added.
     }
   }
 
@@ -902,15 +1089,56 @@ export class KidsShellPage implements OnInit {
 
   // --- Guardian actions -------------------------------------------------------
 
+  private ensureProfiles(): void {
+    if (this.profiles().length) return;
+    // Kids boards only offer profiles strictly under 21.
+    this.api.listProfiles({ underAge: 21 }).subscribe({
+      next: (page) => this.profiles.set(page.results),
+      error: () => this.profiles.set([]),
+    });
+  }
+
+  profileBlocked(id: string): boolean {
+    return this.reservedProfileIds().has(id);
+  }
+
+  childProfileNote(profile: ProfileSummary): string {
+    if (this.profileBlocked(profile.id)) return 'Already on this board';
+    return profile.email?.endsWith('@kids.fairmeasure.app')
+      ? 'Kid profile'
+      : profile.email || 'Fair Measure profile';
+  }
+
+  async addChildFromProfile(profile: ProfileSummary): Promise<void> {
+    if (this.profileBlocked(profile.id) || this.busy()) return;
+    await this.act(async () => {
+      await firstValueFrom(
+        this.api.kidsCreateChild(this.competitionId(), {
+          user: profile.id,
+          pin: this.newChildPin.trim(),
+          weekly_goal: {
+            target_points: this.toNumber(this.newChildGoal) ?? 0,
+            label: 'Weekly points goal',
+          },
+        }),
+      );
+      this.profileQuery.set('');
+      void this.notify(
+        `${profile.display_name || profile.email} is on the family board.`,
+      );
+    });
+  }
+
   async addChild(): Promise<void> {
     const name = this.newChildName.trim();
     if (!name) return;
+    const grade = this.toNumber(this.newChildGrade);
     await this.act(async () => {
       await firstValueFrom(
         this.api.kidsCreateChild(this.competitionId(), {
           name,
           age: this.toNumber(this.newChildAge),
-          grade: this.newChildGrade.trim(),
+          grade: grade == null ? '' : String(grade),
           pin: this.newChildPin.trim(),
           weekly_goal: {
             target_points: this.toNumber(this.newChildGoal) ?? 0,
@@ -920,9 +1148,10 @@ export class KidsShellPage implements OnInit {
       );
       this.newChildName = '';
       this.newChildAge = null;
-      this.newChildGrade = '';
+      this.newChildGrade = null;
       this.newChildPin = '';
-      void this.notify(`${name} is on the family board.`);
+      this.ensureProfiles();
+      void this.notify(`${name} has a profile and is on the family board.`);
     });
   }
 

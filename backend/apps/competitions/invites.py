@@ -171,7 +171,11 @@ def invite_link_from_token(token: str) -> CompetitionInviteLink:
 
 
 def link_status(link: CompetitionInviteLink, *, viewer=None) -> str:
-    """open, expired, used, or joined when the person who used it comes back."""
+    """open, expired, used, or joined when the person who used it comes back.
+
+    Email invites become used after one accept. Open QR links (no email) stay
+    open until they expire; a signed-in member sees joined instead.
+    """
 
     if link.used_at:
         if viewer is not None and getattr(viewer, "is_authenticated", False) and link.used_by_id == viewer.id:
@@ -179,6 +183,12 @@ def link_status(link: CompetitionInviteLink, *, viewer=None) -> str:
         return "used"
     if link.expires_at <= timezone.now():
         return "expired"
+    if (
+        viewer is not None
+        and getattr(viewer, "is_authenticated", False)
+        and Membership.objects.filter(competition_id=link.competition_id, user_id=viewer.id).exists()
+    ):
+        return "joined"
     return "open"
 
 
@@ -250,8 +260,8 @@ class InviteClosed(Exception):
 
 
 @transaction.atomic
-def join_invite_link(token: str, name: str, user=None):
-    """Join by name. Creates a guest account only when nobody is signed in."""
+def join_invite_link(token: str, name: str = "", user=None):
+    """Join with a Fair Measure profile. Guests and anonymous joins are refused."""
 
     link = CompetitionInviteLink.objects.select_for_update().get(
         pk=invite_link_from_token(token).pk
@@ -262,23 +272,93 @@ def join_invite_link(token: str, name: str, user=None):
         raise InviteClosed(status)
 
     authenticated = user is not None and getattr(user, "is_authenticated", False)
-    cleaned = (name or "").strip()
-    if authenticated and not is_guest_account(user):
-        member = user
-        guest = False
-    else:
-        if len(cleaned) < 1 or len(cleaned) > 120:
-            raise ValidationError({"name": "Enter the name people should see."})
-        member = create_guest(cleaned)
-        guest = True
+    if not authenticated or is_guest_account(user):
+        raise ValidationError(
+            {
+                "profile": (
+                    "Create a Fair Measure profile (or sign in), then open this invite again."
+                )
+            }
+        )
+    member = user
+    if link.email and (member.email or "").lower() != link.email.lower():
+        raise ValidationError(
+            {"email": "Sign in with the email address this invite was sent to."}
+        )
     _apply_role(link.competition, member, link.role, link.created_by)
-    link.used_at = timezone.now()
-    link.used_by = member
-    link.save(update_fields=["used_at", "used_by", "updated_at"])
+    # Email invites are one-person links. Open QR links (no email) stay reusable until expiry.
+    if link.email:
+        link.used_at = timezone.now()
+        link.used_by = member
+        link.save(update_fields=["used_at", "used_by", "updated_at"])
     from apps.core.funnel import record_invite_accepted
 
     record_invite_accepted(link.competition, actor=member)
-    return link, member, guest
+    return link, member, False
+
+
+def send_invite_email(link: CompetitionInviteLink, *, request) -> None:
+    """Email the invite URL and QR code. Uses the configured EMAIL_BACKEND (console in dev)."""
+
+    import io
+    from email.mime.image import MIMEImage
+
+    import segno
+    from django.core.mail import EmailMultiAlternatives
+
+    to = (link.email or "").strip().lower()
+    if not to:
+        raise ValidationError({"email": "Enter an email address to send this invite."})
+
+    token = sign_invite_link(link)
+    url = invite_absolute_url(request, token)
+    role = public_role(link.role)
+    competition = link.competition.name
+    who = ""
+    if link.created_by_id:
+        who = link.created_by.get_full_name() or link.created_by.email
+
+    subject = f"You're invited to {competition} on Fair Measure"
+    intro = (
+        f"{who + ' invited you' if who else 'You are invited'} to join {competition} "
+        f"as a {role} on Fair Measure."
+    )
+    text = (
+        f"{intro}\n\n"
+        "1. Create a Fair Measure profile (or sign in).\n"
+        "2. Open this invite link:\n"
+        f"{url}\n\n"
+        "You can also scan the QR code attached to this email.\n"
+        "If you do not have a profile yet, register first, then return to the link."
+    )
+    html = (
+        f"<p>{intro}</p>"
+        "<p><strong>Invite link</strong> — create a Fair Measure profile (or sign in), then open:</p>"
+        f'<p style="font-size:16px;line-height:1.4">'
+        f'<a href="{url}" style="color:#0b5fff;word-break:break-all">{url}</a></p>'
+        f'<p><a href="{url}" style="display:inline-block;padding:12px 18px;'
+        "background:#0b5fff;color:#ffffff;text-decoration:none;border-radius:8px;"
+        'font-weight:700">Open invite</a></p>'
+        "<p>Or scan this QR code on your phone:</p>"
+        '<p><img src="cid:invite-qr" alt="Invite QR code" width="180" height="180" /></p>'
+        f'<p style="color:#555;font-size:13px;word-break:break-all">Link: {url}</p>'
+    )
+
+    message = EmailMultiAlternatives(
+        subject=subject,
+        body=text,
+        from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@fairmeasure.app"),
+        to=[to],
+    )
+    message.attach_alternative(html, "text/html")
+    message.mixed_subtype = "related"
+    buffer = io.BytesIO()
+    segno.make(url, error="m").save(buffer, kind="png", scale=6, border=2)
+    image = MIMEImage(buffer.getvalue(), _subtype="png")
+    image.add_header("Content-ID", "<invite-qr>")
+    image.add_header("Content-Disposition", "inline", filename="invite-qr.png")
+    message.attach(image)
+    message.send(fail_silently=False)
 
 
 def request_fresh_link(token: str, name: str = "") -> None:

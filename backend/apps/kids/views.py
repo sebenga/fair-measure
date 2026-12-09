@@ -68,7 +68,7 @@ class ChildrenListCreateView(APIView):
         services.require_kids(competition)
         services.require_member(competition, request.user)
         qs = ChildProfile.objects.filter(participant__competition=competition).select_related(
-            "participant"
+            "participant", "participant__managed_by"
         )
         return Response(ChildProfileSerializer(qs, many=True).data)
 
@@ -81,11 +81,13 @@ class ChildrenListCreateView(APIView):
         data = ser.validated_data
         child = services.create_child(
             competition=competition,
-            name=data["name"],
+            name=data.get("name", ""),
             age=data.get("age"),
             grade=data.get("grade", ""),
             pin=data.get("pin", ""),
             weekly_goal=data.get("weekly_goal") or {},
+            user_id=str(data["user"]) if data.get("user") else None,
+            actor=request.user,
         )
         return Response(ChildProfileSerializer(child).data, status=status.HTTP_201_CREATED)
 
@@ -214,9 +216,10 @@ class MeasureDetailView(APIView):
             cat.points = data["points"]
         if "description" in data:
             cat.description = data["description"]
-        cat.save()
         if "measure_category" in data:
             meta.measure_category = data["measure_category"]
+            cat.measure_group = (data["measure_category"] or "").strip()
+        cat.save()
         if "frequency" in data:
             meta.frequency = data["frequency"]
         if "archived" in data:

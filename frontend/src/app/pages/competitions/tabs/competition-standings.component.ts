@@ -34,11 +34,10 @@ import type {
 } from '../../../core/models';
 import {
   accumulatesAsVoteCount,
-  CLEANUP_MEASURE_GROUPS,
+  competitionMeasureGroups,
   isKpiBoard,
   isPointsTable,
   kpiGroupLabel,
-  KPI_MEASURE_GROUPS,
   usesMeasureGroups,
   pointsMilestones,
   reachedMilestones,
@@ -1323,7 +1322,7 @@ export class CompetitionStandingsComponent implements OnInit {
       if (!key) continue;
       totals.set(key, (totals.get(key) ?? 0) + Number(criterion.total || 0));
     }
-    const groupOrder = this.kpiBoard() ? KPI_MEASURE_GROUPS : CLEANUP_MEASURE_GROUPS;
+    const groupOrder = competitionMeasureGroups(this.competition());
     if (!totals.size && this.measureAnalysis()) {
       for (const group of groupOrder) totals.set(group.key, 0);
     }

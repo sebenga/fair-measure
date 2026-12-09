@@ -182,6 +182,61 @@
   color: var(--ion-color-medium);
 }
 
+.measure-groups-panel {
+  margin: 0 16px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ion-color-step-100, #e6e9ee);
+  border-radius: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.measure-groups-toggle {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+
+  strong {
+    display: block;
+    font-size: 0.9rem;
+  }
+
+  .hint {
+    margin: 4px 0 0;
+    padding: 0;
+  }
+
+  ion-toggle {
+    flex: 0 0 auto;
+    margin-top: 2px;
+  }
+}
+
+.measure-groups-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+
+  li {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+
+    ion-input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    ion-button {
+      flex: 0 0 auto;
+      margin: 0 0 4px;
+    }
+  }
+}
+
 .scoring-list {
   display: grid;
   grid-template-columns: repeat(5, minmax(140px, 1fr));

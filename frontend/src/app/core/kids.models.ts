@@ -7,6 +7,9 @@ export interface KidsLevel {
 export interface KidsChild {
   id: string;
   participant_id: string;
+  user_id?: string | null;
+  avatar_url?: string;
+  has_profile?: boolean;
   name: string;
   age?: number | null;
   grade?: string;
@@ -107,6 +110,9 @@ export interface KidsLevelProgress {
 export interface KidsDashboard {
   child_id: string;
   participant_id: string;
+  user_id?: string | null;
+  avatar_url?: string;
+  has_profile?: boolean;
   name: string;
   age?: number | null;
   grade?: string;
