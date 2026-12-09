@@ -14,17 +14,25 @@ import {
 import type { MarketingAudience, MarketingPlacement } from '../../core/models';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
 import { PageHeroComponent } from '../../shared/page-hero.component';
-
+import { PromoPosterComponent } from '../../shared/promo-poster.component';
 
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
 @Component({
   selector: 'fm-partnerships',
   standalone: true,
-  imports: [BackHrefPipe, IonBackButton, 
+  imports: [
+    BackHrefPipe,
+    IonBackButton,
     PageHeroComponent,
     CommercialNoteComponent,
-    IonHeader, IonToolbar, IonTitle, IonButtons, IonContent],
+    PromoPosterComponent,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonButtons,
+    IonContent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './partnerships.page.scss',
   template: `
@@ -45,6 +53,15 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
           subtitle="Workplace leagues, civic programmes, naming rights and public results — one place to brief partnerships."
           image="assets/landing/corp-kpi.jpg"
         />
+
+        <div class="poster-kit">
+          <fm-promo-poster
+            compact
+            eyebrow="Print kit"
+            heading="Fair Measure poster"
+            lede="Share the product story with a printable A4 poster — competitions, KPIs, scouting, football, Kids and live results."
+          />
+        </div>
 
         <div class="layout">
           <fm-commercial-note [compact]="true" />

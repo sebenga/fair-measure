@@ -78,7 +78,12 @@ const INTERESTS: Record<Audience, string[]> = {
   template: `
     <div class="panel">
       <aside class="pitch">
-        <button type="button" class="pitch-media" (click)="goLogin()" aria-label="Sign in">
+        <button
+          type="button"
+          class="pitch-media"
+          (click)="goLogin()"
+          aria-label="Sign in to open the competition"
+        >
           <img src="assets/landing/gov-programme.jpg" alt="" loading="lazy" decoding="async" />
         </button>
         <div class="pitch-copy">
@@ -1053,12 +1058,13 @@ export class LandingEnquiryComponent {
   }
 
   goLogin(): void {
+    const next = '/?demo=soccer';
     if (this.auth.isAuthenticated()) {
-      void this.router.navigateByUrl('/tabs/competitions');
+      void this.router.navigateByUrl(next);
       return;
     }
     void this.router.navigate(['/login'], {
-      queryParams: { next: '/tabs/competitions' },
+      queryParams: { next },
       replaceUrl: true,
     });
   }

@@ -484,6 +484,13 @@ export class ProfilePage implements OnInit {
         link: '/tabs/partnerships',
       });
     }
+    rows.push({
+      id: 'poster',
+      label: 'Marketing poster',
+      hint: 'Print, download or share',
+      icon: 'newspaper-outline',
+      link: '/?focus=poster',
+    });
     if (this.releases.isOpen('scouting')) {
       rows.push({
         id: 'scouting',

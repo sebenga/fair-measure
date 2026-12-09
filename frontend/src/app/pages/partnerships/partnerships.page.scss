@@ -9,6 +9,14 @@
   margin-bottom: 24px;
 }
 
+.poster-kit {
+  margin: 0 0 28px;
+  padding: 18px 16px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--ion-color-primary, #0f766e) 8%, #fff);
+  border: 1px solid color-mix(in srgb, var(--ion-color-primary, #0f766e) 18%, transparent);
+}
+
 .hero h1,
 .tracks h2,
 .enquire h2 {

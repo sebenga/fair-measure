@@ -39,20 +39,30 @@ const MEDIA = 'assets/landing';
         playsinline
         preload="auto"
         [attr.aria-hidden]="shade() ? true : null"
-        [attr.aria-label]="shade() ? null : 'Preview'"
+        [attr.aria-label]="shade() ? null : 'Preview — open the competition'"
+        (click)="onMediaClick($event)"
         (play)="playing.set(true)"
         (pause)="playing.set(false)"
       >
         <source [src]="clipSrc()" type="video/mp4" />
       </video>
     } @else {
-      <img class="media" [src]="poster()" alt="" width="1280" height="720" />
+      <img
+        class="media"
+        [src]="poster()"
+        alt=""
+        width="1280"
+        height="720"
+        (click)="onMediaClick($event)"
+      />
     }
     @if (shade()) {
     <button
       type="button"
       class="shade"
-      [attr.aria-label]="auth.isAuthenticated() ? 'Open my leagues' : 'Sign in'"
+      [attr.aria-label]="
+        auth.isAuthenticated() ? 'Open the competition' : 'Sign in to open the competition'
+      "
       (click)="engage.emit()"
     ></button>
     }
@@ -87,6 +97,7 @@ const MEDIA = 'assets/landing';
       height: 100%;
       object-fit: cover;
       display: block;
+      cursor: pointer;
     }
     .shade {
       position: absolute;
@@ -141,7 +152,7 @@ export class HeroMediaComponent {
   /** Still shown before the clip plays, and when motion is off. */
   readonly poster = input(`${MEDIA}/hero.jpg`);
   readonly clipSrc = input(`${MEDIA}/hero-loop.mp4`);
-  /** The hero shade opens the app. Other videos leave the picture clickable only for its controls. */
+  /** Overlay that routes image/video taps to sign-in → competition. */
   readonly shade = input(true);
   readonly muted = signal(true);
   readonly playing = signal(false);
@@ -165,6 +176,13 @@ export class HeroMediaComponent {
       video.muted = true;
       void video.play().catch(() => undefined);
     });
+  }
+
+  /** Image and video taps open the competition; sound/pause stay on the control chips. */
+  onMediaClick(event: Event): void {
+    if (this.shade()) return;
+    event.preventDefault();
+    this.engage.emit();
   }
 
   toggleSound(): void {
@@ -253,51 +271,39 @@ const FADE_EVERY_MS = 4500;
         class="story"
         role="link"
         tabindex="0"
-        [attr.aria-label]="story.title + '. Open sign in'"
+        [attr.aria-label]="story.title + '. Sign in to open the competition'"
         (mouseenter)="hovered.set(s)"
         (mouseleave)="hovered.set(-1)"
         (click)="engage.emit(story)"
         (keydown.enter)="engage.emit(story)"
         (keydown.space)="$event.preventDefault(); engage.emit(story)"
       >
-        @if (playing() === story.video && story.video) {
-          <video
-            [src]="story.video"
-            [poster]="story.slides[0].image"
-            controls
-            autoplay
-            playsinline
-            (click)="$event.stopPropagation()"
-            (ended)="playing.set(null)"
-          ></video>
-        } @else {
-          <div class="frames">
-            @for (slide of story.slides; track slide.image; let i = $index) {
-              <img
-                [src]="slide.image"
-                [alt]="i === slideFor(s, story) ? story.title + ' — ' + slide.place : ''"
-                [class.on]="i === slideFor(s, story)"
-                loading="lazy"
-                decoding="async"
-                width="900"
-                height="675"
-              />
-            }
-            <span class="place">{{ story.slides[slideFor(s, story)].place }}</span>
-            @if (story.slides.length > 1) {
-              <span class="dots" aria-hidden="true">
-                @for (slide of story.slides; track slide.image; let i = $index) {
-                  <i [class.on]="i === slideFor(s, story)"></i>
-                }
-              </span>
-            }
-          </div>
-          @if (story.video) {
-            <button type="button" class="play" (click)="$event.stopPropagation(); playing.set(story.video!)">
-              <ion-icon name="play-outline" aria-hidden="true" />
-              Play with sound
-            </button>
+        <div class="frames">
+          @for (slide of story.slides; track slide.image; let i = $index) {
+            <img
+              [src]="slide.image"
+              [alt]="i === slideFor(s, story) ? story.title + ' — ' + slide.place : ''"
+              [class.on]="i === slideFor(s, story)"
+              loading="lazy"
+              decoding="async"
+              width="900"
+              height="675"
+            />
           }
+          <span class="place">{{ story.slides[slideFor(s, story)].place }}</span>
+          @if (story.slides.length > 1) {
+            <span class="dots" aria-hidden="true">
+              @for (slide of story.slides; track slide.image; let i = $index) {
+                <i [class.on]="i === slideFor(s, story)"></i>
+              }
+            </span>
+          }
+        </div>
+        @if (story.video) {
+          <span class="play" aria-hidden="true">
+            <ion-icon name="play-outline" aria-hidden="true" />
+            Open competition
+          </span>
         }
         <figcaption>
           <span class="tag">{{ story.tag }}</span>
@@ -346,14 +352,6 @@ const FADE_EVERY_MS = 4500;
     .frames img.on {
       opacity: 1;
     }
-    video {
-      display: block;
-      width: 100%;
-      height: auto;
-      aspect-ratio: 4 / 3;
-      object-fit: cover;
-      background: #0b1220;
-    }
     .place {
       position: absolute;
       left: 12px;
@@ -387,6 +385,7 @@ const FADE_EVERY_MS = 4500;
       position: absolute;
       top: 12px;
       right: 12px;
+      z-index: 1;
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -396,11 +395,10 @@ const FADE_EVERY_MS = 4500;
       border-radius: 999px;
       background: rgb(15 23 42 / 60%);
       color: #fff;
-      font: inherit;
       font-size: 0.8rem;
       font-weight: 700;
       backdrop-filter: blur(6px);
-      cursor: pointer;
+      pointer-events: none;
     }
     figcaption {
       display: grid;
@@ -440,7 +438,6 @@ export class StoryTilesComponent {
 
   readonly stories = input.required<Story[]>();
   readonly engage = output<Story>();
-  readonly playing = signal<string | null>(null);
   readonly hovered = signal(-1);
   /** One shared clock; each card's position is staggered so they do not change in step. */
   private readonly ticks = signal(0);
@@ -492,7 +489,7 @@ interface Moment {
       class="grid"
       label="Match day photos"
       [sponsors]="slides"
-      (open)="engage.emit()"
+      (open)="engage.emit($event)"
     />
   `,
   styles: `
@@ -523,7 +520,7 @@ interface Moment {
   `,
 })
 export class LandingMomentsComponent {
-  readonly engage = output<void>();
+  readonly engage = output<MarketingPlacement>();
   readonly moments: Moment[] = [
     {
       image: `${MEDIA}/moment-fans.jpg`,

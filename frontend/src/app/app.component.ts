@@ -96,12 +96,14 @@ import {
   refreshOutline,
   removeCircleOutline,
   addCircleOutline,
-  megaphoneOutline,
-  arrowUndoOutline,
-  cardOutline,
-  videocamOutline,
-  textOutline,
-  banOutline,
+      megaphoneOutline,
+      arrowUndoOutline,
+      cardOutline,
+      videocamOutline,
+      textOutline,
+      banOutline,
+      newspaperOutline,
+  newspaperOutline,
 } from 'ionicons/icons';
 
 import { AuthService } from './core/auth.service';

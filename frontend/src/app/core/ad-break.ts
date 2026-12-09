@@ -57,11 +57,14 @@ export interface AdCreative {
   media?: AdImageMedia | AdVideoMedia;
 }
 
-const HOUSE_HREF = 'https://fair-measure.com/';
-const HOUSE_CTA = 'fair-measure.com';
-/** Bundled house spot with AAC audio — loops for the break length. */
+/** Matches the print poster CTA — free to browse, free to start. */
+const HOUSE_HREF = 'https://fair-measure.com/login';
+const HOUSE_CTA = 'Scan to sign in';
+/** Bundled house spot with AAC audio — plays once for the break. */
 const HOUSE_VIDEO = 'assets/landing/hero-loop.mp4';
 const HOUSE_POSTER = 'assets/landing/hero.jpg';
+/** Print / share poster art — used as the video poster frame. */
+const MARKETING_POSTER = 'assets/marketing/fair-measure-poster.jpg';
 /** Home scene with family audio — used only on Kids boards. */
 const FAMILY_VIDEO = 'assets/landing/family-loop.mp4';
 const FAMILY_POSTER = 'assets/landing/family-poster.jpg';
@@ -87,8 +90,8 @@ function familyVideo(): AdVideoMedia {
 }
 
 /**
- * Rotating Fair Measure house ads. Each public competition open picks the next
- * one. Swap `media.src` for a real advertiser spot when ready.
+ * Rotating Fair Measure house ads — copy and CTAs match the marketing poster.
+ * Each public competition open picks the next one.
  */
 export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
   {
@@ -96,65 +99,78 @@ export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
     label: 'Advertisement',
     sponsor: 'Fair Measure',
     theme: 'teal',
-    title: 'Every point, counted in the open.',
+    title: 'Build any competition you can describe — then run it.',
     message:
-      'Custom scoring, live results, league tables and a feed. Build any competition you can describe — then run it.',
-    highlights: ['Live results', 'League tables', 'Your own rules'],
+      'Custom scoring, live results, league tables and a feed to share every moment. Free to browse. Free to start.',
+    highlights: ['Your rules', 'Live results', 'Share the feed'],
     href: HOUSE_HREF,
     ctaLabel: HOUSE_CTA,
-    media: houseVideo('assets/landing/hero.jpg'),
+    media: houseVideo(MARKETING_POSTER),
   },
   {
-    id: 'fair-measure-build',
+    id: 'fair-measure-competitions',
     label: 'Advertisement',
     sponsor: 'Fair Measure',
     theme: 'sky',
-    title: 'Build the league you already run.',
+    title: 'Run your own competitions.',
     message:
-      'From school derbies to club cups — set the structure once, invite the people who matter, and keep every result in one place.',
-    highlights: ['Any format', 'Invite-only or public', 'Mobile ready'],
+      'Leagues, cups and points boards with the scoring rules you choose. Free for community leagues.',
+    highlights: ['Leagues & cups', 'Custom scoring', 'Community free'],
     href: HOUSE_HREF,
     ctaLabel: HOUSE_CTA,
     media: houseVideo('assets/landing/moment-touchline.jpg'),
   },
   {
-    id: 'fair-measure-live',
-    label: 'Advertisement',
-    sponsor: 'Fair Measure',
-    theme: 'forest',
-    title: 'Standings that move with the match.',
-    message:
-      'Scores land. Tables shift. The feed catches up. Spectators and players see the same numbers at the same time.',
-    highlights: ['Live tables', 'Match feed', 'Shared truth'],
-    href: HOUSE_HREF,
-    ctaLabel: HOUSE_CTA,
-    media: houseVideo('assets/landing/moment-rugby.jpg'),
-  },
-  {
-    id: 'fair-measure-rules',
+    id: 'fair-measure-workplace',
     label: 'Advertisement',
     sponsor: 'Fair Measure',
     theme: 'charcoal',
-    title: 'Score your way. Keep it fair.',
+    title: 'Workplace KPI challenges.',
     message:
-      'Named milestones, custom categories, voting when you need it. Your rules stay visible so nobody argues the sheet.',
-    highlights: ['Custom points', 'Milestones', 'Clear audit'],
+      'Staff KPI scoring and the Clean & Proud challenge, with points, milestones and badges to aim for.',
+    highlights: ['Staff KPIs', 'Clean & Proud', 'Milestones'],
     href: HOUSE_HREF,
     ctaLabel: HOUSE_CTA,
     media: houseVideo('assets/landing/moment-office.jpg'),
   },
   {
-    id: 'fair-measure-community',
+    id: 'fair-measure-scouting',
+    label: 'Advertisement',
+    sponsor: 'Fair Measure',
+    theme: 'forest',
+    title: 'Scouting profiles.',
+    message:
+      'Talent profiles, ratings, shortlists and scout requests, with guardian consent for players under 18.',
+    highlights: ['Profiles', 'Shortlists', 'Guardian consent'],
+    href: HOUSE_HREF,
+    ctaLabel: HOUSE_CTA,
+    media: houseVideo('assets/landing/moment-rugby.jpg'),
+  },
+  {
+    id: 'fair-measure-football',
     label: 'Advertisement',
     sponsor: 'Fair Measure',
     theme: 'amber',
-    title: 'One home for every competition.',
+    title: 'Football updates.',
     message:
-      'Discover public leagues, follow the ones you care about, and bring sponsors into the room without losing the sport.',
-    highlights: ['Public comps', 'Sponsors', 'One brand'],
+      'Betway Premiership, Premier League and leagues across Africa and the world: fixtures, scores and tables.',
+    highlights: ['Fixtures', 'Live scores', 'Tables'],
     href: HOUSE_HREF,
     ctaLabel: HOUSE_CTA,
     media: houseVideo('assets/landing/moment-fans.jpg'),
+  },
+  {
+    id: 'fair-measure-live',
+    label: 'Advertisement',
+    sponsor: 'Fair Measure',
+    theme: 'teal',
+    title: 'Live results & feed.',
+    message:
+      'Follow leagues and clubs for kick-off, goal and full-time updates, plus photos and the conversation.',
+    highlights: ['Kick-off', 'Goals', 'Full-time feed'],
+    href: HOUSE_HREF,
+    ctaLabel: HOUSE_CTA,
+    media: houseVideo(HOUSE_POSTER),
   },
 ];
 
@@ -263,10 +279,10 @@ export const HOUSE_KIDS_ADS: Readonly<Record<KidsAdBand, readonly AdCreative[]>>
       label: 'Advertisement',
       sponsor: 'Fair Measure Kids',
       theme: 'forest',
-      title: 'A family board for growth, not a league table.',
+      title: 'Fair Measure Kids.',
       message:
-        'Children tick measures, parents approve, points become rewards. Every child grows on their own wheel.',
-      highlights: ['Private by default', 'PIN child mode', 'Growth first'],
+        'Family boards for chores, school, sport and character. Kids tick, parents approve, points become rewards.',
+      highlights: ['Family boards', 'Parent approve', 'Rewards'],
       href: HOUSE_HREF,
       ctaLabel: HOUSE_CTA,
       media: familyVideo(),

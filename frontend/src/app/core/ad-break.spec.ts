@@ -23,10 +23,12 @@ describe('competition ad creative', () => {
     expect(creative.sponsor).toBe('Fair Measure');
     expect(adFollowsMedia(creative)).toBeTrue();
     expect(creative.durationSeconds).toBeUndefined();
-    expect(creative.href).toBe('https://fair-measure.com/');
+    expect(creative.href).toBe('https://fair-measure.com/login');
+    expect(creative.ctaLabel).toBe('Scan to sign in');
+    expect(creative.title).toContain('Build any competition');
   });
 
-  it('rotates through a variety of Fair Measure placeholders', () => {
+  it('rotates through poster-aligned Fair Measure house ads', () => {
     expect(HOUSE_COMPETITION_ADS.length).toBeGreaterThan(1);
     expect(HOUSE_COMPETITION_AD).toEqual(HOUSE_COMPETITION_ADS[0]);
 
@@ -38,6 +40,8 @@ describe('competition ad creative', () => {
       expect(ad.sponsor).toBe('Fair Measure');
       expect(ad.label).toBe('Advertisement');
       expect(ad.theme).toBeTruthy();
+      expect(ad.href).toBe('https://fair-measure.com/login');
+      expect(ad.ctaLabel).toBe('Scan to sign in');
       expect(ad.media?.type).toBe('video');
       expect(adFollowsMedia(ad)).toBeTrue();
       if (ad.media?.type === 'video') {
@@ -46,6 +50,9 @@ describe('competition ad creative', () => {
         expect(ad.media.loop).toBeFalse();
       }
     }
+    expect(HOUSE_COMPETITION_ADS[0].media?.type === 'video' && HOUSE_COMPETITION_ADS[0].media.poster).toContain(
+      'fair-measure-poster.jpg',
+    );
   });
 
   it('falls back when a creative has no usable duration', () => {

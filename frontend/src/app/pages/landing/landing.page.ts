@@ -21,9 +21,11 @@ import {
   HeroMediaComponent,
   LandingMomentsComponent,
   StoryTilesComponent,
+  type Story,
 } from './landing-media.component';
 import { LandingEnquiryComponent } from './landing-enquiry.component';
 import { LegalFooterComponent } from '../../shared/legal-footer.component';
+import { PromoPosterComponent } from '../../shared/promo-poster.component';
 import { SponsorShowcaseComponent } from './sponsor-showcase.component';
 import {
   CompetitionStripComponent,
@@ -46,6 +48,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
     SponsorShowcaseComponent,
     LandingEnquiryComponent,
     LegalFooterComponent,
+    PromoPosterComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'ion-page' },
@@ -65,6 +68,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             <button type="button" (click)="scrollTo('corporate')">Corporate</button>
             <button type="button" (click)="scrollTo('government')">Government</button>
             <button type="button" (click)="scrollTo('happening')">Discover</button>
+            <button type="button" (click)="scrollTo('poster')">Poster</button>
           </nav>
           <div class="auth">
             @if (auth.isAuthenticated()) {
@@ -86,7 +90,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
         />
 
         <section class="hero" id="top">
-          <fm-hero-media (engage)="promptLogin()" />
+          <fm-hero-media (engage)="openThemed('sport')" />
           <div class="hero-copy">
             <h1>Build any competition you can describe — then run it.</h1>
             <p>
@@ -111,14 +115,14 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
           }
         </section>
 
-        <fm-landing-moments (engage)="promptLogin()" />
+        <fm-landing-moments (engage)="openMoment($event)" />
 
         <section class="family-offer" id="kids">
           <div class="family-stage">
             <fm-hero-media
               [poster]="familyPoster"
               [clipSrc]="familyClipSrc"
-              [shade]="false"
+              (engage)="openThemed('kids')"
             />
           </div>
           <div class="family-copy">
@@ -512,7 +516,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             <fm-sponsor-showcase
               label="Commercial"
               [sponsors]="bannerSlides()"
-              (open)="openPlacement($event)"
+              (open)="openThemed('sport')"
             />
           </section>
         }
@@ -524,12 +528,12 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             Reserved commercial space for companies: staff competitions, naming rights, kit and
             live boards. Slots are managed in admin so a campaign can go live without a release.
           </p>
-          <fm-story-tiles [stories]="corporateStories" (engage)="promptLogin()" />
+          <fm-story-tiles [stories]="corporateStories" (engage)="openStory($event)" />
           <fm-sponsor-showcase
             class="offers"
             label="Corporate offers"
             [sponsors]="corporateSlides()"
-            (open)="openPlacement($event)"
+            (open)="openThemed('workplace')"
           />
         </section>
 
@@ -540,19 +544,19 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             Public-sector competitions stay readable without an account. Departments and
             federations get a named programme on this page and a route to partner.
           </p>
-          <fm-story-tiles [stories]="governmentStories" (engage)="promptLogin()" />
+          <fm-story-tiles [stories]="governmentStories" (engage)="openStory($event)" />
           <fm-sponsor-showcase
             class="offers"
             label="Government offers"
             [sponsors]="governmentSlides()"
-            (open)="openPlacement($event)"
+            (open)="openThemed('cleanup')"
           />
         </section>
 
         <section class="sponsors" id="sponsors">
           <p class="eyebrow">Sponsors</p>
           <h2>Partners on the pitch, the feed, and at work</h2>
-          <fm-sponsor-showcase [sponsors]="logos()" (open)="openPlacement($event)" />
+          <fm-sponsor-showcase [sponsors]="logos()" (open)="openThemed('sport')" />
           <button type="button" class="text become" (click)="scrollTo('enquire')">
             Become a sponsor or partner →
           </button>
@@ -566,7 +570,12 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
               A live preview of public updates — scores, tables and the conversation — without
               creating an account.
             </p>
-            <button type="button" class="phone" (click)="promptLogin()" aria-label="Sign in to open the feed">
+            <button
+              type="button"
+              class="phone"
+              (click)="openFeedPreview()"
+              aria-label="Sign in to open this competition"
+            >
               <div class="phone-bar">Fair Measure</div>
               <article class="feed-item photo">
                 <img src="assets/landing/moment-rugby.jpg" alt="" loading="lazy" width="900" height="675" />
@@ -608,6 +617,14 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
               </ul>
             }
           </div>
+        </section>
+
+        <section class="poster" id="poster">
+          <fm-promo-poster
+            eyebrow="Print & share"
+            heading="Take Fair Measure offline"
+            lede="The clubhouse poster with competitions, workplace KPIs, scouting, football, Kids and live results — plus a QR to sign in."
+          />
         </section>
 
         <section id="enquire">
@@ -709,6 +726,17 @@ export class LandingPage {
       });
       this.startDemo(pending);
     }
+    if (this.route.snapshot.queryParamMap.get('focus') === 'poster') {
+      queueMicrotask(() => {
+        this.scrollTo('poster');
+        void this.router.navigate([], {
+          relativeTo: this.route,
+          queryParams: { focus: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      });
+    }
   }
 
   stripe(index: number): string {
@@ -723,7 +751,7 @@ export class LandingPage {
     void this.router.navigateByUrl(path, { replaceUrl: path === '/login' || path === '/register' });
   }
 
-  /** Decorative images and teasers: sign in, or go to leagues when already signed in. */
+  /** Sign in first when needed, then open this in-app path (usually a competition). */
   promptLogin(next = '/tabs/competitions'): void {
     if (this.auth.isAuthenticated()) {
       void this.router.navigateByUrl(next);
@@ -736,12 +764,82 @@ export class LandingPage {
   }
 
   openLeadCompetition(): void {
-    const lead = this.competitions()[0];
-    if (lead) {
-      this.openCompetition(lead.id);
+    this.openThemed('sport');
+  }
+
+  openFeedPreview(): void {
+    const fromPost = this.previewPosts().find((post) => post.competition)?.competition;
+    if (fromPost) {
+      this.openCompetition(fromPost);
       return;
     }
-    this.promptLogin();
+    this.openThemed('sport');
+  }
+
+  openStory(story: Story): void {
+    const hay = `${story.tag} ${story.title} ${story.body}`.toLowerCase();
+    if (/kid|family|chore/.test(hay)) {
+      this.openThemed('kids');
+      return;
+    }
+    if (/kpi|workplace|office|staff|merchandise|kit/.test(hay)) {
+      this.openThemed('workplace');
+      return;
+    }
+    if (/clean|school|neighbourhood|recycling|ward|municipal|provincial/.test(hay)) {
+      this.openThemed('cleanup');
+      return;
+    }
+    this.openThemed('sport');
+  }
+
+  openMoment(placement: MarketingPlacement): void {
+    const hay = `${placement.tagline} ${placement.name} ${placement.body}`.toLowerCase();
+    if (/workplace|office/.test(hay)) {
+      this.openThemed('workplace');
+      return;
+    }
+    if (/community|clean|school/.test(hay)) {
+      this.openThemed('cleanup');
+      return;
+    }
+    this.openThemed('sport');
+  }
+
+  /**
+   * Prefer a matching public competition on the landing strip; otherwise start the
+   * matching one-hour demo (or create flow) after sign-in.
+   */
+  openThemed(theme: 'sport' | 'kids' | 'workplace' | 'cleanup'): void {
+    const match = this.pickCompetition(theme);
+    if (match) {
+      this.openCompetition(match.id);
+      return;
+    }
+    const fallback: Record<typeof theme, string> = {
+      sport: '/?demo=soccer',
+      kids: '/?demo=kids',
+      workplace: '/?demo=custom_points',
+      cleanup: '/tabs/competitions/new?preset=clean_and_proud&entry=landing',
+    };
+    this.promptLogin(fallback[theme]);
+  }
+
+  private pickCompetition(theme: 'sport' | 'kids' | 'workplace' | 'cleanup'): Competition | null {
+    const rows = this.competitions();
+    if (!rows.length) return null;
+    const needles: Record<typeof theme, string[]> = {
+      sport: ['soccer', 'football', 'rugby', 'netball', 'cricket', 'hockey', 'sport'],
+      kids: ['kids', 'family', 'child'],
+      workplace: ['workplace', 'kpi', 'staff', 'office'],
+      cleanup: ['clean', 'proud', 'cleanup', 'school'],
+    };
+    const hit = rows.find((row) => {
+      const preset = String(row.settings_json?.['preset'] ?? '');
+      const hay = `${row.sport} ${row.name} ${preset}`.toLowerCase();
+      return needles[theme].some((needle) => hay.includes(needle));
+    });
+    return hit ?? (theme === 'sport' ? rows[0] : null);
   }
 
   startCompetition(): void {
@@ -789,18 +887,7 @@ export class LandingPage {
   }
 
   openCompetition(id: string): void {
-    void this.router.navigateByUrl(`/tabs/competitions/${id}`);
-  }
-
-  openPlacement(placement: MarketingPlacement): void {
-    if (placement.cta_url) {
-      window.open(placement.cta_url, '_blank', 'noopener');
-      return;
-    }
-    const audience = placement.audience === 'government' ? 'government' : 'corporate';
-    void this.router.navigate(['/partnerships'], {
-      queryParams: { audience, placement: placement.id },
-    });
+    this.promptLogin(`/tabs/competitions/${id}`);
   }
 
   scrollTo(id: string): void {
