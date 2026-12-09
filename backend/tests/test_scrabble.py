@@ -91,14 +91,44 @@ def test_end_game_rack_adjustment():
     assert by_side["bo"]["tiles_out"] == 12
 
 
-def _match(api):
-    created = api.post(
-        "/api/v1/competitions",
-        {"name": "Club night", "preset": "scrabble", "format": "league"},
-        format="json",
+def _match(api, user):
+    """Head-to-head fixture board for tile-move API tests (not the league preset)."""
+
+    from apps.competitions.models import Membership, ScoringCategory
+    from apps.core.permissions import Role
+
+    competition = Competition.objects.create(
+        name="Club night",
+        owner=user,
+        sport="scrabble",
+        format=Competition.Format.LEAGUE,
+        status=Competition.Status.ACTIVE,
+        settings_json={
+            "preset": "custom",
+            "tile_set": "english",
+            "table_mode": "head_to_head",
+            "contest_type": "head_to_head",
+            "scoring_basis": "results",
+            "participant_type": "individual",
+        },
     )
-    assert created.status_code == 201, created.data
-    competition = Competition.objects.get(pk=created.data["id"])
+    Membership.objects.create(competition=competition, user=user, role=Role.OWNER)
+    for index, (code, name, points) in enumerate(
+        [
+            ("turn", "Turn", 1),
+            ("bingo", "Bingo", 50),
+            ("unplayed", "Unplayed tiles", -1),
+            ("tiles-out", "Tiles added", 1),
+        ]
+    ):
+        ScoringCategory.objects.create(
+            competition=competition,
+            code=code,
+            name=name,
+            points=points,
+            affects_score=True,
+            display_order=index,
+        )
     people = [
         Participant.objects.create(competition=competition, name=name, kind="individual")
         for name in ("Ada", "Bo")
@@ -117,8 +147,8 @@ def _url(fixture, tail=""):
     return f"/api/v1/competitions/{fixture.competition_id}/fixtures/{fixture.id}/scrabble{tail}"
 
 
-def test_server_recomputes_the_move_and_rejects_a_ninth_new_tile(api):
-    fixture, sides = _match(api)
+def test_server_recomputes_the_move_and_rejects_a_ninth_new_tile(api, user):
+    fixture, sides = _match(api, user)
     body = {
         "side": str(sides[0].id),
         "type": "play",
@@ -142,8 +172,8 @@ def test_server_recomputes_the_move_and_rejects_a_ninth_new_tile(api):
     assert "7" in str(too_many.data)
 
 
-def test_pass_and_lost_challenge_are_zero_and_racks_close_the_game(api):
-    fixture, sides = _match(api)
+def test_pass_and_lost_challenge_are_zero_and_racks_close_the_game(api, user):
+    fixture, sides = _match(api, user)
     api.post(
         _url(fixture, "/moves"),
         {"side": str(sides[0].id), "type": "play", "words": [_word("CAT")]},

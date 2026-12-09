@@ -27,12 +27,14 @@ import {
   votesPerMember,
   votingVisibility,
 } from '../../core/models';
+import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component';
 
 @Component({
   selector: 'fm-competition-score',
   standalone: true,
   imports: [BackHrefPipe, IonBackButton, CelebrateOverlayComponent,
     FormsModule,
+    ScrabbleWordsScorerComponent,
     IonHeader,
     IonToolbar,
     IonTitle,
@@ -273,7 +275,49 @@ import {
           }
         }
 
-        @if (canScoreAdmin()) {
+        @if (canScoreAdmin() && isScrabbleWordsBoard()) {
+          <h3 class="fm-section-title">Word play</h3>
+          @if (comp.participants.length === 0) {
+            <ion-note class="footnote">Add entrants in setup, then submit words here.</ion-note>
+          } @else {
+            <fm-scrabble-words-scorer
+              [competitionId]="comp.id"
+              [participants]="comp.participants"
+              [dictionary]="scrabbleDictionary()"
+              (recorded)="onWordRecorded()"
+            />
+          }
+
+          <h3 class="fm-section-title">Recent entries</h3>
+          @if (entries().length === 0) {
+            <ion-note class="footnote">Nothing logged yet.</ion-note>
+          } @else {
+            <ion-list inset="true">
+              @for (entry of entries(); track entry.id) {
+                <ion-item>
+                  <div class="entry">
+                    <strong>{{ entry.participant_name }} · {{ entry.criterion }}</strong>
+                    <p>{{ trim(entry.awarded) }} pts from {{ trim(entry.quantity) }}</p>
+                    @if (entry.note) {
+                      <p>{{ entry.note }}</p>
+                    }
+                  </div>
+                  <ion-button
+                    slot="end"
+                    fill="clear"
+                    color="danger"
+                    size="small"
+                    [disabled]="busy()"
+                    (click)="confirmDelete(entry)"
+                    [attr.aria-label]="'Delete ' + entry.criterion + ' for ' + entry.participant_name"
+                  >
+                    <ion-icon slot="icon-only" name="trash-outline" aria-hidden="true" />
+                  </ion-button>
+                </ion-item>
+              }
+            </ion-list>
+          }
+        } @else if (canScoreAdmin()) {
         <h3 class="fm-section-title">{{ votingOn() ? 'Admin award' : 'Record a score' }}</h3>
         <p class="hint">
           {{
@@ -619,6 +663,22 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
     if (this.voteCountTable()) return false;
     const role = this.competition()?.my_role;
     return role === 'owner' || role === 'admin' || role === 'scorer';
+  }
+
+  isScrabbleWordsBoard(): boolean {
+    const preset = String(this.competition()?.settings_json?.['preset'] ?? '');
+    return preset === 'scrabble' || preset === 'scrabble_words';
+  }
+
+  scrabbleDictionary(): string {
+    const value = String(this.competition()?.settings_json?.['scrabble_dictionary'] ?? 'csw')
+      .trim()
+      .toLowerCase();
+    return value === 'twl' ? 'twl' : 'csw';
+  }
+
+  onWordRecorded(): void {
+    this.load();
   }
 
   selectedCategory() {

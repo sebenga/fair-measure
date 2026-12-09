@@ -278,7 +278,11 @@ class CompetitionViewSet(viewsets.ModelViewSet):
 
         counts = preset_usage_counts()
         rows = []
+        from .presets import HIDDEN_PRESETS
+
         for key, preset in PRESETS.items():
+            if key in HIDDEN_PRESETS:
+                continue
             if not sport_is_live(key):
                 continue
             row = public_preset(key, preset)

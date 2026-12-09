@@ -1174,6 +1174,9 @@ export interface Preset {
   league_points?: Record<string, number>;
   table_bonus?: TableBonus;
   tile_set?: string;
+  /** Scrabble word challenge: csw or twl. */
+  scrabble_dictionary?: string;
+  dictionaries?: Array<{ key: string; label: string }>;
 }
 
 export interface TeamSheet {

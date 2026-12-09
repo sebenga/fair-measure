@@ -1397,6 +1397,10 @@ export class FixtureDetailPage implements OnInit, OnDestroy {
 
   wordScorer(): boolean {
     const settings = this.competition()?.settings_json ?? {};
+    // League Scrabble is points accumulation on the score page, not fixture word entry.
+    if (settings['table_mode'] === 'points' || settings['contest_type'] === 'accumulation') {
+      return false;
+    }
     return !!settings['tile_set'] || settings['preset'] === 'scrabble';
   }
 

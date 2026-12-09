@@ -2135,6 +2135,11 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
             validated_data["sport"] = PRESETS[preset_key]["sport"]
         if preset_key and not validated_data.get("format"):
             validated_data["format"] = PRESETS[preset_key]["format"]
+        # Scrabble (and other league-only presets) always create as a league.
+        if preset_key in PRESETS:
+            allowed = list(PRESETS[preset_key].get("formats_allowed") or [])
+            if allowed == ["league"]:
+                validated_data["format"] = "league"
 
         competition = Competition.objects.create(owner=user, **validated_data)
         Membership.objects.create(competition=competition, user=user, role=Role.OWNER)

@@ -778,6 +778,25 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
               }
             </p>
 
+            @if (isScrabbleWordsBoard()) {
+              <ion-list inset="true">
+                <ion-item>
+                  <ion-select
+                    label="Dictionary"
+                    labelPlacement="stacked"
+                    interface="popover"
+                    [value]="scrabbleDictionary()"
+                    [disabled]="busy()"
+                    (ionChange)="setScrabbleDictionary($any($event.detail.value))"
+                  >
+                    <ion-select-option value="csw">CSW (Collins)</ion-select-option>
+                    <ion-select-option value="twl">TWL (NASPA)</ion-select-option>
+                  </ion-select>
+                </ion-item>
+              </ion-list>
+              <p class="hint">Submitted words are checked against this list before points are added.</p>
+            }
+
             @if (!scoringLocked() && canManageMeasureGroups()) {
               <div class="measure-groups-panel">
                 <div class="measure-groups-toggle">
@@ -2503,6 +2522,24 @@ export class CompetitionSetupPage implements OnInit {
     const competition = this.competition();
     return competition ? isScoringLocked(competition) : false;
   });
+
+  isScrabbleWordsBoard(): boolean {
+    const preset = String(this.competition()?.settings_json?.['preset'] ?? '');
+    return preset === 'scrabble' || preset === 'scrabble_words';
+  }
+
+  scrabbleDictionary(): string {
+    const value = String(this.competition()?.settings_json?.['scrabble_dictionary'] ?? 'csw')
+      .trim()
+      .toLowerCase();
+    return value === 'twl' ? 'twl' : 'csw';
+  }
+
+  setScrabbleDictionary(value: string): void {
+    const next = value === 'twl' ? 'twl' : 'csw';
+    if (next === this.scrabbleDictionary()) return;
+    this.patchScoringSettings({ scrabble_dictionary: next }, `Dictionary set to ${next.toUpperCase()}.`);
+  }
 
   private patchScoringSettings(
     patch: Record<string, unknown>,

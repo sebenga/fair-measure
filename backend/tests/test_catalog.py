@@ -604,27 +604,50 @@ def test_chess_sonneborn_and_armageddon(api):
     assert _outcome(decided, "Home") == "win"
 
 
-def test_scrabble_spread(api):
-    competition, p = _open(api, "scrabble", ["Ada", "Bo", "Cy", "Dee"])
-    match = _play(
-        competition,
-        [
-            (p["Ada"], [("turn", 40, 0), ("bingo", 1, 0), ("tiles-out", 8, 0)]),
-            (p["Bo"], [("turn", 55, 0), ("unplayed", 12, 0)]),
-        ],
-    )
-    assert _score(match, "Ada") == Decimal("98")
-    assert _score(match, "Bo") == Decimal("43")
-    assert _outcome(match, "Ada") == "win"
-    _play(competition, [(p["Cy"], [("turn", 80, 0)]), (p["Dee"], [("turn", 70, 0)])])
-    rows = _table(competition)
-    assert rows["Ada"].points == rows["Cy"].points == Decimal("3")
-    assert rows["Ada"].score_difference > rows["Cy"].score_difference
-    assert _order(competition).index("Ada") < _order(competition).index("Cy")
+def test_scrabble_is_league_points_accumulation(api):
+    competition, p = _open(api, "scrabble", ["Ada", "Bo", "Cy"])
+    assert competition.settings_json.get("table_mode") == "points"
+    assert competition.settings_json.get("contest_type") == "accumulation"
+    assert competition.settings_json.get("formats_allowed") == ["league"]
+    assert competition.format == Competition.Format.LEAGUE
 
-    knockout, k = _open(api, "scrabble", ["Home", "Away"], fmt="knockout")
-    pending = _play(knockout, [(k["Home"], [("turn", 50, 0)]), (k["Away"], [("turn", 50, 0)])])
-    assert _outcome(pending, "Home") == "pending"
+    from apps.fixtures.services import award_criterion
+
+    category = competition.scoring_categories.get(code="turn")
+    award_criterion(
+        competition=competition,
+        participant=p["Ada"],
+        category=category,
+        quantity=Decimal("96"),
+        note="QUIZ",
+        user=competition.owner,
+    )
+    award_criterion(
+        competition=competition,
+        participant=p["Bo"],
+        category=category,
+        quantity=Decimal("40"),
+        note="CAT",
+        user=competition.owner,
+    )
+    rows = _table(competition)
+    assert rows["Ada"].points == Decimal("96")
+    assert rows["Bo"].points == Decimal("40")
+    assert rows["Cy"].points == Decimal("0")
+    assert _order(competition)[0] == "Ada"
+
+    blocked = api.post(
+        "/api/v1/competitions",
+        {"name": "Cup", "preset": "scrabble", "format": "knockout"},
+        format="json",
+    )
+    # League-only preset: create may coerce to league or reject knockout.
+    if blocked.status_code == 201:
+        cup = Competition.objects.get(pk=blocked.data["id"])
+        assert cup.format == Competition.Format.LEAGUE
+        assert cup.settings_json.get("formats_allowed") == ["league"]
+    else:
+        assert blocked.status_code == 400
 
 
 def test_backgammon_cube_and_target(api):

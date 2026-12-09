@@ -522,6 +522,26 @@ function presetKind(preset: Preset): PresetKind {
                     Officials confirm each result. These rules cannot be edited.
                   </p>
                 }
+                @if (isScrabbleWordsPreset()) {
+                  <ion-list inset="true">
+                    <ion-item>
+                      <ion-select
+                        label="Dictionary"
+                        labelPlacement="stacked"
+                        interface="popover"
+                        [value]="scrabbleDictionary()"
+                        (ionChange)="scrabbleDictionary.set($any($event.detail.value))"
+                      >
+                        @for (row of scrabbleDictionaries(); track row.key) {
+                          <ion-select-option [value]="row.key">{{ row.label }}</ion-select-option>
+                        }
+                      </ion-select>
+                    </ion-item>
+                  </ion-list>
+                  <p class="hint">
+                    Words are checked against this list when players submit plays. You can change it later in setup.
+                  </p>
+                }
                 <div class="scoring-list">
                   @for (row of scoringDrafts(); track row.key) {
                   <div class="score-row locked fm-card">
@@ -1779,6 +1799,7 @@ export class CompetitionCreatePage implements OnInit {
 
   readonly presets = signal<Preset[]>([]);
   readonly selectedPreset = signal<string>('custom');
+  readonly scrabbleDictionary = signal<'csw' | 'twl'>('csw');
   readonly scoringDrafts = signal<ScoringDraft[]>([this.blankDraft()]);
   readonly step = signal<StepKey>('sport');
   readonly saving = signal(false);
@@ -2176,6 +2197,19 @@ export class CompetitionCreatePage implements OnInit {
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
+  isScrabbleWordsPreset(): boolean {
+    return this.selectedPreset() === 'scrabble' || this.selectedPreset() === 'scrabble_words';
+  }
+
+  scrabbleDictionaries(): Array<{ key: string; label: string }> {
+    const fromPreset = this.activePreset()?.dictionaries;
+    if (fromPreset?.length) return fromPreset;
+    return [
+      { key: 'csw', label: 'CSW (Collins)' },
+      { key: 'twl', label: 'TWL (NASPA)' },
+    ];
+  }
+
   selectPreset(key: string): void {
     this.selectedPreset.set(key);
     const preset = this.presets().find((candidate) => candidate.key === key);
@@ -2194,6 +2228,10 @@ export class CompetitionCreatePage implements OnInit {
       this.scoringBasis.set('criteria');
       this.form.controls.format.setValue('freeform');
       this.form.controls.match_weekdays.setValue([]);
+    } else if (key === 'scrabble' || key === 'scrabble_words') {
+      this.scoringBasis.set('criteria');
+      this.form.controls.format.setValue('league');
+      this.form.controls.match_weekdays.setValue([]);
     } else {
       this.ensureCompatibleFormat();
     }
@@ -2207,6 +2245,8 @@ export class CompetitionCreatePage implements OnInit {
     if (key === 'clean_and_proud' && !this.form.controls.name.value?.trim()) {
       this.form.controls.name.setValue('Clean & Proud Challenge');
     }
+    const dict = String(preset?.scrabble_dictionary || 'csw').toLowerCase();
+    this.scrabbleDictionary.set(dict === 'twl' ? 'twl' : 'csw');
     // Workplace KPI: name stays empty until the organiser enters one (required).
     this.resetMeasureGroupsForPreset(key, preset?.measure_groups);
   }
@@ -2432,6 +2472,9 @@ export class CompetitionCreatePage implements OnInit {
   lockedStructureHint(): string {
     const preset = this.activePreset();
     if (!preset) return '';
+    if (this.isScrabbleWordsPreset()) {
+      return 'League only. Players do not play fixtures — each submitted word’s Scrabble score is added to that player’s points on the table. Highest total ranks first.';
+    }
     if (preset.table_mode === 'points') {
       const order = preset.accumulation_ranking === 'lowest_first' ? 'lowest total first' : 'highest first';
       return `Entrants do not play each other. The table ranks by points accumulated from the scoring rules above, ${order}.`;
@@ -2698,8 +2741,8 @@ export class CompetitionCreatePage implements OnInit {
   }
 
   private ensureCompatibleFormat(): void {
-    const allowed = new Set(this.formats.map((option) => option.value));
-    if (!allowed.has(this.form.controls.format.value)) {
+    const allowed = new Set(this.formatChoices().map((option) => option.value));
+    if (!allowed.size || !allowed.has(this.form.controls.format.value)) {
       this.form.controls.format.setValue('league');
     }
   }
@@ -3004,6 +3047,9 @@ export class CompetitionCreatePage implements OnInit {
         settingsJson['voting_open_to'] = raw.is_private ? 'members' : this.votingOpenTo();
       }
     }
+    if (preset === 'scrabble' || preset === 'scrabble_words') {
+      settingsJson['scrabble_dictionary'] = this.scrabbleDictionary();
+    }
     if (this.playoffsAfterLeague()) {
       settingsJson['playoffs_after_league'] = true;
     }
@@ -3023,14 +3069,17 @@ export class CompetitionCreatePage implements OnInit {
       }
     }
 
+    const createFormat =
+      preset === 'scrabble' || preset === 'scrabble_words' ? 'league' : raw.format;
+
     this.api
       .createCompetition({
         name: raw.name.trim(),
         entry_point: sessionStorage.getItem(ENTRY_POINT_KEY) || 'direct',
         description: raw.description.trim(),
         sport: raw.sport.trim(),
-        format: raw.format,
-        ...(raw.format === 'league_knockout'
+        format: createFormat,
+        ...(createFormat === 'league_knockout'
           ? {
               cup_every_league_rounds: Number(raw.cup_every_league_rounds) || 3,
               cups: this.normalizedCups(),

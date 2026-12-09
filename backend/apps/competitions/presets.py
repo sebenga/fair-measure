@@ -341,6 +341,10 @@ for _key, _rows in STAT_SCORE_TYPES.items():
             ],
         }
 
+# Old word-challenge key — same data as scrabble, not offered on create.
+PRESETS["scrabble_words"] = {**PRESETS["scrabble"]}
+HIDDEN_PRESETS = frozenset({"scrabble_words"})
+
 PRESET_CHOICES = [(key, value["label"]) for key, value in PRESETS.items()]
 
 
@@ -576,6 +580,12 @@ def public_preset(key: str, preset: Preset) -> dict:
         "search_aliases": list(preset.get("search_aliases") or []),
         "table_bonus": dict(preset.get("table_bonus") or {}),
         "tile_set": preset.get("tile_set") or "",
+        "scrabble_dictionary": preset.get("scrabble_dictionary") or "",
+        "dictionaries": (
+            [{"key": "csw", "label": "CSW (Collins)"}, {"key": "twl", "label": "TWL (NASPA)"}]
+            if key == "scrabble"
+            else []
+        ),
         **governance(preset),
     }
 
@@ -697,6 +707,7 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
     )
     locked = bool(preset.get("locked", preset_key != "custom"))
     settings = dict(competition.settings_json or {})
+    kept_dictionary = str(settings.get("scrabble_dictionary") or "").strip().lower()
     settings.update(
         {
             "preset": preset_key,
@@ -743,6 +754,9 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
             "variant": preset.get("variant") or "",
             "table_bonus": dict(preset.get("table_bonus") or {}),
             "tile_set": preset.get("tile_set") or "",
+            "scrabble_dictionary": kept_dictionary
+            or str(preset.get("scrabble_dictionary") or "").strip().lower()
+            or "",
             **governance(preset),
             "category_better": {
                 item["key"]: item["better"]
@@ -805,6 +819,11 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
         competition.open_to_scouts = False
     competition.settings_json = settings
     update_fields = ["settings_json", "updated_at"]
+    # League-only presets (e.g. Scrabble word challenge) cannot keep a cup format.
+    allowed_formats = list(preset.get("formats_allowed") or [])
+    if allowed_formats == ["league"] and competition.format != "league":
+        competition.format = "league"
+        update_fields.append("format")
     if preset_key == "kids":
         update_fields.append("open_to_scouts")
     competition.save(update_fields=update_fields)

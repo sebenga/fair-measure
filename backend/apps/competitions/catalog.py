@@ -708,25 +708,44 @@ CATALOG: dict[str, dict] = {
         label="Scrabble",
         icon="extension-puzzle-outline",
         sport="scrabble",
+        family="scrabble",
+        family_label="Scrabble",
+        format="league",
+        contest_type="accumulation",
         participant_type="individual",
+        formats_allowed=["league"],
+        locked=True,
+        lock_when_started=True,
         description=(
-            "Official English tiles. The scorer types each word; letter and word "
-            "premiums and blanks are marked on the tiles. Using all 7 tiles scores "
-            "a 50-point bingo. At the end, unplayed tiles are subtracted from each "
-            "player and added to the player who went out. The higher total wins. A "
-            "draw is possible. A knockout tie is replayed. The table uses points, "
-            "then the spread, then the head-to-head result."
+            "League only. Players submit words anytime; each word’s Scrabble score "
+            "(tile values, blanks, DL/TL, DW/TW, bingo) is added to that player’s "
+            "points on the league table. Choose CSW or TWL. Highest total ranks first."
         ),
+        win_condition="highest_total",
+        accumulation_ranking="highest_first",
         tile_set="english",
-        draw_resolution="replay",
+        scrabble_dictionary="csw",
         score_types=[
-            {"key": "turn", "label": "Turn", "value": 1, "affects_score": True},
-            {"key": "bingo", "label": "Bingo", "value": 50, "affects_score": True},
-            {"key": "unplayed", "label": "Unplayed tiles", "value": -1, "affects_score": True},
-            {"key": "tiles-out", "label": "Tiles added", "value": 1, "affects_score": True},
+            {
+                "key": "turn",
+                "label": "Word play",
+                "value": 1,
+                "affects_score": True,
+                "description": "Points from a submitted word (quantity is the play total).",
+            },
         ],
-        match_structure=[{"unit": "game", "count": 1}],
-        tiebreakers=["points", "score_difference", "head_to_head"],
+        match_structure=[],
+        league_points={"win": 0, "draw": 0, "loss": 0},
+        tiebreakers=["score_for", "recent"],
+        table_mode="points",
+        search_aliases=[
+            "scrabble words",
+            "word challenge",
+            "scrabble points",
+            "tile game",
+            "csw",
+            "twl",
+        ],
     ),
     "backgammon": _sport(
         label="Backgammon",

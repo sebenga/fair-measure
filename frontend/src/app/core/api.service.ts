@@ -795,6 +795,26 @@ export class ApiService {
     );
   }
 
+  previewScrabbleWords(competitionId: string, body: Record<string, unknown>) {
+    return this.http.post<{
+      words: Array<{ text?: string; breakdown: string; total: number }>;
+      bingo: boolean;
+      bingo_bonus: number;
+      total: number;
+      dictionary?: string;
+    }>(`${this.base}/competitions/${competitionId}/scrabble-words/preview`, body);
+  }
+
+  submitScrabbleWords(competitionId: string, body: Record<string, unknown>) {
+    return this.http.post<{
+      id: string;
+      awarded: string;
+      note: string;
+      participant_id: string;
+      preview: { total: number; bingo: boolean };
+    }>(`${this.base}/competitions/${competitionId}/scrabble-words`, body);
+  }
+
   recordScrabbleMove(competitionId: string, fixtureId: string, body: Record<string, unknown>) {
     return this.http.post<ScrabbleBoard>(
       `${this.base}/competitions/${competitionId}/fixtures/${fixtureId}/scrabble/moves`,

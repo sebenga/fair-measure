@@ -56,7 +56,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
 
         <div class="poster-kit">
           <fm-promo-poster
-            compact
+            [compact]="true"
             eyebrow="Print kit"
             heading="Fair Measure poster"
             lede="Share the product story with a printable A4 poster — competitions, KPIs, scouting, football, Kids and live results."
