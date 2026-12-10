@@ -98,6 +98,18 @@ def _index_path() -> Path:
     return Path(settings.SPA_DIR) / "index.html"
 
 
+CANONICAL_SITE_URL = "https://fair-measure.com"
+
+
+def _canonical_website(value: str | None) -> str:
+    """The company record may still hold the retired Render address; never publish that."""
+
+    url = (value or "").strip()
+    if not url or ".onrender.com" in url:
+        return CANONICAL_SITE_URL
+    return url
+
+
 def _organization_json_ld() -> dict:
     """Build Organization schema from the singleton company legal record."""
 
@@ -109,7 +121,7 @@ def _organization_json_ld() -> dict:
         "@context": "https://schema.org",
         "@type": "Organization",
         "name": solo.legal_name or solo.product or "Fair Measure",
-        "url": solo.website or "https://fairmeasure-v2.onrender.com",
+        "url": _canonical_website(solo.website),
     }
     if solo.trading_name:
         payload["alternateName"] = solo.trading_name

@@ -1,12 +1,11 @@
 import { Location, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { arrowBackOutline } from 'ionicons/icons';
 
-import { CompanyLegalService } from '../../core/company-legal.service';
-import { LEGAL_SECTIONS, type LegalPoint, legalPieces } from '../../core/legal';
+import { PRIVACY_EFFECTIVE_DATE, PRIVACY_SECTIONS, privacyPieces } from './privacy-policy';
 import { LegalFooterComponent } from '../../shared/legal-footer.component';
 
 /**
@@ -25,7 +24,7 @@ import { LegalFooterComponent } from '../../shared/legal-footer.component';
         <header class="nav">
           <button type="button" class="brand" (click)="home()">
             <span class="logo" aria-hidden="true"><span></span></span>
-            {{ product() }}
+            Fair Measure
           </button>
           <button type="button" class="back" (click)="back()">
             <ion-icon name="arrow-back-outline" aria-hidden="true" />
@@ -35,55 +34,59 @@ import { LegalFooterComponent } from '../../shared/legal-footer.component';
 
         <section class="head">
           <p class="eyebrow">Privacy</p>
-          <h1>{{ product() }} Privacy Policy</h1>
+          <h1>Fair Measure Privacy Policy</h1>
           <dl>
             <div>
               <dt>Owner</dt>
-              <dd>{{ owner() }}</dd>
+              <dd>Kenneth’s House (Pty) Ltd (Reg. 2026/934018/07)</dd>
             </div>
             <div>
               <dt>Website</dt>
               <dd>
-                <a [href]="website()" target="_blank" rel="noopener">{{ website() }}</a>
+                <a href="https://fair-measure.com" target="_blank" rel="noopener">https://fair-measure.com</a>
               </dd>
             </div>
             <div>
               <dt>Effective</dt>
-              <dd>{{ effective() }}</dd>
+              <dd>{{ effective }}</dd>
             </div>
           </dl>
         </section>
 
         <p class="lede">
-          This page is our Privacy Policy. It covers how we handle personal information, including
-          data from Google Sign-In. Full legal notices are on
-          <a routerLink="/legal">/legal</a>.
+          This Privacy Policy explains how we handle personal information, including data from
+          Google sign-in. Our other legal notices are on the
+          <a routerLink="/legal">Terms and Legal Notice</a> page.
         </p>
 
-        <article class="section" id="privacy">
-          <h2>{{ privacy.title }}</h2>
-          @for (block of privacy.body; track $index) {
-            @if (isList(block)) {
+        @for (section of sections; track section.id) {
+          <article class="section" [id]="section.id">
+            <h2>{{ section.title }}</h2>
+            @for (text of section.paragraphs ?? []; track $index) {
+              <p><ng-container *ngTemplateOutlet="line; context: { $implicit: text }" /></p>
+            }
+            @if (section.items?.length) {
               <ul>
-                @for (point of block; track $index) {
+                @for (item of section.items; track $index) {
                   <li>
-                    @if (point.label) {
-                      <strong>{{ point.label }}:&nbsp;</strong>
+                    @if (item.label) {
+                      <strong>{{ item.label }}:&nbsp;</strong>
                     }
-                    <ng-container *ngTemplateOutlet="line; context: { $implicit: point.text }" />
+                    <ng-container *ngTemplateOutlet="line; context: { $implicit: item.text }" />
                   </li>
                 }
               </ul>
-            } @else {
-              <p><ng-container *ngTemplateOutlet="line; context: { $implicit: block }" /></p>
             }
-          }
-        </article>
+            @for (text of section.after ?? []; track $index) {
+              <p><ng-container *ngTemplateOutlet="line; context: { $implicit: text }" /></p>
+            }
+          </article>
+        }
 
         <ng-template #line let-text
-          >@for (piece of pieces(text); track $index) {@switch (piece.kind) {@case ('blank')
-          {<mark title="To be filled in">{{ piece.value }}</mark>}@case ('link')
-          {<a [href]="piece.value" target="_blank" rel="noopener">{{ piece.value }}</a>}@default
+          >@for (piece of pieces(text); track $index) {@switch (piece.kind) {@case ('link')
+          {<a [href]="piece.value" target="_blank" rel="noopener">{{ piece.value }}</a>}@case ('email')
+          {<a [href]="'mailto:' + piece.value">{{ piece.value }}</a>}@default
           {{{ piece.value }}}}}</ng-template
         >
 
@@ -250,35 +253,16 @@ import { LegalFooterComponent } from '../../shared/legal-footer.component';
 export class PrivacyPage {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
-  private readonly companyLegal = inject(CompanyLegalService);
 
-  readonly privacy = LEGAL_SECTIONS.find((section) => section.id === 'privacy')!;
-  readonly product = computed(() => this.companyLegal.company().product || 'Fair Measure');
-  readonly owner = computed(
-    () =>
-      this.companyLegal.company().legal_name ||
-      this.companyLegal.company().product ||
-      'Fair Measure',
-  );
-  readonly website = computed(
-    () => this.companyLegal.company().website || 'https://fair-measure.com',
-  );
-  readonly effective = computed(() => {
-    const c = this.companyLegal.company();
-    return c.privacy_policy_effective_date || c.terms_effective_date || '—';
-  });
+  readonly sections = PRIVACY_SECTIONS;
+  readonly effective = PRIVACY_EFFECTIVE_DATE;
 
   constructor() {
     addIcons({ arrowBackOutline });
-    this.companyLegal.ensureLoaded();
-  }
-
-  isList(block: string | LegalPoint[]): block is LegalPoint[] {
-    return Array.isArray(block);
   }
 
   pieces(text: string) {
-    return legalPieces(text, this.companyLegal.snapshot());
+    return privacyPieces(text);
   }
 
   home(): void {
