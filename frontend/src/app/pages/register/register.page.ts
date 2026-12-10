@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonSpinner } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { arrowForwardOutline, logoGoogle } from 'ionicons/icons';
@@ -14,7 +14,7 @@ import { AuthShellComponent } from '../login/auth-shell.component';
 @Component({
   selector: 'fm-register',
   standalone: true,
-  imports: [ReactiveFormsModule, IonContent, IonIcon, IonSpinner, AuthShellComponent],
+  imports: [ReactiveFormsModule, IonContent, IonIcon, IonSpinner, AuthShellComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'ion-page' },
   styleUrl: '../login/login.page.scss',
@@ -81,6 +81,12 @@ import { AuthShellComponent } from '../login/auth-shell.component';
           <ion-icon name="logo-google" aria-hidden="true" />
           Continue with Google
         </button>
+        <p class="legal-note">
+          By continuing with Google you agree to our
+          <a routerLink="/privacy">Privacy Policy</a>
+          and
+          <a routerLink="/legal">Terms</a>.
+        </p>
 
         <p class="switch">
           Already have an account?

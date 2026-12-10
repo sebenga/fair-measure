@@ -28,7 +28,7 @@ import { CompanyLegalService } from '../core/company-legal.service';
       <nav aria-label="Legal">
         <a routerLink="/legal">Terms</a>
         <span aria-hidden="true">·</span>
-        <a routerLink="/legal" fragment="privacy">Privacy (POPIA)</a>
+        <a routerLink="/privacy">Privacy (POPIA)</a>
         <span aria-hidden="true">·</span>
         <a routerLink="/legal" fragment="ownership">Legal Notice</a>
         <span aria-hidden="true">·</span>

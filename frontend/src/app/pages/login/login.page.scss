@@ -178,6 +178,21 @@ form {
   font-size: 0.82rem;
 }
 
+.legal-note {
+  margin: 10px 0 0;
+  color: var(--ion-color-medium);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: center;
+
+  a {
+    color: var(--fm-accent, #0f766e);
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
 .switch {
   margin: 22px 0 0;
   text-align: center;

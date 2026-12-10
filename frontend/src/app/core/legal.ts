@@ -60,7 +60,7 @@ export const LEGAL_FALLBACK: CompanyLegal = {
   postal_same_as_physical: true,
   email: '',
   phone: '',
-  website: 'https://fairmeasure-v2.onrender.com',
+  website: 'https://fair-measure.com',
   information_officer_name: '',
   information_officer_email: '',
   privacy_policy_effective_date: null,
@@ -155,15 +155,23 @@ export const LEGAL_SECTIONS: LegalSection[] = [
   },
   {
     id: 'privacy',
-    title: 'Privacy & Data Protection (POPIA, and GDPR where applicable)',
+    title: 'Privacy Policy (POPIA, and GDPR where applicable)',
     body: [
+      'This Privacy Policy explains how {{legalName}} ("{{product}}", "we", "us") processes personal information when you use the Service at {{website}}, including when you sign up or sign in with Google.',
       'We process personal information in accordance with the Protection of Personal Information Act 4 of 2013 (POPIA). Where users in the EU/UK use the Service, we apply the principles of the GDPR / UK GDPR.',
       [
         {
           label: 'What we collect',
-          text: 'account details (name, email), competition data, player profiles and stats, device and usage logs.',
+          text: 'account details (name, email, optional profile photo), competition data, player profiles and stats, device and usage logs needed to run the Service.',
         },
-        { label: 'Why', text: 'to provide the Service, run competitions, secure accounts and improve features.' },
+        {
+          label: 'Google Sign-In',
+          text: 'If you choose "Continue with Google", Google shares with us your Google account email address, name, and profile picture (via OpenID Connect scopes openid, email and profile). We use that data only to create or sign in to your {{product}} account, verify your email when Google marks it verified, and show your name or photo in the app. We do not request Google contacts, Drive, Gmail or other Google data. We do not sell Google user data. You can revoke access at https://myaccount.google.com/permissions.',
+        },
+        {
+          label: 'Why we process data',
+          text: 'to provide the Service, authenticate users, run competitions, secure accounts, communicate about your competitions, and improve features.',
+        },
         {
           label: 'Children',
           text: 'profiles of persons under 18 may only be created with consent of a parent or guardian (POPIA s35). Organisers (schools, clubs) are responsible for obtaining this consent. Match video, AI shirt-number identification and public clips for minors require guardian consent; without it we blur or exclude that player and do not create AI stats for them.',
@@ -174,7 +182,7 @@ export const LEGAL_SECTIONS: LegalSection[] = [
         },
         {
           label: 'Sharing',
-          text: 'only with service providers who host and run the Service (e.g. Render, hosted in Frankfurt, Germany; optional external GPU providers for AI), under appropriate safeguards (POPIA s72 cross-border transfers). We do not sell personal information.',
+          text: 'only with service providers who host and run the Service (e.g. Render, hosted in Frankfurt, Germany; optional external GPU providers for AI; Google for sign-in authentication), under appropriate safeguards (POPIA s72 cross-border transfers). We do not sell personal information.',
         },
         {
           label: 'Your rights',
@@ -186,11 +194,11 @@ export const LEGAL_SECTIONS: LegalSection[] = [
         },
         {
           label: 'Retention',
-          text: 'kept only as long as needed for the purpose or as required by law. Raw match video defaults to 30 days unless configured otherwise.',
+          text: 'kept only as long as needed for the purpose or as required by law. Raw match video defaults to 30 days unless configured otherwise. Google profile fields on your account remain until you delete the account or unlink Google sign-in.',
         },
         {
           label: 'Cookies',
-          text: 'we use essential cookies/local storage for login and settings. [List analytics cookies if any.]',
+          text: 'we use essential cookies and local storage for login sessions and settings. We do not use third-party advertising cookies.',
         },
       ],
       'Contact our Information Officer at {{informationOfficerEmail}} for any privacy request. Privacy policy effective {{privacyPolicyEffectiveDate}}.',

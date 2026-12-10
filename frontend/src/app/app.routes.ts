@@ -26,8 +26,11 @@ export const routes: Routes = [
     path: 'legal',
     loadComponent: () => import('./pages/legal/legal.page').then((m) => m.LegalPage),
   },
+  {
+    path: 'privacy',
+    loadComponent: () => import('./pages/legal/privacy.page').then((m) => m.PrivacyPage),
+  },
   { path: 'terms', redirectTo: 'legal', pathMatch: 'full' },
-  { path: 'privacy', redirectTo: 'legal', pathMatch: 'full' },
 
   {
     path: 'tabs',
