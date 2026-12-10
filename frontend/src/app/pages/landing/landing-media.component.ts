@@ -37,7 +37,7 @@ const MEDIA = 'assets/landing';
         loop
         autoplay
         playsinline
-        preload="auto"
+        preload="metadata"
         [attr.aria-hidden]="shade() ? true : null"
         [attr.aria-label]="shade() ? null : 'Preview — open the competition'"
         (click)="onMediaClick($event)"
@@ -156,7 +156,10 @@ export class HeroMediaComponent {
   readonly shade = input(true);
   readonly muted = signal(true);
   readonly playing = signal(false);
-  /** Video only when the visitor allows motion and is not saving data. */
+  /**
+   * Video only on roomy desktop connections. Phones keep the poster still —
+   * hero-loop and family-loop are several MB each and dominate first load.
+   */
   readonly motion = signal(false);
   private readonly video = viewChild<ElementRef<HTMLVideoElement>>('clip');
 
@@ -164,9 +167,16 @@ export class HeroMediaComponent {
     addIcons({ pauseOutline, playOutline, volumeHighOutline, volumeMuteOutline });
     afterNextRender(() => {
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-        ?.saveData;
-      this.motion.set(!reduced && !saveData);
+      const connection = (navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }).connection;
+      const saveData = !!connection?.saveData;
+      const slowLink = /2g|slow-2g/.test(connection?.effectiveType || '');
+      // Phones and small tablets: still poster only (no multi-MB loops).
+      const phone =
+        window.matchMedia?.('(max-width: 900px)').matches ||
+        window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
+      this.motion.set(!reduced && !saveData && !slowLink && !phone);
     });
     // Browsers only autoplay silent video, and the muted attribute alone is not
     // reflected onto the element Angular creates.
@@ -223,37 +233,61 @@ export interface Story {
   body: string;
 }
 
+/** Stories omit each page’s hero photo so images are not repeated on the same page. */
 export const CORPORATE_STORIES: Story[] = [
   {
-    slides: [{ image: `${MEDIA}/corp-kpi.jpg`, place: 'Head office' }],
-    tag: 'Corporate KPIs',
-    title: 'Quarterly KPI review, run like a league',
-    body: 'Score teams on your own KPIs — sales, safety, service — and review the table together.',
+    slides: [{ image: `${MEDIA}/moment-office.jpg`, place: 'Branch floor' }],
+    tag: 'Custom measures',
+    title: 'Your scorecard, not ours',
+    body: 'Points per call closed, per audit passed, per safe shift — weights you set, results everyone can see.',
   },
   {
     slides: [{ image: `${MEDIA}/corp-merch.jpg`, place: 'Club and company kit' }],
-    tag: 'Sport & corporate merchandise',
-    title: 'Kit and merchandise in your colours',
-    body: 'Jerseys, caps, bottles and trophies for staff leagues, clubs and sponsors.',
+    tag: 'Staff cups & brand',
+    title: 'Kit, naming rights and lobby boards',
+    body: 'Jerseys, trophies and a branded standings board for the office cup or inter-branch sport.',
   },
 ];
 
 export const GOVERNMENT_STORIES: Story[] = [
   {
-    slides: [{ image: `${MEDIA}/gov-cleanup.jpg`, place: 'Suburb' }],
-    tag: 'Schools · custom scoring',
-    title: 'Neighbourhood clean-up challenge',
-    body: 'Points per bag, per street and per recycling type. Classes compete for a cleaner community.',
-  },
-  {
     slides: [
-      { image: `${MEDIA}/hero.jpg`, place: 'Township · ward games' },
       { image: `${MEDIA}/moment-rugby.jpg`, place: 'Town · club league' },
       { image: `${MEDIA}/gov-programme.jpg`, place: 'Provincial finals' },
     ],
     tag: 'National · provincial · local',
     title: 'From ward games to provincial finals',
     body: 'Local leagues feed district, provincial and national programmes, with public tables for residents.',
+  },
+  {
+    slides: [{ image: `${MEDIA}/moment-fans.jpg`, place: 'Community day' }],
+    tag: 'Public tables',
+    title: 'Residents can follow without an account',
+    body: 'Fixtures and standings stay open. Officials still control scoring and invites.',
+  },
+];
+
+export const SPONSOR_STORIES: Story[] = [
+  {
+    slides: [{ image: `${MEDIA}/moment-fans.jpg`, place: 'Touchline' }],
+    tag: 'Boards & feeds',
+    title: 'Seen where results land',
+    body: 'Logo rails and feature slots sit next to tables, fixtures and the conversation.',
+  },
+  {
+    slides: [{ image: `${MEDIA}/gov-programme.jpg`, place: 'Community finals' }],
+    tag: 'Named programmes',
+    title: 'Back a cup or a civic challenge',
+    body: 'Workplace leagues and school programmes put the brand inside the moment, not only on a fence.',
+  },
+];
+
+export const KIDS_STORIES: Story[] = [
+  {
+    slides: [{ image: `${MEDIA}/moment-touchline.jpg`, place: 'After practice' }],
+    tag: 'Growth, not ranking',
+    title: 'Each child on their own wheel',
+    body: 'Levels and a weekly report show progress without turning siblings into rivals.',
   },
 ];
 
@@ -316,6 +350,7 @@ const FADE_EVERY_MS = 4500;
   styles: `
     :host {
       display: grid;
+      width: 100%;
       align-items: start;
       gap: 10px;
       margin-top: 8px;
@@ -323,6 +358,7 @@ const FADE_EVERY_MS = 4500;
     figure.story {
       position: relative;
       display: grid;
+      width: 100%;
       align-content: start;
       margin: 0;
       overflow: hidden;
@@ -337,7 +373,9 @@ const FADE_EVERY_MS = 4500;
     }
     .frames {
       position: relative;
-      aspect-ratio: 16 / 10;
+      width: 100%;
+      height: var(--fm-media-height, 260px);
+      min-height: var(--fm-media-height, 260px);
       background: #0b1220;
     }
     .frames img {
@@ -420,11 +458,6 @@ const FADE_EVERY_MS = 4500;
       font-weight: 800;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-    }
-    @media (min-width: 880px) {
-      :host {
-        grid-template-columns: 1fr 1fr;
-      }
     }
     @media (prefers-reduced-motion: reduce) {
       .frames img {

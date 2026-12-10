@@ -730,6 +730,17 @@ export class ApiService {
     }>(`${this.base}/competitions/${competitionId}/demo-league`, season === 'finished' ? { season } : {});
   }
 
+  /** Stop the one-hour purge so a demo competition can be kept after signup. */
+  keepDemo(competitionId: string) {
+    return this.http.post<{
+      kept: boolean;
+      active: boolean;
+      competition_id: string;
+      expires_at?: string;
+      competition: CompetitionDetail;
+    }>(`${this.base}/competitions/${competitionId}/keep-demo`, {});
+  }
+
   clearDemoLeague(competitionId: string) {
     return this.http.delete<{
       active: boolean;

@@ -9,60 +9,20 @@
   grid-template-rows: auto 1fr auto;
   gap: 14px;
   min-height: 100dvh;
-  padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+  padding: 10px 12px calc(28px + env(safe-area-inset-bottom));
   background: var(--ion-background-color, #f6f7f8);
   color: var(--fm-ink);
 }
 
-.nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px 8px 12px;
-  border-radius: 999px;
-  background: var(--fm-surface);
-  box-shadow: 0 8px 24px rgb(15 23 42 / 6%);
+@media (min-width: 880px) {
+  .auth-page {
+    padding: 12px 28px calc(40px + env(safe-area-inset-bottom));
+  }
 }
 
-.brand,
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  background: none;
-  color: var(--fm-ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-.brand {
-  font-weight: 750;
-}
-
-.back {
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--fm-line);
-  border-radius: 999px;
-  font-size: 0.86rem;
-  font-weight: 700;
-}
-
-.logo {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  background: var(--fm-gradient);
-
-  span {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    border: 2px solid #fff;
+@media (min-width: 1280px) {
+  .auth-page {
+    padding: 14px 36px calc(44px + env(safe-area-inset-bottom));
   }
 }
 
@@ -75,7 +35,9 @@
 .story {
   position: relative;
   overflow: hidden;
-  min-height: 210px;
+  width: 100%;
+  height: var(--fm-media-height, 260px);
+  min-height: var(--fm-media-height, 260px);
   border-radius: 24px;
   background: #0b1220;
   color: #fff;
@@ -207,20 +169,12 @@ h1 {
 }
 
 @media (min-width: 880px) {
-  .auth-page {
-    padding: 20px 40px 40px;
-  }
-
   .auth-card {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    grid-template-columns: 1fr;
     align-items: stretch;
-    width: min(1120px, 100%);
-    margin: 0 auto;
+    width: 100%;
+    margin: 0;
     gap: 18px;
-  }
-
-  .story {
-    min-height: 620px;
   }
 
   .story-copy {
@@ -232,7 +186,7 @@ h1 {
   }
 
   .panel {
-    align-self: center;
+    align-self: stretch;
     padding: 40px;
   }
 }

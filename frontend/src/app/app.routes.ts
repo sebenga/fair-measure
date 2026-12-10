@@ -23,6 +23,48 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/register/register.page').then((m) => m.RegisterPage),
   },
   {
+    path: 'forgot-password',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./pages/login/forgot-password.page').then((m) => m.ForgotPasswordPage),
+  },
+  {
+    path: 'reset-password',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./pages/login/reset-password.page').then((m) => m.ResetPasswordPage),
+  },
+  {
+    path: 'corporate',
+    data: { section: 'corporate' },
+    loadComponent: () =>
+      import('./pages/landing/partner-section.page').then((m) => m.PartnerSectionPage),
+  },
+  {
+    path: 'government',
+    data: { section: 'government' },
+    loadComponent: () =>
+      import('./pages/landing/partner-section.page').then((m) => m.PartnerSectionPage),
+  },
+  {
+    path: 'sponsors',
+    data: { section: 'sponsors' },
+    loadComponent: () =>
+      import('./pages/landing/partner-section.page').then((m) => m.PartnerSectionPage),
+  },
+  {
+    path: 'kids',
+    data: { section: 'kids' },
+    loadComponent: () =>
+      import('./pages/landing/partner-section.page').then((m) => m.PartnerSectionPage),
+  },
+  {
+    path: 'enquire',
+    data: { section: 'enquire' },
+    loadComponent: () =>
+      import('./pages/landing/partner-section.page').then((m) => m.PartnerSectionPage),
+  },
+  {
     path: 'legal',
     loadComponent: () => import('./pages/legal/legal.page').then((m) => m.LegalPage),
   },

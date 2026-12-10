@@ -21,6 +21,8 @@ from .serializers import (
     FairMeasureTokenObtainPairSerializer,
     ClaimAccountSerializer,
     GoogleAuthSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     ProfileSerializer,
     RegisterSerializer,
     UserSerializer,
@@ -28,6 +30,8 @@ from .serializers import (
 from .services import (
     exchange_google_auth_code,
     get_or_create_user_from_google,
+    resolve_password_reset_user,
+    send_password_reset_email,
     verify_google_id_token,
 )
 
@@ -185,6 +189,56 @@ class ChangePasswordView(generics.GenericAPIView):
         serializer.is_valid(raise_exception=True)
         request.user.set_password(serializer.validated_data["new_password"])
         request.user.save(update_fields=["password"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(
+    tags=["Auth"],
+    summary="Request a password reset email",
+    request=PasswordResetRequestSerializer,
+    responses={200: dict},
+)
+class PasswordResetRequestView(APIView):
+    """Always returns ok so callers cannot probe which emails are registered."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
+    def post(self, request: Request) -> Response:
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"].strip().lower()
+        from apps.competitions.invites import is_guest_account
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user and not is_guest_account(user):
+            send_password_reset_email(user)
+        return Response({"ok": True})
+
+
+@extend_schema(
+    tags=["Auth"],
+    summary="Set a new password from a reset link",
+    request=PasswordResetConfirmSerializer,
+    responses={204: None},
+)
+class PasswordResetConfirmView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
+    def post(self, request: Request) -> Response:
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = resolve_password_reset_user(
+            uid=serializer.validated_data["uid"],
+            token=serializer.validated_data["token"],
+        )
+        if user is None:
+            raise ValidationError(
+                {"token": "That reset link is invalid or has expired. Request a new one."}
+            )
+        user.set_password(serializer.validated_data["new_password"])
+        user.save(update_fields=["password", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -26,7 +26,7 @@ import { AuthShellComponent } from '../login/auth-shell.component';
         subtitle="Free for community leagues. No card, no trial, no team limit."
         [photos]="photos"
       >
-        <h2>Create account</h2>
+        <h2>Sign up free</h2>
         <p class="lede">A minute to start. Use it for a club, a feed, or a workplace league.</p>
 
         @if (error()) {
@@ -69,7 +69,7 @@ import { AuthShellComponent } from '../login/auth-shell.component';
             @if (loading()) {
               <ion-spinner name="crescent" />
             } @else {
-              Create account
+              Sign up free
               <ion-icon name="arrow-forward-outline" aria-hidden="true" />
             }
           </button>

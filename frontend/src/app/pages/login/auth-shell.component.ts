@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, afterNextRender, inject, input, signal } from '@angular/core';
-import { Router } from '@angular/router';
 import { IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { arrowBackOutline, briefcaseOutline, chatbubblesOutline, footballOutline } from 'ionicons/icons';
+import { briefcaseOutline, chatbubblesOutline, footballOutline } from 'ionicons/icons';
 
 import { LegalFooterComponent } from '../../shared/legal-footer.component';
+import { MarketingFooterLinksComponent } from '../landing/marketing-footer-links.component';
 
 const MEDIA = 'assets/landing';
 const FADE_EVERY_MS = 5000;
@@ -13,22 +13,11 @@ const FADE_EVERY_MS = 5000;
 @Component({
   selector: 'fm-auth-shell',
   standalone: true,
-  imports: [IonIcon, LegalFooterComponent],
+  imports: [IonIcon, LegalFooterComponent, MarketingFooterLinksComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './auth-shell.component.scss',
   template: `
     <div class="auth-page">
-      <header class="nav">
-        <button type="button" class="brand" (click)="home()">
-          <span class="logo" aria-hidden="true"><span></span></span>
-          Fair Measure
-        </button>
-        <button type="button" class="back" (click)="home()">
-          <ion-icon name="arrow-back-outline" aria-hidden="true" />
-          Back to home
-        </button>
-      </header>
-
       <div class="auth-card">
         <aside class="story">
           @for (photo of photos(); track photo; let i = $index) {
@@ -58,12 +47,12 @@ const FADE_EVERY_MS = 5000;
           <ng-content />
         </section>
       </div>
+      <fm-marketing-footer-links />
       <fm-legal-footer />
     </div>
   `,
 })
 export class AuthShellComponent {
-  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly eyebrow = input('Sport · Social · Work');
@@ -80,7 +69,7 @@ export class AuthShellComponent {
   readonly shown = signal(0);
 
   constructor() {
-    addIcons({ arrowBackOutline, briefcaseOutline, chatbubblesOutline, footballOutline });
+    addIcons({ briefcaseOutline, chatbubblesOutline, footballOutline });
     afterNextRender(() => {
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
       const timer = setInterval(() => {
@@ -89,9 +78,5 @@ export class AuthShellComponent {
       }, FADE_EVERY_MS);
       this.destroyRef.onDestroy(() => clearInterval(timer));
     });
-  }
-
-  home(): void {
-    void this.router.navigateByUrl('/');
   }
 }

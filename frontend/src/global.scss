@@ -22,7 +22,8 @@ ion-router-outlet > fm-register.ion-page:not(:last-child) {
 // Same stacking issue for the root "/" landing only. Do not apply this inside
 // ion-tabs: /tabs/home reuses fm-landing, and Ionic often reactivates it without
 // moving it to last-child — :not(:last-child) { display:none } leaves Home blank.
-ion-app > ion-router-outlet > fm-landing.ion-page:not(:last-child) {
+// Nav lives outside the outlet in .app-main; only hide leftover pages in that outlet.
+.app-main > ion-router-outlet > fm-landing.ion-page:not(:last-child) {
   display: none !important;
 }
 

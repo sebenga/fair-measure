@@ -1,0 +1,55 @@
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+
+import { LANDING_STATE } from '../../core/auth.guard';
+import { AuthService } from '../../core/auth.service';
+
+/** Same offering links under every marketing page. */
+@Component({
+  selector: 'fm-marketing-footer-links',
+  standalone: true,
+  imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    :host {
+      display: block;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      margin: 22px 0 8px;
+      padding: 0 2px;
+    }
+    a,
+    button {
+      border: 0;
+      background: none;
+      padding: 0;
+      color: var(--fm-accent, #0f766e);
+      font: inherit;
+      font-weight: 650;
+      text-decoration: none;
+      cursor: pointer;
+    }
+  `,
+  template: `
+    <nav aria-label="Offering pages">
+      <button type="button" (click)="goLanding()">Home</button>
+      <a routerLink="/corporate">Corporate</a>
+      <a routerLink="/government">Government</a>
+      <a routerLink="/sponsors">Sponsors</a>
+      <a routerLink="/kids">Kids</a>
+      <a routerLink="/enquire">Enquire</a>
+    </nav>
+  `,
+})
+export class MarketingFooterLinksComponent {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  goLanding(): void {
+    const path = this.auth.isAuthenticated() ? '/tabs/home' : '/';
+    void this.router.navigateByUrl(path, { state: LANDING_STATE });
+  }
+}

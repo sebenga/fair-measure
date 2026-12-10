@@ -5,22 +5,12 @@ import {
   computed,
   inject,
   signal,
-  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, forkJoin, of, switchMap } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import {
-  IonButton,
-  IonButtons,
-  IonContent,
-  IonHeader,
-  IonIcon,
-  IonSpinner,
-  IonTitle,
-  IonToolbar,
-} from '@ionic/angular/standalone';
+import { IonButton, IonContent, IonIcon, IonSpinner } from '@ionic/angular/standalone';
 
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -39,7 +29,6 @@ import {
   CompetitionCardComponent,
   type CompetitionCardPromo,
 } from '../../shared/competition-card.component';
-import { InboxTrayComponent } from '../../shared/inbox-tray.component';
 import { PostCardComponent } from '../../shared/post-card.component';
 import { PostComposerComponent } from '../../shared/post-composer.component';
 import { PageHeroComponent } from '../../shared/page-hero.component';
@@ -76,16 +65,11 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
     CompetitionStripComponent,
     SponsorShowcaseComponent,
     PageHeroComponent,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonButtons,
     IonContent,
     IonSpinner,
     IonIcon,
     IonButton,
     CompetitionCardComponent,
-    InboxTrayComponent,
     PostCardComponent,
     PostComposerComponent,
     PromoSlotComponent,
@@ -93,15 +77,6 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './discover.page.scss',
   template: `
-    <ion-header translucent="true">
-      <ion-toolbar>
-        <ion-title>Discover</ion-title>
-        <ion-buttons slot="end">
-          <fm-inbox-tray />
-        </ion-buttons>
-      </ion-toolbar>
-    </ion-header>
-
     <ion-content fullscreen="true">
       <section class="discover-top" aria-label="Find a competition">
         <span class="field" aria-hidden="true"></span>
@@ -400,7 +375,6 @@ export class DiscoverPage implements OnInit {
   readonly sports = computed(() => this.seenSports().slice(0, 8));
   readonly inPlay = computed(() => this.topCompetitions().filter((row) => row.status === 'active').length);
   readonly publicCount = computed(() => this.topCompetitions().length);
-  private readonly inbox = viewChild(InboxTrayComponent);
 
   readonly featured = computed(() =>
     this.results().filter((row) => row.open_to_scouts).slice(0, 8),
@@ -545,7 +519,6 @@ export class DiscoverPage implements OnInit {
 
   ionViewWillEnter(): void {
     this.load(this.results().length === 0);
-    this.inbox()?.refresh();
   }
 
   load(showSpinner = true): void {

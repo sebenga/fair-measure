@@ -68,9 +68,7 @@ import { AuthShellComponent } from './auth-shell.component';
             </span>
           </label>
 
-          <button type="button" class="link forgot" (click)="forgotPassword()">
-            Forgot password?
-          </button>
+          <a class="link forgot" routerLink="/forgot-password">Forgot password?</a>
 
           <button type="submit" class="primary" [disabled]="loading()">
             @if (loading()) {
@@ -97,7 +95,7 @@ import { AuthShellComponent } from './auth-shell.component';
 
         <p class="switch">
           New to Fair Measure?
-          <button type="button" class="link" (click)="goRegister()">Create a free account</button>
+          <button type="button" class="link" (click)="goRegister()">Sign up free</button>
         </p>
       </fm-auth-shell>
     </ion-content>
@@ -130,12 +128,6 @@ export class LoginPage {
 
   togglePassword(): void {
     this.showPassword.update((visible) => !visible);
-  }
-
-  forgotPassword(): void {
-    this.error.set(
-      'Password reset is not available yet. Try the email you registered with, or create a new account.',
-    );
   }
 
   goRegister(): void {

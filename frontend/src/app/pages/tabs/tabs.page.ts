@@ -49,7 +49,7 @@ import {
           @if (releases.isOpen('pilot')) {
             <ion-tab-button tab="pilot" href="/tabs/pilot">
               <ion-icon name="bulb-outline" aria-hidden="true" />
-              <ion-label>Pilot</ion-label>
+              <ion-label>Ideas</ion-label>
             </ion-tab-button>
           }
           @if (releases.isOpen('scouting')) {

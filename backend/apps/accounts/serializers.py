@@ -184,3 +184,17 @@ class ChangePasswordSerializer(serializers.Serializer):
     def validate_new_password(self, value: str) -> str:
         validate_password(value, self.context["request"].user)
         return value
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(min_length=8, style={"input_type": "password"})
+
+    def validate_new_password(self, value: str) -> str:
+        validate_password(value)
+        return value

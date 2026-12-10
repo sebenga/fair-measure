@@ -195,6 +195,30 @@ def demo_expires_at(competition: Competition):
     return _parse_when(raw)
 
 
+def keep_try_demo(competition: Competition, actor) -> dict:
+    """Stop the one-hour purge so the visitor can keep the filled competition.
+
+    Teams, fixtures and results stay; only the auto-delete flag is cleared.
+    """
+    settings = dict(competition.settings_json or {})
+    info = dict(settings.get("demo_league") or {})
+    if not info.get("active"):
+        raise ValidationError({"demo": "This competition is not an active one-hour demo."})
+    info["active"] = False
+    info["kept_at"] = timezone.now().isoformat()
+    info["kept_by"] = str(getattr(actor, "id", "") or "")
+    info.pop("guest", None)
+    settings["demo_league"] = info
+    competition.settings_json = settings
+    competition.save(update_fields=["settings_json", "updated_at"])
+    return {
+        "kept": True,
+        "active": False,
+        "competition_id": str(competition.id),
+        "expires_at": info.get("expires_at"),
+    }
+
+
 def demo_participants(competition: Competition):
     stored = ((getattr(competition, "settings_json", None) or {}).get("demo_league") or {}).get(
         "participant_ids"

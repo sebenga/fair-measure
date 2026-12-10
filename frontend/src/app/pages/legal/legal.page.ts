@@ -20,16 +20,6 @@ import { LegalFooterComponent } from '../../shared/legal-footer.component';
   template: `
     <ion-content [fullscreen]="true">
       <div class="legal">
-        <header class="nav">
-          <button type="button" class="brand" (click)="home()">
-            <span class="logo" aria-hidden="true"><span></span></span>
-            {{ product() }}
-          </button>
-          <button type="button" class="back" (click)="back()">
-            <ion-icon name="arrow-back-outline" aria-hidden="true" />
-            Back
-          </button>
-        </header>
 
         <section class="head">
           <p class="eyebrow">Legal</p>

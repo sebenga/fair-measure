@@ -36,6 +36,18 @@ export class AuthService {
       .pipe(tap((response) => this.persist(response)));
   }
 
+  requestPasswordReset(email: string): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`${this.base}/auth/password-reset`, { email });
+  }
+
+  confirmPasswordReset(uid: string, token: string, newPassword: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/auth/password-reset/confirm`, {
+      uid,
+      token,
+      new_password: newPassword,
+    });
+  }
+
   register(email: string, password: string, displayName: string): Observable<AuthResponse> {
     return this.http
       .post<AuthResponse>(`${this.base}/auth/register`, {
@@ -125,6 +137,12 @@ export class AuthService {
   /** Adopt a session returned by a guest one-hour demo. */
   acceptSession(response: AuthResponse): void {
     this.persist(response);
+  }
+
+  /** Demo and invite guests have placeholder emails until they claim a real login. */
+  isGuestAccount(): boolean {
+    const email = (this.currentUser()?.email || '').toLowerCase();
+    return email.endsWith('@fairmeasure.demo') || email.endsWith('@join.fair-measure.invalid');
   }
 
   /** Add an email and password after joining an invite with only a name. */

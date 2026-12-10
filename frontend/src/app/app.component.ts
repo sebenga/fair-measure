@@ -1,8 +1,20 @@
-import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
 import { IonApp, IonRouterOutlet } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
+import { filter } from 'rxjs';
 
 import { BackNavigationService } from './core/back-navigation.service';
+import { MarketingNavComponent } from './pages/landing/marketing-nav.component';
 import {
   schoolOutline,
   rocketOutline,
@@ -112,7 +124,7 @@ import { RealtimeService } from './core/realtime.service';
 @Component({
   selector: 'fm-root',
   standalone: true,
-  imports: [IonApp, IonRouterOutlet],
+  imports: [IonApp, IonRouterOutlet, MarketingNavComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-app>
@@ -121,11 +133,52 @@ import { RealtimeService } from './core/realtime.service';
         <span id="fm-runtime-error-detail"></span>
         <button type="button" (click)="reload()">Reload</button>
       </div>
-      <ion-router-outlet />
+      <div class="app-chrome">
+        <div class="app-nav">
+          <fm-marketing-nav [homeMode]="homeMode()" [showDemoCta]="showDemoCta()" />
+        </div>
+        <div class="app-main">
+          <ion-router-outlet />
+        </div>
+      </div>
     </ion-app>
   `,
   styles: [
     `
+      .app-chrome {
+        display: flex;
+        flex-direction: column;
+        position: absolute;
+        inset: 0;
+        min-height: 0;
+      }
+      .app-nav {
+        flex: 0 0 auto;
+        z-index: 100;
+        padding: 10px 12px 8px;
+        background: var(--ion-background-color, #f6f7f8);
+      }
+      @media (min-width: 880px) {
+        .app-nav {
+          padding: 12px 28px 8px;
+        }
+      }
+      @media (min-width: 1280px) {
+        .app-nav {
+          padding: 14px 36px 8px;
+        }
+      }
+      .app-main {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .app-main > ion-router-outlet {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
       #fm-runtime-error {
         position: sticky;
         top: 0;
@@ -158,10 +211,29 @@ export class AppComponent {
   private readonly auth = inject(AuthService);
   private readonly realtime = inject(RealtimeService);
   private readonly push = inject(PushService);
+  private readonly router = inject(Router);
   /** Eagerly track prior routes so back returns to the exact previous screen. */
   private readonly backNav = inject(BackNavigationService);
+  private readonly currentUrl = signal(this.router.url);
+
+  readonly homeMode = computed(() => {
+    const path = this.currentUrl().split('?')[0].split('#')[0];
+    return path === '/' || path === '/tabs/home' || path === '/tabs/home/';
+  });
+
+  readonly showDemoCta = computed(() => {
+    const path = this.currentUrl().split('?')[0].split('#')[0];
+    return !['/login', '/register', '/forgot-password', '/reset-password'].includes(path);
+  });
 
   constructor() {
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(inject(DestroyRef)),
+      )
+      .subscribe((event) => this.currentUrl.set(event.urlAfterRedirects));
+
     addIcons({
       schoolOutline,
       rocketOutline,

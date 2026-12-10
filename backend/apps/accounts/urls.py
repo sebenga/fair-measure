@@ -9,6 +9,8 @@ from .views import (
     IdentityDocumentListView,
     LoginView,
     MeView,
+    PasswordResetConfirmView,
+    PasswordResetRequestView,
     ProfileListView,
     ClaimAccountView,
     RegisterView,
@@ -32,4 +34,10 @@ urlpatterns = [
     ),
     path("profiles", ProfileListView.as_view(), name="profiles"),
     path("change-password", ChangePasswordView.as_view(), name="change-password"),
+    path("password-reset", PasswordResetRequestView.as_view(), name="password-reset"),
+    path(
+        "password-reset/confirm",
+        PasswordResetConfirmView.as_view(),
+        name="password-reset-confirm",
+    ),
 ]

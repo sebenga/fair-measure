@@ -110,3 +110,21 @@ def test_try_demo_works_while_logged_out(api):
     assert Fixture.objects.filter(
         competition_id=started.data["competition_id"], status=Fixture.Status.LIVE
     ).exists()
+
+
+def test_keep_demo_stops_the_one_hour_purge(api):
+    started = api.post("/api/v1/demos/try", {"kind": "soccer"}, format="json")
+    assert started.status_code == 201, started.data
+    competition_id = started.data["competition_id"]
+
+    kept = api.post(f"/api/v1/competitions/{competition_id}/keep-demo", {}, format="json")
+    assert kept.status_code == 200, kept.data
+    assert kept.data["kept"] is True
+    assert kept.data["active"] is False
+
+    competition = Competition.objects.get(pk=competition_id)
+    assert competition.settings_json["demo_league"]["active"] is False
+    assert competition.settings_json["demo_league"].get("kept_at")
+    detail = api.get(f"/api/v1/competitions/{competition_id}")
+    assert detail.status_code == 200
+    assert detail.data.get("is_demo") is False

@@ -118,8 +118,9 @@ def public_role(role: str) -> str:
 
 
 def is_guest_account(user) -> bool:
+    """Name-only invite joins and one-hour demo owners have no real login yet."""
     email = (getattr(user, "email", "") or "").lower()
-    return email.endswith(f"@{GUEST_EMAIL_DOMAIN}")
+    return email.endswith(f"@{GUEST_EMAIL_DOMAIN}") or email.endswith("@fairmeasure.demo")
 
 
 def create_invite_link(

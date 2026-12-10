@@ -32,9 +32,16 @@ const TINTS = [
           <h2>{{ title() }}</h2>
           <span class="count">{{ rowCount() }}</span>
         </div>
-        <div class="row">
+        <div
+          class="row"
+          (pointerdown)="onPointerDown($event)"
+          (pointermove)="onPointerMove($event)"
+          (pointerup)="onPointerUp($event)"
+          (pointercancel)="onPointerUp($event)"
+          (lostpointercapture)="onPointerUp($event)"
+        >
           @for (demo of demos(); track demo.kind; let i = $index) {
-            <button type="button" class="tile demo" (click)="tryDemo.emit(demo.kind)">
+            <button type="button" class="tile demo" (click)="onDemoClick($event, demo.kind)">
               <span class="badge" [style.background]="tint(i)">{{ initials(demo.name) }}</span>
               <span class="copy">
                 <strong>{{ demo.name }}</strong>
@@ -44,7 +51,7 @@ const TINTS = [
             </button>
           }
           @for (competition of competitions(); track competition.id; let i = $index) {
-            <button type="button" class="tile" (click)="open.emit(competition)">
+            <button type="button" class="tile" (click)="onCompetitionClick($event, competition)">
               @if (competition.logo_url) {
                 <img class="badge" [src]="competition.logo_url" alt="" />
               } @else {
@@ -106,15 +113,28 @@ const TINTS = [
         display: flex;
         gap: 10px;
         overflow-x: auto;
+        overflow-y: hidden;
         padding: 2px 16px 8px;
         scroll-snap-type: x proximity;
         scroll-padding-inline: 16px;
-        scrollbar-width: none;
+        scrollbar-width: thin;
         -webkit-overflow-scrolling: touch;
+        touch-action: pan-x;
+        overscroll-behavior-x: contain;
+        cursor: grab;
+      }
+
+      .row:active {
+        cursor: grabbing;
       }
 
       .row::-webkit-scrollbar {
-        display: none;
+        height: 6px;
+      }
+
+      .row::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--ion-color-medium) 45%, transparent);
       }
 
       .tile {
@@ -132,6 +152,8 @@ const TINTS = [
         text-align: left;
         cursor: pointer;
         scroll-snap-align: start;
+        /* Let the row own horizontal drag; clicks still fire on pointerup. */
+        touch-action: pan-x;
       }
 
       .badge {
@@ -212,6 +234,10 @@ export class CompetitionStripComponent {
   readonly hasRows = computed(() => this.competitions().length > 0 || this.demos().length > 0);
   readonly rowCount = computed(() => this.competitions().length + this.demos().length);
 
+  private drag: { pointerId: number; startX: number; startScroll: number; moved: boolean } | null =
+    null;
+  private suppressClick = false;
+
   tint(index: number): string {
     return TINTS[index % TINTS.length];
   }
@@ -219,5 +245,56 @@ export class CompetitionStripComponent {
   initials(name: string): string {
     const words = name.trim().split(/\s+/).filter(Boolean);
     return ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase() || 'FM';
+  }
+
+  onPointerDown(event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const row = event.currentTarget as HTMLElement;
+    this.drag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startScroll: row.scrollLeft,
+      moved: false,
+    };
+    this.suppressClick = false;
+    row.setPointerCapture(event.pointerId);
+  }
+
+  onPointerMove(event: PointerEvent): void {
+    if (!this.drag || this.drag.pointerId !== event.pointerId) return;
+    const row = event.currentTarget as HTMLElement;
+    const dx = event.clientX - this.drag.startX;
+    if (!this.drag.moved && Math.abs(dx) < 6) return;
+    this.drag.moved = true;
+    this.suppressClick = true;
+    row.scrollLeft = this.drag.startScroll - dx;
+    event.preventDefault();
+  }
+
+  onPointerUp(event: PointerEvent): void {
+    if (!this.drag || this.drag.pointerId !== event.pointerId) return;
+    const row = event.currentTarget as HTMLElement;
+    if (row.hasPointerCapture(event.pointerId)) {
+      row.releasePointerCapture(event.pointerId);
+    }
+    this.drag = null;
+  }
+
+  onDemoClick(event: Event, kind: StripDemo['kind']): void {
+    if (this.consumeSuppressedClick(event)) return;
+    this.tryDemo.emit(kind);
+  }
+
+  onCompetitionClick(event: Event, competition: Competition): void {
+    if (this.consumeSuppressedClick(event)) return;
+    this.open.emit(competition);
+  }
+
+  private consumeSuppressedClick(event: Event): boolean {
+    if (!this.suppressClick) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    this.suppressClick = false;
+    return true;
   }
 }

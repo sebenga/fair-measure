@@ -485,6 +485,37 @@ class CompetitionViewSet(viewsets.ModelViewSet):
 
     @extend_schema(
         tags=["Competitions"],
+        summary="Keep a one-hour demo instead of letting it delete",
+        request=None,
+        responses={200: dict},
+    )
+    @action(detail=True, methods=["post"], url_path="keep-demo")
+    def keep_demo(self, request: Request, pk: str | None = None) -> Response:
+        from .demo import keep_try_demo
+
+        competition = self.get_object()
+        if not has_at_least(competition, request.user, Role.ADMIN):
+            raise PermissionDenied("Only competition admins can keep this demo.")
+        payload = keep_try_demo(competition, request.user)
+        self.action = "retrieve"
+        competition = self.get_queryset().get(pk=competition.pk)
+        publish_event(
+            "competition.updated",
+            {"competition_id": str(competition.id)},
+            [competition_room(competition.id)],
+        )
+        return Response(
+            {
+                **payload,
+                "competition": CompetitionDetailSerializer(
+                    competition, context=self.get_serializer_context()
+                ).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        tags=["Competitions"],
         summary="Fill a one-hour demo competition, or delete it",
         request=None,
         responses={200: dict, 201: dict},

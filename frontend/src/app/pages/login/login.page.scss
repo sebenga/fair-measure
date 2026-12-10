@@ -96,9 +96,11 @@ form {
   color: var(--fm-accent);
   font: inherit;
   font-weight: 750;
+  text-decoration: none;
 }
 
 .forgot {
+  display: inline-block;
   justify-self: end;
   font-size: 0.82rem;
   margin-top: -4px;

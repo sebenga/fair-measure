@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ActionSheetController, AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSegment, IonSegmentButton, IonLabel, IonModal, IonSpinner, IonTitle, IonToolbar, ToastController, IonBackButton } from '@ionic/angular/standalone';
@@ -173,12 +174,22 @@ function tabFromSection(section: string | null): Tab | null {
       } @else if (error()) {
         <div class="fm-empty">
           <ion-icon name="alert-circle-outline" aria-hidden="true" />
-          <h3>Could not load this competition</h3>
-          <p>{{ error() }}</p>
-          @if (!auth.isAuthenticated()) {
-            <ion-button (click)="goLogin()">Sign in</ion-button>
+          @if (demoEnded()) {
+            <h3>Sign up to keep this competition</h3>
+            <p>
+              That one-hour demo has ended and was removed. Create a free account to run your own
+              league that stays.
+            </p>
+            <ion-button (click)="goRegister()">Sign up free</ion-button>
+            <ion-button fill="clear" (click)="goHome()">Back home</ion-button>
+          } @else {
+            <h3>Could not load this competition</h3>
+            <p>{{ error() }}</p>
+            @if (!auth.isAuthenticated()) {
+              <ion-button (click)="goLogin()">Sign in</ion-button>
+            }
+            <ion-button fill="clear" (click)="load()">Try again</ion-button>
           }
-          <ion-button fill="clear" (click)="load()">Try again</ion-button>
         </div>
       } @else if (competition(); as comp) {
         <fm-page-hero
@@ -215,7 +226,14 @@ function tabFromSection(section: string | null): Tab | null {
         @if (demoExpiryLabel(); as expiry) {
           <div class="pick-banner demo-bar">
             <p>One-hour demo · deletes at {{ expiry }}</p>
-            <ion-button size="small" (click)="startTour(comp)">
+            <ion-button size="small" (click)="keepCompetition()" [disabled]="keepBusy()">
+              {{
+                auth.isGuestAccount()
+                  ? 'Sign up to keep this competition'
+                  : 'Keep this competition'
+              }}
+            </ion-button>
+            <ion-button size="small" fill="outline" (click)="startTour(comp)">
               <ion-icon slot="start" name="school-outline" aria-hidden="true" />
               Guided tour
             </ion-button>
@@ -738,6 +756,8 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
 
   private competitionId = '';
   private focusTimer = 0;
+  private demoExpiryTimer = 0;
+  private demoEndPrompted = false;
 
   private readonly standings = viewChild(CompetitionStandingsComponent);
   private readonly growth = viewChild(KidsGrowthBoardComponent);
@@ -754,6 +774,8 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly followingBusy = signal(false);
   readonly responding = signal(false);
+  readonly keepBusy = signal(false);
+  readonly demoEnded = signal(false);
   readonly error = signal<string | null>(null);
   readonly tab = signal<Tab>('feed');
   readonly scheduling = signal(false);
@@ -829,6 +851,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     window.clearTimeout(this.focusTimer);
+    window.clearTimeout(this.demoExpiryTimer);
     if (this.competitionId) {
       this.realtime.unsubscribe(competitionRoom(this.competitionId));
     }
@@ -837,6 +860,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   load(showSpinner = true): void {
     if (showSpinner) this.loading.set(true);
     this.error.set(null);
+    this.demoEnded.set(false);
 
     forkJoin({
       competition: this.api.getCompetition(this.competitionId),
@@ -848,6 +872,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
         this.competition.set(competition);
         this.publishAd();
         this.maybeOfferGuide();
+        this.scheduleDemoEndPrompt(competition);
         this.myPicks.set(picks);
         if (isPointsTable(competition) && this.tab() === 'fixtures') {
           this.selectTab('standings');
@@ -862,7 +887,14 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
         this.loading.set(false);
       },
       error: (err: unknown) => {
-        this.error.set(extractErrorMessage(err));
+        const missing =
+          err instanceof HttpErrorResponse && (err.status === 404 || err.status === 410);
+        this.demoEnded.set(missing);
+        this.error.set(
+          missing
+            ? 'Sign up to keep this competition'
+            : extractErrorMessage(err),
+        );
         this.loading.set(false);
       },
     });
@@ -936,6 +968,123 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     if (!raw || !(settings as { active?: boolean }).active) return '';
     const when = new Date(raw);
     return Number.isNaN(when.getTime()) ? '' : when.toLocaleString();
+  }
+
+  /** Keep the filled demo and, for guests, collect a real login. */
+  async keepCompetition(): Promise<void> {
+    if (this.keepBusy() || !this.competitionId) return;
+    this.keepBusy.set(true);
+    this.api.keepDemo(this.competitionId).subscribe({
+      next: async (payload) => {
+        this.competition.set(payload.competition);
+        window.clearTimeout(this.demoExpiryTimer);
+        this.keepBusy.set(false);
+        if (this.auth.isGuestAccount()) {
+          await this.promptGuestSignup();
+          return;
+        }
+        void this.toast('This competition will stay on your account.', 'success');
+      },
+      error: async (err: unknown) => {
+        this.keepBusy.set(false);
+        const missing =
+          err instanceof HttpErrorResponse && (err.status === 404 || err.status === 410);
+        if (missing) {
+          this.demoEnded.set(true);
+          this.competition.set(null);
+          this.error.set('Sign up to keep this competition');
+          await this.promptDemoEndedSignup();
+          return;
+        }
+        void this.toast(extractErrorMessage(err, 'Could not keep this demo.'), 'danger');
+      },
+    });
+  }
+
+  goRegister(): void {
+    if (this.auth.isGuestAccount()) {
+      this.auth.logout(false);
+    }
+    void this.router.navigate(['/register'], {
+      queryParams: { next: '/tabs/competitions' },
+      replaceUrl: true,
+    });
+  }
+
+  goHome(): void {
+    void this.router.navigateByUrl('/');
+  }
+
+  private scheduleDemoEndPrompt(competition: CompetitionDetail): void {
+    window.clearTimeout(this.demoExpiryTimer);
+    const settings = competition.settings_json?.['demo_league'];
+    if (!settings || typeof settings !== 'object') return;
+    const info = settings as { active?: boolean; expires_at?: string };
+    if (!info.active || !info.expires_at) return;
+    const when = new Date(info.expires_at).getTime();
+    if (Number.isNaN(when)) return;
+    const wait = Math.max(0, when - Date.now());
+    this.demoExpiryTimer = window.setTimeout(() => {
+      void this.promptDemoEndedSignup();
+    }, wait);
+  }
+
+  private async promptDemoEndedSignup(): Promise<void> {
+    if (this.demoEndPrompted) return;
+    this.demoEndPrompted = true;
+    const alert = await this.alerts.create({
+      header: 'Demo finished',
+      message: 'Sign up to keep this competition.',
+      buttons: [
+        { text: 'Not now', role: 'cancel' },
+        {
+          text: 'Sign up free',
+          handler: () => {
+            if (this.competition()?.is_demo || this.demoExpiryLabel()) {
+              void this.keepCompetition();
+              return;
+            }
+            this.goRegister();
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  private async promptGuestSignup(): Promise<void> {
+    const alert = await this.alerts.create({
+      header: 'Sign up to keep this competition',
+      message: 'Add an email and password so this league stays on your account.',
+      inputs: [
+        { name: 'email', type: 'email', placeholder: 'Email' },
+        { name: 'password', type: 'password', placeholder: 'Password (8+ characters)' },
+      ],
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        {
+          text: 'Sign up',
+          handler: (value) => {
+            const email = String(value?.email || '').trim();
+            const password = String(value?.password || '');
+            if (!email || password.length < 8) {
+              void this.toast('Enter an email and a password of at least 8 characters.', 'danger');
+              return false;
+            }
+            this.auth.claimAccount(email, password).subscribe({
+              next: () => {
+                void this.toast('Account saved. This competition is yours to keep.', 'success');
+              },
+              error: (err: unknown) => {
+                void this.toast(extractErrorMessage(err, 'Could not create that login.'), 'danger');
+              },
+            });
+            return true;
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   showsFixtures(): boolean {

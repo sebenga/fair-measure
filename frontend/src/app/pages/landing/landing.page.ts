@@ -1,32 +1,17 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { IonContent, IonSpinner, ToastController } from '@ionic/angular/standalone';
-import { forkJoin, of } from 'rxjs';
+import { IonContent, IonHeader, IonSpinner, ToastController } from '@ionic/angular/standalone';
+import { of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { extractErrorMessage } from '../../core/error-message';
-import {
-  FALLBACK_CORPORATE,
-  FALLBACK_GOVERNMENT,
-  FALLBACK_LOGOS,
-  showcaseSlides,
-} from '../../core/marketing-fallbacks';
-import type { Competition, MarketingPlacement, Post, StandingRow } from '../../core/models';
-import {
-  CORPORATE_STORIES,
-  GOVERNMENT_STORIES,
-  HeroMediaComponent,
-  LandingMomentsComponent,
-  StoryTilesComponent,
-  type Story,
-} from './landing-media.component';
-import { LandingEnquiryComponent } from './landing-enquiry.component';
+import type { Competition, StandingRow } from '../../core/models';
+import { HeroMediaComponent } from './landing-media.component';
+import { MarketingFooterLinksComponent } from './marketing-footer-links.component';
 import { LegalFooterComponent } from '../../shared/legal-footer.component';
-import { PromoPosterComponent } from '../../shared/promo-poster.component';
-import { SponsorShowcaseComponent } from './sponsor-showcase.component';
 import {
   CompetitionStripComponent,
   type StripDemo,
@@ -41,54 +26,29 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
     CompetitionStripComponent,
     DatePipe,
     IonContent,
+    IonHeader,
     IonSpinner,
     HeroMediaComponent,
-    LandingMomentsComponent,
-    StoryTilesComponent,
-    SponsorShowcaseComponent,
-    LandingEnquiryComponent,
     LegalFooterComponent,
-    PromoPosterComponent,
+    MarketingFooterLinksComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'ion-page' },
   styleUrl: './landing.page.scss',
   template: `
-    <ion-content [fullscreen]="true">
+    <!-- Header keeps the strip out of ion-content so swipe is not stolen. -->
+    <ion-header class="ion-no-border top-competitions-header">
+      <fm-competition-strip
+        class="top-competitions"
+        title="Competitions on Fair Measure"
+        [competitions]="competitions()"
+        [demos]="stripDemos()"
+        (open)="openCompetition($event.id)"
+        (tryDemo)="showDemo($event)"
+      />
+    </ion-header>
+    <ion-content [fullscreen]="false">
       <div class="landing">
-        <header class="nav">
-          <button type="button" class="brand" (click)="scrollTo('top')">
-            <span class="logo" aria-hidden="true"><span></span></span>
-            Fair Measure
-          </button>
-          <nav>
-            <button type="button" (click)="scrollTo('kids')">Kids</button>
-            <button type="button" (click)="scrollTo('try')">Try demos</button>
-            <button type="button" (click)="scrollTo('public')">Competitions</button>
-            <button type="button" (click)="scrollTo('corporate')">Corporate</button>
-            <button type="button" (click)="scrollTo('government')">Government</button>
-            <button type="button" (click)="scrollTo('happening')">Discover</button>
-            <button type="button" (click)="scrollTo('poster')">Poster</button>
-          </nav>
-          <div class="auth">
-            @if (auth.isAuthenticated()) {
-              <button type="button" class="primary" (click)="go('/tabs/competitions')">My leagues</button>
-            } @else {
-              <button type="button" class="ghost" (click)="go('/login')">Sign in</button>
-              <button type="button" class="primary" (click)="go('/register')">Get started</button>
-            }
-          </div>
-        </header>
-
-        <fm-competition-strip
-          class="top-competitions"
-          title="Competitions on Fair Measure"
-          [competitions]="competitions()"
-          [demos]="stripDemos()"
-          (open)="openCompetition($event.id)"
-          (tryDemo)="showDemo($event)"
-        />
-
         <section class="hero" id="top">
           <fm-hero-media (engage)="openThemed('sport')" />
           <div class="hero-copy">
@@ -99,12 +59,28 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
               rewards instead of a ranking table.
             </p>
             <div class="hero-actions">
-              <button type="button" class="primary" (click)="startCompetition()">
-                Create a competition
-              </button>
-              <button type="button" class="ghost" (click)="scrollTo('public')">
-                Browse examples
-              </button>
+              @if (!auth.isAuthenticated()) {
+                <button
+                  type="button"
+                  class="primary"
+                  [disabled]="demoBusy() !== null"
+                  (click)="startDemo('soccer')"
+                >
+                  @if (demoBusy() === 'soccer') {
+                    Starting…
+                  } @else {
+                    Try a demo, no account needed
+                  }
+                </button>
+                <button type="button" class="ghost" (click)="go('/register')">Sign up free</button>
+              } @else {
+                <button type="button" class="primary" (click)="startCompetition()">
+                  Create a competition
+                </button>
+                <button type="button" class="ghost" (click)="scrollTo('public')">
+                  Browse examples
+                </button>
+              }
             </div>
           </div>
           @if (liveCount() > 0) {
@@ -115,33 +91,13 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
           }
         </section>
 
-        <section class="leagues-gate" aria-label="Open football leagues">
-          <button type="button" class="leagues-tile" (click)="go('/tabs/football')">
-            <img
-              src="assets/landing/moment-fans.jpg"
-              alt=""
-              width="1280"
-              height="720"
-              loading="lazy"
-              decoding="async"
-            />
-            <span class="leagues-copy">
-              <span class="eyebrow">Football</span>
-              <strong>Open leagues</strong>
-              <small>Fixtures, tables and live scores →</small>
-            </span>
-          </button>
-        </section>
-
-        <fm-landing-moments (engage)="openMoment($event)" />
-
         <section class="family-offer" id="kids">
           <div class="family-stage">
             <fm-hero-media
               [poster]="familyPoster"
               [clipSrc]="familyClipSrc"
               [shade]="false"
-              (engage)="openThemed('kids')"
+              (engage)="go('/kids')"
             />
           </div>
           <div class="family-copy">
@@ -158,9 +114,10 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
               <li>Private at home, or public on Discover when you want it seen</li>
             </ul>
             <div class="hero-actions">
+              <button type="button" class="primary" (click)="go('/kids')">See Kids</button>
               <button
                 type="button"
-                class="primary"
+                class="ghost"
                 [disabled]="demoBusy() !== null"
                 (click)="startDemo('kids')"
               >
@@ -170,9 +127,6 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                 } @else {
                   Try the family board
                 }
-              </button>
-              <button type="button" class="ghost" (click)="startCompetition()">
-                Start your own
               </button>
             </div>
           </div>
@@ -186,9 +140,8 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             </div>
           </div>
           <p class="lede try-lede">
-            Jump straight into a filled competition — soccer, a custom VS league, an individual
-            points board, or a Fair Measure Kids family board of measures. Each demo deletes
-            itself after an hour.
+            Jump straight into a filled competition — soccer, a custom VS league, or an individual
+            points board. Each demo deletes itself after an hour.
           </p>
           <div class="demo-grid">
             <article
@@ -278,42 +231,16 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                 }
               </button>
             </article>
-            <article
-              class="demo-card kids"
-              id="demo-kids"
-              [class.spot]="demoSpot() === 'kids'"
-              role="button"
-              tabindex="0"
-              (click)="startDemo('kids')"
-              (keydown.enter)="startDemo('kids')"
-            >
-              <p class="demo-kind">Fair Measure Kids</p>
-              <h3>Family points demo</h3>
-              <p>
-                Children, chores and character measures — tick, approve, earn rewards. Private
-                family board with SA defaults.
-              </p>
-              <button
-                type="button"
-                class="primary"
-                [disabled]="demoBusy() !== null"
-                (click)="$event.stopPropagation(); startDemo('kids')"
-              >
-                @if (demoBusy() === 'kids') {
-                  <ion-spinner name="crescent" />
-                  Building…
-                } @else {
-                  Try Kids for 1 hour
-                }
-              </button>
-            </article>
           </div>
           <p class="hint try-hint">No account needed — each demo lasts one hour, then deletes itself.</p>
         </section>
 
         <section class="public" id="public">
           <div class="section-head">
-            <h2>Public competitions</h2>
+            <div>
+              <p class="eyebrow">Who already uses it</p>
+              <h2>Public competitions</h2>
+            </div>
             <button type="button" class="text" (click)="go('/tabs/competitions')">View all →</button>
           </div>
 
@@ -409,35 +336,6 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                     </button>
                   </div>
                 </article>
-                <article
-                  class="comp demo-comp kids"
-                  role="button"
-                  tabindex="0"
-                  (click)="startDemo('kids')"
-                  (keydown.enter)="startDemo('kids')"
-                >
-                  <div class="stripe" [style.background]="stripe(3)"></div>
-                  <p class="meta">Kids · one-hour demo</p>
-                  <h3>Family points demo</h3>
-                  <p class="meta">
-                    Measures, approvals and rewards — PIN child mode on a private family board.
-                  </p>
-                  <div class="card-foot">
-                    <span>Try the look and feel</span>
-                    <button
-                      type="button"
-                      class="text"
-                      [disabled]="demoBusy() !== null"
-                      (click)="$event.stopPropagation(); startDemo('kids')"
-                    >
-                      @if (demoBusy() === 'kids') {
-                        Building…
-                      } @else {
-                        Try Kids →
-                      }
-                    </button>
-                  </div>
-                </article>
                 @for (competition of competitions(); track competition.id; let i = $index) {
                     <article
                       class="comp"
@@ -491,7 +389,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                     <ol>
                       @for (row of table(); track row.participant.id) {
                         <li>
-                          <button type="button" class="table-row" (click)="openLeadCompetition()">
+                          <button type="button" class="table-row" (click)="openThemed('sport')">
                             <span>{{ row.position }}</span>
                             <strong>{{ row.participant.name }}</strong>
                             <em>{{ row.points }} pts</em>
@@ -520,7 +418,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
                       competition, run your own, or follow live results.
                     </p>
                     <button type="button" class="primary block" (click)="go('/register')">
-                      Get started
+                      Sign up free
                     </button>
                     <button type="button" class="ghost block" (click)="go('/login')">Sign in</button>
                   </div>
@@ -530,130 +428,7 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
           }
         </section>
 
-        @if (banners().length) {
-          <section class="commercial" id="commercial">
-            <fm-sponsor-showcase
-              class="compact"
-              label="Commercial"
-              [sponsors]="bannerSlides()"
-              (open)="openThemed('sport')"
-            />
-          </section>
-        }
-
-        <section class="partners" id="corporate">
-          <p class="eyebrow">Corporate</p>
-          <h2>Workplace leagues, brand and broadcast</h2>
-          <p class="lede">
-            Reserved commercial space for companies: staff competitions, naming rights, kit and
-            live boards. Slots are managed in admin so a campaign can go live without a release.
-          </p>
-          <fm-story-tiles [stories]="corporateStories" (engage)="openStory($event)" />
-          <fm-sponsor-showcase
-            class="offers compact"
-            label="Corporate offers"
-            [sponsors]="corporateSlides()"
-            (open)="openThemed('workplace')"
-          />
-        </section>
-
-        <section class="partners government" id="government">
-          <p class="eyebrow">Government</p>
-          <h2>Schools, municipalities and public programmes</h2>
-          <p class="lede">
-            Public-sector competitions stay readable without an account. Departments and
-            federations get a named programme on this page and a route to partner.
-          </p>
-          <fm-story-tiles [stories]="governmentStories" (engage)="openStory($event)" />
-          <fm-sponsor-showcase
-            class="offers compact"
-            label="Government offers"
-            [sponsors]="governmentSlides()"
-            (open)="openThemed('cleanup')"
-          />
-        </section>
-
-        <section class="sponsors" id="sponsors">
-          <p class="eyebrow">Sponsors</p>
-          <h2>Partners on the pitch, the feed, and at work</h2>
-          <fm-sponsor-showcase
-            class="compact"
-            [sponsors]="logos()"
-            (open)="openThemed('sport')"
-          />
-          <button type="button" class="text become" (click)="scrollTo('enquire')">
-            Become a sponsor or partner →
-          </button>
-        </section>
-
-        <section class="happening" id="happening">
-          <div>
-            <p class="eyebrow">Inside the app</p>
-            <h2>What’s happening right now</h2>
-            <p class="lede">
-              A live preview of public updates — scores, tables and the conversation — without
-              creating an account.
-            </p>
-            <button
-              type="button"
-              class="phone"
-              (click)="openFeedPreview()"
-              aria-label="Sign in to open this competition"
-            >
-              <div class="phone-bar">Fair Measure</div>
-              <article class="feed-item photo">
-                <img src="assets/landing/moment-rugby.jpg" alt="" loading="lazy" width="900" height="675" />
-                <strong>Full time at the club</strong>
-                <small>Photo post · Club league</small>
-                <p>What a finish. Rate the players before Sunday.</p>
-              </article>
-              @for (post of previewPosts(); track post.id) {
-                <article class="feed-item">
-                  <strong>{{ post.author.display_name || 'Member' }}</strong>
-                  <small>{{ post.competition_name || 'Public league' }}</small>
-                  <p>{{ post.body }}</p>
-                </article>
-              } @empty {
-                <article class="feed-item">
-                  <strong>Live board</strong>
-                  <small>Public update</small>
-                  <p>Results, ratings and tables will land here as leagues go live.</p>
-                </article>
-              }
-            </button>
-          </div>
-
-          <div class="updates">
-            <h3>Public updates</h3>
-            @if (updates().length === 0) {
-              <p class="hint">When a public competition posts, it shows up here.</p>
-            } @else {
-              <ul>
-                @for (post of updates(); track post.id) {
-                  <li>
-                    <button type="button" (click)="openCompetition(post.competition)">
-                      <strong>{{ post.competition_name || 'Competition' }}</strong>
-                      <span>{{ post.body }}</span>
-                      <small>{{ post.created_at | date: 'short' }}</small>
-                    </button>
-                  </li>
-                }
-              </ul>
-            }
-          </div>
-        </section>
-
-        <section class="poster" id="poster">
-          <fm-promo-poster
-            eyebrow="Print & share"
-            heading="Take Fair Measure offline"
-            lede="The clubhouse poster with competitions, workplace KPIs, scouting, football, Kids and live results — plus a QR to sign in."
-          />
-        </section>
-
-        <section id="enquire">
-          <fm-landing-enquiry />
-        </section>
+        <fm-marketing-footer-links />
         <fm-legal-footer />
       </div>
     </ion-content>
@@ -666,15 +441,10 @@ export class LandingPage {
   private readonly toasts = inject(ToastController);
   readonly auth = inject(AuthService);
 
-  readonly corporateStories = CORPORATE_STORIES;
-  readonly governmentStories = GOVERNMENT_STORIES;
   readonly loading = signal(true);
   readonly competitions = signal<Competition[]>([]);
   readonly table = signal<StandingRow[]>([]);
-  readonly updates = signal<Post[]>([]);
-  readonly previewPosts = signal<Post[]>([]);
   readonly liveCount = signal(0);
-  readonly placements = signal<MarketingPlacement[]>([]);
   readonly demoBusy = signal<'soccer' | 'custom' | 'custom_points' | 'kids' | null>(null);
   readonly familyPoster = 'assets/landing/family-poster.jpg';
   readonly familyClipSrc = 'assets/landing/family-loop.mp4';
@@ -701,36 +471,7 @@ export class LandingPage {
       sport: 'Custom',
       blurb: 'Score everyone · 1 hour',
     },
-    {
-      kind: 'kids',
-      name: 'Fair Measure Kids demo',
-      sport: 'Kids',
-      blurb: 'Family board · 1 hour',
-    },
   ]);
-
-  readonly banners = computed(() =>
-    this.placements().filter((item) => item.slot === 'banner'),
-  );
-  readonly corporate = computed(() => {
-    const rows = this.placements().filter(
-      (item) => item.audience === 'corporate' && item.slot === 'feature',
-    );
-    return rows.length ? rows : FALLBACK_CORPORATE;
-  });
-  readonly government = computed(() => {
-    const rows = this.placements().filter(
-      (item) => item.audience === 'government' && item.slot === 'feature',
-    );
-    return rows.length ? rows : FALLBACK_GOVERNMENT;
-  });
-  readonly bannerSlides = computed(() => showcaseSlides(this.banners(), 'Commercial', 'Find out more'));
-  readonly corporateSlides = computed(() => showcaseSlides(this.corporate(), 'Corporate', 'Enquire'));
-  readonly governmentSlides = computed(() => showcaseSlides(this.government(), 'Government', 'Enquire'));
-  readonly logos = computed(() => {
-    const rows = this.placements().filter((item) => item.slot === 'logo');
-    return rows.length ? rows : FALLBACK_LOGOS;
-  });
 
   constructor() {
     this.load();
@@ -750,16 +491,9 @@ export class LandingPage {
       });
       this.startDemo(pending);
     }
-    if (this.route.snapshot.queryParamMap.get('focus') === 'poster') {
-      queueMicrotask(() => {
-        this.scrollTo('poster');
-        void this.router.navigate([], {
-          relativeTo: this.route,
-          queryParams: { focus: null },
-          queryParamsHandling: 'merge',
-          replaceUrl: true,
-        });
-      });
+    const fragment = this.route.snapshot.fragment;
+    if (fragment === 'try' || fragment === 'public' || fragment === 'kids' || fragment === 'top') {
+      queueMicrotask(() => this.scrollTo(fragment));
     }
   }
 
@@ -785,49 +519,6 @@ export class LandingPage {
       queryParams: { next },
       replaceUrl: true,
     });
-  }
-
-  openLeadCompetition(): void {
-    this.openThemed('sport');
-  }
-
-  openFeedPreview(): void {
-    const fromPost = this.previewPosts().find((post) => post.competition)?.competition;
-    if (fromPost) {
-      this.openCompetition(fromPost);
-      return;
-    }
-    this.openThemed('sport');
-  }
-
-  openStory(story: Story): void {
-    const hay = `${story.tag} ${story.title} ${story.body}`.toLowerCase();
-    if (/kid|family|chore/.test(hay)) {
-      this.openThemed('kids');
-      return;
-    }
-    if (/kpi|workplace|office|staff|merchandise|kit/.test(hay)) {
-      this.openThemed('workplace');
-      return;
-    }
-    if (/clean|school|neighbourhood|recycling|ward|municipal|provincial/.test(hay)) {
-      this.openThemed('cleanup');
-      return;
-    }
-    this.openThemed('sport');
-  }
-
-  openMoment(placement: MarketingPlacement): void {
-    const hay = `${placement.tagline} ${placement.name} ${placement.body}`.toLowerCase();
-    if (/workplace|office/.test(hay)) {
-      this.openThemed('workplace');
-      return;
-    }
-    if (/community|clean|school/.test(hay)) {
-      this.openThemed('cleanup');
-      return;
-    }
-    this.openThemed('sport');
   }
 
   /**
@@ -910,8 +601,9 @@ export class LandingPage {
     });
   }
 
+  /** Public competition pages are open to everyone — do not bounce to login first. */
   openCompetition(id: string): void {
-    this.promptLogin(`/tabs/competitions/${id}`);
+    void this.router.navigateByUrl(`/tabs/competitions/${id}`);
   }
 
   scrollTo(id: string): void {
@@ -942,34 +634,30 @@ export class LandingPage {
   }
 
   private load(): void {
-    forkJoin({
-      competitions: this.api
-        .listCompetitions({ page_size: 8, show_on_landing: true })
-        .pipe(catchError(() => this.api.listCompetitions({ page_size: 8, is_private: false }))),
-      posts: this.api.listDiscoverPosts({ page_size: 8, scope: 'public' }).pipe(
-        catchError(() => of({ next: null, previous: null, results: [] })),
-      ),
-      placements: this.api.listPlacements().pipe(catchError(() => of([]))),
-    }).subscribe({
-      next: ({ competitions, posts, placements }) => {
-        this.placements.set(placements);
-        const rows = competitions.results.filter(
-          (item) => !item.is_private && item.show_on_landing !== false && item.status !== 'archived',
-        );
-        this.competitions.set(rows.slice(0, 3));
-        this.liveCount.set(rows.filter((item) => item.status === 'active').length || rows.length);
-        this.updates.set(posts.results.slice(0, 6));
-        this.previewPosts.set(posts.results.slice(0, 3));
-        this.loading.set(false);
-        const first = rows[0];
-        if (first) {
-          this.api.getStandings(first.id).subscribe({
-            next: (standings) => this.table.set(standings.rows.slice(0, 3)),
-            error: () => this.table.set([]),
-          });
-        }
-      },
-      error: () => this.loading.set(false),
-    });
+    this.api
+      .listCompetitions({ page_size: 8, show_on_landing: true })
+      .pipe(
+        catchError(() => this.api.listCompetitions({ page_size: 8, is_private: false })),
+        catchError(() => of({ next: null, previous: null, results: [] as Competition[] })),
+      )
+      .subscribe({
+        next: (competitions) => {
+          const rows = competitions.results.filter(
+            (item) =>
+              !item.is_private && item.show_on_landing !== false && item.status !== 'archived',
+          );
+          this.competitions.set(rows.slice(0, 3));
+          this.liveCount.set(rows.filter((item) => item.status === 'active').length || rows.length);
+          this.loading.set(false);
+          const first = rows[0];
+          if (first) {
+            this.api.getStandings(first.id).subscribe({
+              next: (standings) => this.table.set(standings.rows.slice(0, 3)),
+              error: () => this.table.set([]),
+            });
+          }
+        },
+        error: () => this.loading.set(false),
+      });
   }
 }

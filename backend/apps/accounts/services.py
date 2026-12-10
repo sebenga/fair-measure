@@ -143,3 +143,62 @@ def get_or_create_user_from_google(claims: dict) -> tuple[User, bool]:
         raw_profile=claims,
     )
     return user, created
+
+
+def send_password_reset_email(user) -> None:
+    """Email a one-time link to choose a new password."""
+
+    from django.conf import settings
+    from django.contrib.auth.tokens import default_token_generator
+    from django.core.mail import EmailMultiAlternatives
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    origin = settings.PUBLIC_APP_ORIGIN.rstrip("/")
+    url = f"{origin}/reset-password?uid={uid}&token={token}"
+    name = (user.get_full_name() or user.display_name or "").strip() or "there"
+
+    subject = "Reset your Fair Measure password"
+    text = (
+        f"Hi {name},\n\n"
+        "We received a request to reset your Fair Measure password.\n"
+        "Open this link to choose a new one (it expires soon):\n\n"
+        f"{url}\n\n"
+        "If you did not ask for this, you can ignore this email.\n"
+    )
+    html = (
+        f"<p>Hi {name},</p>"
+        "<p>We received a request to reset your Fair Measure password.</p>"
+        f'<p><a href="{url}" style="display:inline-block;padding:12px 18px;'
+        "background:#0f766e;color:#ffffff;text-decoration:none;border-radius:8px;"
+        'font-weight:700">Choose a new password</a></p>'
+        f'<p style="color:#555;font-size:13px;word-break:break-all">Or open: {url}</p>'
+        "<p>If you did not ask for this, you can ignore this email.</p>"
+    )
+    message = EmailMultiAlternatives(
+        subject=subject,
+        body=text,
+        from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@fairmeasure.app"),
+        to=[user.email],
+    )
+    message.attach_alternative(html, "text/html")
+    message.send(fail_silently=False)
+
+
+def resolve_password_reset_user(*, uid: str, token: str):
+    """Return the user for a valid reset uid/token, or None."""
+
+    from django.contrib.auth.tokens import default_token_generator
+    from django.utils.encoding import force_str
+    from django.utils.http import urlsafe_base64_decode
+
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.get(pk=user_id, is_active=True)
+    except (User.DoesNotExist, ValueError, TypeError, OverflowError):
+        return None
+    if not default_token_generator.check_token(user, token):
+        return None
+    return user

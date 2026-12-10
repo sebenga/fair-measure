@@ -107,13 +107,16 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
   styles: `
     :host {
       display: block;
+      width: 100%;
       margin-top: 10px;
     }
     .stage {
       position: relative;
       overflow: hidden;
       touch-action: pan-y;
-      min-height: 180px;
+      width: 100%;
+      height: var(--fm-media-height, 260px);
+      min-height: var(--fm-media-height, 260px);
       border-radius: 16px;
       background: #0b1220;
       box-shadow: 0 10px 24px rgb(15 23 42 / 12%);
@@ -260,9 +263,6 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
       color: #fff;
     }
     @media (min-width: 880px) {
-      .stage {
-        min-height: 220px;
-      }
       .copy {
         padding: 18px 22px 20px;
       }
@@ -271,7 +271,8 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
       margin-top: 0;
     }
     :host(.compact) .stage {
-      min-height: 168px;
+      height: var(--fm-media-height, 260px);
+      min-height: var(--fm-media-height, 260px);
       border-radius: 14px;
     }
     :host(.compact) .copy {
@@ -287,6 +288,7 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
     }
     /* Side rails and phone partner strips: card-height, not a hero stage. */
     :host(.dense) .stage {
+      height: 132px;
       min-height: 132px;
       border-radius: 16px;
       box-shadow: 0 8px 20px rgb(15 23 42 / 10%);

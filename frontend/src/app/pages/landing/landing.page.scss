@@ -10,6 +10,19 @@
   --line: var(--fm-line);
 }
 
+.top-competitions-header {
+  box-shadow: none;
+  background: var(--bg);
+}
+
+.top-competitions-header::part(container),
+.top-competitions-header::after {
+  display: none;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 ion-content {
   --background: var(--bg);
   --padding-start: 0;
@@ -108,6 +121,16 @@ nav {
 .auth {
   gap: 6px;
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: min(100%, 420px);
+}
+
+.auth .primary {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+  padding: 6px 12px;
 }
 
 .ghost,
@@ -142,7 +165,8 @@ nav {
   display: grid;
   align-content: end;
   gap: 10px;
-  min-height: 260px;
+  height: var(--fm-media-height, 260px);
+  min-height: var(--fm-media-height, 260px);
   margin-top: 8px;
   padding: 36px 16px 16px;
   overflow: hidden;
@@ -228,16 +252,9 @@ nav {
   }
 }
 
-.leagues-gate,
 .public,
-.sponsors,
-.happening,
-.partners,
-.commercial,
 .try-demos,
-.family-offer,
-.poster,
-#enquire {
+.family-offer {
   margin-top: 14px;
 }
 
@@ -329,6 +346,7 @@ nav {
 
 .family-offer {
   display: grid;
+  grid-template-columns: 1fr;
   gap: 12px;
   scroll-margin-top: 12px;
 }
@@ -336,9 +354,9 @@ nav {
 .family-stage {
   position: relative;
   overflow: hidden;
-  min-height: 180px;
-  aspect-ratio: 16 / 9;
-  max-height: 280px;
+  width: 100%;
+  height: var(--fm-media-height, 260px);
+  min-height: var(--fm-media-height, 260px);
   border-radius: 16px;
   background: #0b1220;
 }
@@ -380,15 +398,7 @@ nav {
 
 @media (min-width: 880px) {
   .family-offer {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     gap: 16px;
-    align-items: center;
-  }
-
-  .family-stage {
-    min-height: 0;
-    aspect-ratio: 16 / 10;
-    max-height: 320px;
   }
 }
 
@@ -792,7 +802,8 @@ h3 {
   .hero {
     grid-template-columns: 1fr auto;
     align-items: end;
-    min-height: 300px;
+    height: var(--fm-media-height, 300px);
+    min-height: var(--fm-media-height, 300px);
     padding: 48px 28px 22px;
   }
 

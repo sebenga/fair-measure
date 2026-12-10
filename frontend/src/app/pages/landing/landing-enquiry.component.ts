@@ -345,6 +345,9 @@ const INTERESTS: Record<Audience, string[]> = {
     }
     .pitch {
       position: relative;
+      width: 100%;
+      height: var(--fm-media-height, 260px);
+      min-height: var(--fm-media-height, 260px);
       color: #fff;
       background: #0b1220;
     }
@@ -828,7 +831,7 @@ const INTERESTS: Record<Audience, string[]> = {
     }
     @media (min-width: 880px) {
       .panel {
-        grid-template-columns: 0.95fr 1.05fr;
+        grid-template-columns: 1fr;
       }
       .pitch-copy {
         padding: 24px 22px;
