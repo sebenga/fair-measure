@@ -182,7 +182,7 @@ export const LEGAL_SECTIONS: LegalSection[] = [
         },
         {
           label: 'Sharing',
-          text: 'only with service providers who host and run the Service (e.g. Render, hosted in Frankfurt, Germany; optional external GPU providers for AI; Google for sign-in authentication), under appropriate safeguards (POPIA s72 cross-border transfers). We do not sell personal information.',
+          text: 'only with service providers who host and run the Service (e.g. Contabo, which hosts our servers in Europe; optional external GPU providers for AI; Google for sign-in authentication; Paystack for payments), under appropriate safeguards (POPIA s72 cross-border transfers). We do not sell personal information.',
         },
         {
           label: 'Your rights',
