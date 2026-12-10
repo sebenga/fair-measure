@@ -58,25 +58,31 @@ class SearchView(APIView):
         for label, index_name in targets.items():
             # Competitions are not scoped by competition_id, so skip the filter there.
             index_filter = "" if index_name == COMPETITIONS_INDEX else filters
-            hits = search(index_name, query, filters=index_filter, limit=limit)
+            hits = search(
+                index_name,
+                query,
+                filters=index_filter,
+                limit=limit,
+                viewer=request.user,
+            )
             if index_name == COMPETITIONS_INDEX:
-                hits = _released_only(hits)
+                hits = _released_only(hits, viewer=request.user)
             results[label] = hits
 
         return Response({"query": query, "results": results})
 
 
-def _released_only(hits: list[dict]) -> list[dict]:
+def _released_only(hits: list[dict], *, viewer=None) -> list[dict]:
     """The index can lag behind a release switch, so check the database."""
 
     from apps.competitions.models import Competition
-    from apps.competitions.views import released_competitions
+    from apps.competitions.views import released_competitions, visible_competitions
+    from apps.releases.services import is_platform_admin
 
     ids = valid_uuids({hit.get("id") for hit in hits})
-    allowed = {
-        str(pk)
-        for pk in Competition.objects.filter(released_competitions(), pk__in=ids).alive().values_list(
-            "pk", flat=True
-        )
-    }
+    if is_platform_admin(viewer):
+        allowed_qs = visible_competitions(viewer).filter(pk__in=ids)
+    else:
+        allowed_qs = Competition.objects.filter(released_competitions(), pk__in=ids).alive()
+    allowed = {str(pk) for pk in allowed_qs.values_list("pk", flat=True)}
     return [hit for hit in hits if str(hit.get("id")) in allowed]

@@ -55,8 +55,6 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             <h1>Build any competition you can describe — then run it.</h1>
             <p>
               Custom scoring, live results, league tables and a feed to share every moment.
-              Families can run Fair Measure Kids: chores, school and character measures, with
-              rewards instead of a ranking table.
             </p>
             <div class="hero-actions">
               @if (!auth.isAuthenticated()) {
@@ -89,47 +87,6 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
               {{ liveCount() }} competition{{ liveCount() === 1 ? '' : 's' }} live right now
             </button>
           }
-        </section>
-
-        <section class="family-offer" id="kids">
-          <div class="family-stage">
-            <fm-hero-media
-              [poster]="familyPoster"
-              [clipSrc]="familyClipSrc"
-              [shade]="false"
-              (engage)="go('/kids')"
-            />
-          </div>
-          <div class="family-copy">
-            <p class="eyebrow">Available now</p>
-            <h2>Fair Measure Kids</h2>
-            <p>
-              A family competition built from measures — chores, school, sport and character.
-              Children tick what they did, a parent approves, and points become rewards on a
-              shop you choose. Each child grows on their own wheel. No sibling ranking.
-            </p>
-            <ul>
-              <li>Measures you name, with South African defaults ready to use</li>
-              <li>PIN child mode, approvals, levels and a weekly growth report</li>
-              <li>Private at home, or public on Discover when you want it seen</li>
-            </ul>
-            <div class="hero-actions">
-              <button type="button" class="primary" (click)="go('/kids')">See Kids</button>
-              <button
-                type="button"
-                class="ghost"
-                [disabled]="demoBusy() !== null"
-                (click)="startDemo('kids')"
-              >
-                @if (demoBusy() === 'kids') {
-                  <ion-spinner name="crescent" />
-                  Building…
-                } @else {
-                  Try the family board
-                }
-              </button>
-            </div>
-          </div>
         </section>
 
         <section class="try-demos" id="try">
@@ -446,8 +403,6 @@ export class LandingPage {
   readonly table = signal<StandingRow[]>([]);
   readonly liveCount = signal(0);
   readonly demoBusy = signal<'soccer' | 'custom' | 'custom_points' | 'kids' | null>(null);
-  readonly familyPoster = 'assets/landing/family-poster.jpg';
-  readonly familyClipSrc = 'assets/landing/family-loop.mp4';
   /** The demo card the top strip just pointed at, outlined for a moment. */
   readonly demoSpot = signal<'soccer' | 'custom' | 'custom_points' | 'kids' | null>(null);
   private demoSpotTimer: ReturnType<typeof setTimeout> | undefined;
@@ -492,7 +447,7 @@ export class LandingPage {
       this.startDemo(pending);
     }
     const fragment = this.route.snapshot.fragment;
-    if (fragment === 'try' || fragment === 'public' || fragment === 'kids' || fragment === 'top') {
+    if (fragment === 'try' || fragment === 'public' || fragment === 'top') {
       queueMicrotask(() => this.scrollTo(fragment));
     }
   }

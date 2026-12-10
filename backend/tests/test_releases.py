@@ -111,7 +111,14 @@ def test_hidden_sport_and_hidden_competition_leave_public_lists(
         "Quiet league",
     }
 
-    assert _names(admin_api.get("/api/v1/competitions")) == {"Sunday football", no_preset.name}
+    # Platform admin oversight: private and held-back leagues are visible too.
+    assert _names(admin_api.get("/api/v1/competitions")) >= {
+        "Sunday football",
+        no_preset.name,
+        "Padel ladder",
+        "Quiet league",
+    }
+    assert admin_api.get(f"/api/v1/competitions/{held.id}").status_code == 200
 
     search = anon_api.get("/api/v1/search?q=league&type=competitions")
     assert search.data["results"]["competitions"] == []

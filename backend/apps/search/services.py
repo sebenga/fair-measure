@@ -132,10 +132,17 @@ def post_document(post) -> dict:
 # --- Querying ---------------------------------------------------------------
 
 
-def search(index_name: str, query: str, *, filters: str = "", limit: int = 20) -> list[dict]:
+def search(
+    index_name: str,
+    query: str,
+    *,
+    filters: str = "",
+    limit: int = 20,
+    viewer=None,
+) -> list[dict]:
     client = get_client()
     if client is None:
-        return _postgres_fallback(index_name, query, limit)
+        return _postgres_fallback(index_name, query, limit, viewer=viewer)
 
     try:
         result = client.index(index_name).search(
@@ -144,24 +151,28 @@ def search(index_name: str, query: str, *, filters: str = "", limit: int = 20) -
         return result.get("hits", [])
     except Exception as exc:
         logger.warning("Meilisearch query failed, falling back to Postgres: %s", exc)
-        return _postgres_fallback(index_name, query, limit)
+        return _postgres_fallback(index_name, query, limit, viewer=viewer)
 
 
-def _postgres_fallback(index_name: str, query: str, limit: int) -> list[dict]:
+def _postgres_fallback(index_name: str, query: str, limit: int, viewer=None) -> list[dict]:
     from django.db.models import Q
 
     if index_name == COMPETITIONS_INDEX:
         from apps.competitions.models import Competition
-        from apps.competitions.views import released_competitions
+        from apps.competitions.views import released_competitions, visible_competitions
+        from apps.releases.services import is_platform_admin
 
+        scope = (
+            visible_competitions(viewer)
+            if is_platform_admin(viewer)
+            else Competition.objects.filter(released_competitions()).alive()
+        )
         rows = (
-            Competition.objects.filter(
+            scope.filter(
                 Q(name__icontains=query)
                 | Q(description__icontains=query)
                 | Q(sport__icontains=query),
-                released_competitions(),
             )
-            .alive()
             .select_related("owner")[:limit]
         )
         return [competition_document(row) for row in rows]

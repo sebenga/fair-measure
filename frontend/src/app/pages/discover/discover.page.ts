@@ -15,6 +15,7 @@ import { IonButton, IonContent, IonIcon, IonSpinner } from '@ionic/angular/stand
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { extractErrorMessage } from '../../core/error-message';
+import { ReleasesService } from '../../core/releases.service';
 import {
   FALLBACK_CAMPAIGN,
   FALLBACK_CORPORATE,
@@ -355,6 +356,7 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
 export class DiscoverPage implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly releases = inject(ReleasesService);
   private readonly router = inject(Router);
   private readonly queries = new Subject<string>();
 
@@ -392,11 +394,13 @@ export class DiscoverPage implements OnInit {
   readonly topCompetitions = computed(() => {
     const seen = new Set<string>();
     const rows: Competition[] = [];
-    // Private boards still belong in My leagues; Discover is for public opens (and ads).
-    const publicMine = this.mine().filter((row) => !row.is_private);
+    // Private boards stay in My leagues for everyone else; staff can also see them here.
+    const mineForStrip = this.releases.platformAdmin()
+      ? this.mine()
+      : this.mine().filter((row) => !row.is_private);
     const sources = this.query()
       ? [this.results()]
-      : [publicMine, this.currentCompetitions(), this.results()];
+      : [mineForStrip, this.currentCompetitions(), this.results()];
     for (const source of sources) {
       for (const row of source) {
         if (seen.has(row.id)) continue;
@@ -490,7 +494,7 @@ export class DiscoverPage implements OnInit {
           this.loading.set(true);
           this.query.set(query);
           return this.api
-            .listCompetitions({ search: query, page_size: 30, is_private: false })
+            .listCompetitions(this.competitionQuery({ search: query, page_size: 30 }))
             .pipe(
             catchError((err: unknown) => {
               // Keep the stream alive: one failed keystroke must not kill Discover.
@@ -521,13 +525,19 @@ export class DiscoverPage implements OnInit {
     this.load(this.results().length === 0);
   }
 
+  /** Staff see private leagues too; everyone else only browses public ones here. */
+  private competitionQuery(base: Record<string, string | number | boolean>): Record<string, string | number | boolean> {
+    if (this.releases.platformAdmin()) return base;
+    return { ...base, is_private: false };
+  }
+
   load(showSpinner = true): void {
     if (showSpinner) this.loading.set(true);
     this.error.set(null);
 
     forkJoin({
       competitions: this.api
-        .listCompetitions({ search: this.query(), page_size: 30, is_private: false })
+        .listCompetitions(this.competitionQuery({ search: this.query(), page_size: 30 }))
         .pipe(
         catchError((err: unknown) => {
           this.error.set(extractErrorMessage(err));

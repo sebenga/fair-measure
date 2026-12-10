@@ -124,11 +124,18 @@ def invited_to(user) -> Q:
 
 
 def visible_competitions(user) -> QuerySet[Competition]:
-    """Public competitions, plus ones you belong to or have been invited to."""
+    """Public competitions, plus ones you belong to or have been invited to.
+
+    Platform admins see every alive competition, including private and hidden ones.
+    """
 
     queryset = Competition.objects.select_related("owner").alive()
     if not user or not user.is_authenticated:
         return queryset.filter(released_competitions())
+    from apps.releases.services import is_platform_admin
+
+    if is_platform_admin(user):
+        return queryset
     return queryset.filter(released_competitions() | member_of(user) | invited_to(user))
 
 

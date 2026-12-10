@@ -129,7 +129,6 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
       <nav class="links" aria-label="Site">
         <button type="button" (click)="goLanding()">Home</button>
         <button type="button" (click)="goHomeSection('try')">Demos</button>
-        <a routerLink="/kids">Kids</a>
         <button type="button" (click)="goHomeSection('public')">Who uses it</button>
         <a routerLink="/corporate">Corporate</a>
         <a routerLink="/government">Government</a>

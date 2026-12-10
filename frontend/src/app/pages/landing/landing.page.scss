@@ -253,8 +253,7 @@ nav {
 }
 
 .public,
-.try-demos,
-.family-offer {
+.try-demos {
   margin-top: 14px;
 }
 
@@ -344,64 +343,6 @@ nav {
   padding: 4px 0;
 }
 
-.family-offer {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 12px;
-  scroll-margin-top: 12px;
-}
-
-.family-stage {
-  position: relative;
-  overflow: hidden;
-  width: 100%;
-  height: var(--fm-media-height, 260px);
-  min-height: var(--fm-media-height, 260px);
-  border-radius: 16px;
-  background: #0b1220;
-}
-
-.family-copy {
-  display: grid;
-  gap: 10px;
-  align-content: center;
-
-  h2 {
-    letter-spacing: -0.03em;
-  }
-
-  p,
-  li {
-    margin: 0;
-    color: var(--muted);
-    line-height: 1.5;
-  }
-
-  ul {
-    margin: 0;
-    padding-left: 1.1rem;
-    display: grid;
-    gap: 6px;
-  }
-
-  .primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  ion-spinner {
-    width: 18px;
-    height: 18px;
-  }
-}
-
-@media (min-width: 880px) {
-  .family-offer {
-    gap: 16px;
-  }
-}
-
 .try-lede {
   margin: 0 0 12px;
   max-width: 62ch;
@@ -482,10 +423,6 @@ nav {
 
 .demo-card.points .demo-kind {
   color: #0f766e;
-}
-
-.demo-card.kids .demo-kind {
-  color: #b45309;
 }
 
 .try-hint {

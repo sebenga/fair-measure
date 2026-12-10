@@ -65,10 +65,17 @@ def has_pending_invite(competition: Any, user: Any) -> bool:
 
 
 def can_read_competition(competition: Any, user: Any) -> bool:
-    """Public boards are open; private ones need membership or a pending invite."""
+    """Public boards are open; private ones need membership or a pending invite.
+
+    Platform admins can open any competition for support and oversight.
+    """
 
     if competition is None:
         return False
+    from apps.releases.services import is_platform_admin
+
+    if is_platform_admin(user):
+        return True
     if not competition.is_private:
         return True
     if role_in(competition, user) is not None:
