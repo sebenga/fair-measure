@@ -502,6 +502,13 @@ export class ProfilePage implements OnInit {
     }
     if (this.releases.platformAdmin()) {
       rows.push({
+        id: 'platform-dashboard',
+        label: 'Staff dashboard',
+        hint: 'Registrations, competitions and demos',
+        icon: 'stats-chart-outline',
+        link: '/tabs/platform/dashboard',
+      });
+      rows.push({
         id: 'platform',
         label: 'Platform releases',
         hint: 'What the public can see',

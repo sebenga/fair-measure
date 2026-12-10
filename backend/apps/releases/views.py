@@ -221,3 +221,16 @@ class ClearCompetitionsView(APIView):
         from apps.competitions.reset import clear_all_competitions
 
         return Response({"cleared": clear_all_competitions(by=request.user)})
+
+
+class PlatformAnalyticsView(APIView):
+    permission_classes = [IsPlatformAdmin]
+
+    @extend_schema(
+        tags=["Platform"],
+        summary="Staff dashboard totals, trends and breakdowns",
+    )
+    def get(self, request: Request) -> Response:
+        from .analytics import build_analytics
+
+        return Response(build_analytics(range_key=request.query_params.get("range")))

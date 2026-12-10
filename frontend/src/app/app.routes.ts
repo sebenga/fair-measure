@@ -253,6 +253,12 @@ export const routes: Routes = [
           import('./pages/platform/platform-admin.page').then((m) => m.PlatformAdminPage),
       },
       {
+        path: 'platform/dashboard',
+        canActivate: [authGuard, platformAdminGuard],
+        loadComponent: () =>
+          import('./pages/platform/staff-dashboard.page').then((m) => m.StaffDashboardPage),
+      },
+      {
         path: 'platform/legal',
         canActivate: [authGuard, platformAdminGuard],
         loadComponent: () =>

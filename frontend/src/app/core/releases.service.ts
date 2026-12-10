@@ -73,6 +73,48 @@ export interface PlatformCompetition {
   created_at: string;
 }
 
+export type AnalyticsRange = '7d' | '30d' | '90d';
+
+export interface AnalyticsMetric {
+  lifetime: number;
+  range: number;
+}
+
+export interface AnalyticsPoint {
+  date: string;
+  count: number;
+}
+
+export interface PlatformAnalytics {
+  range: AnalyticsRange;
+  from: string;
+  to: string;
+  totals: {
+    users: AnalyticsMetric;
+    competitions_created: AnalyticsMetric;
+    competitions_active: AnalyticsMetric;
+    demos_started: AnalyticsMetric;
+    sign_ins: AnalyticsMetric;
+  };
+  series: {
+    registrations: AnalyticsPoint[];
+    competitions: AnalyticsPoint[];
+    demos: AnalyticsPoint[];
+    sign_ins: AnalyticsPoint[];
+  };
+  tables: {
+    competitions_by_sport: { sport: string; count: number }[];
+    competitions_by_status: { status: string; count: number }[];
+    demos_by_kind: { kind: string; count: number }[];
+    recent_registrations: {
+      display_name: string;
+      email_masked: string;
+      joined_at: string;
+    }[];
+  };
+  traffic: { connected: boolean; provider: string | null };
+}
+
 /** Until the server answers, features are assumed open except the horse register. */
 const OPTIMISTIC: Record<FeatureKey, boolean> = {
   games: true,
@@ -157,6 +199,11 @@ export class ReleasesService {
     return this.http.patch<PlatformCompetition>(`${this.base}/platform/admin/competitions/${id}`, {
       platform_hidden: hidden,
     });
+  }
+
+  analytics(range: AnalyticsRange = '30d'): Observable<PlatformAnalytics> {
+    const params = new HttpParams().set('range', range);
+    return this.http.get<PlatformAnalytics>(`${this.base}/platform/admin/analytics`, { params });
   }
 }
 

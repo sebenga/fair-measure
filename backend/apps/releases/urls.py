@@ -5,6 +5,11 @@ from . import views
 urlpatterns = [
     path("platform/releases", views.ReleaseStateView.as_view(), name="platform-releases"),
     path(
+        "platform/admin/analytics",
+        views.PlatformAnalyticsView.as_view(),
+        name="platform-admin-analytics",
+    ),
+    path(
         "platform/admin/releases",
         views.ReleaseAdminView.as_view(),
         name="platform-admin-releases",
