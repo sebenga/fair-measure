@@ -1,0 +1,251 @@
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  IonBackButton,
+  IonButtons,
+  IonContent,
+  IonHeader,
+  IonSearchbar,
+  IonSpinner,
+  IonTitle,
+  IonToolbar,
+  ToastController,
+} from '@ionic/angular/standalone';
+import { Subject, debounceTime } from 'rxjs';
+
+import { extractErrorMessage } from '../../core/error-message';
+import {
+  PlatformAccountRow,
+  ReleasesService,
+} from '../../core/releases.service';
+import { BackHrefPipe } from '../../shared/back-href.pipe';
+import { PageHeroComponent } from '../../shared/page-hero.component';
+
+type AccountFilter = 'all' | 'active' | 'staff' | 'verified';
+
+@Component({
+  selector: 'fm-platform-accounts',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    BackHrefPipe,
+    DatePipe,
+    IonBackButton,
+    IonButtons,
+    IonContent,
+    IonHeader,
+    IonSearchbar,
+    IonSpinner,
+    IonTitle,
+    IonToolbar,
+    PageHeroComponent,
+    RouterLink,
+  ],
+  styleUrl: './accounts.page.scss',
+  template: `
+    <ion-header translucent="true">
+      <ion-toolbar>
+        <ion-buttons slot="start">
+          <ion-back-button [defaultHref]="'/tabs/platform' | backHref" />
+        </ion-buttons>
+        <ion-title>Accounts</ion-title>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content fullscreen="true">
+      <fm-page-hero
+        eyebrow="Platform admin"
+        title="Accounts on Fair Measure"
+        subtitle="Search every account by email, name or phone. Open a row for memberships and roles."
+        image="assets/landing/hero.jpg"
+      >
+        <a class="hero-chip" routerLink="/tabs/platform">Platform releases</a>
+        <a class="hero-chip" routerLink="/tabs/platform/dashboard">Staff dashboard</a>
+        <a class="hero-chip" routerLink="/tabs/platform/legal">Company legal</a>
+      </fm-page-hero>
+
+      <ion-searchbar
+        placeholder="Search email, name or phone"
+        [value]="query()"
+        (ionInput)="onSearch($any($event.detail.value) ?? '')"
+        debounce="0"
+      />
+
+      <div class="filters" role="group" aria-label="Show">
+        @for (option of filters; track option.value) {
+          <button
+            type="button"
+            class="filter"
+            [class.on]="filter() === option.value"
+            (click)="setFilter(option.value)"
+          >
+            {{ option.label }}
+          </button>
+        }
+      </div>
+
+      <p class="count">{{ count() }} {{ count() === 1 ? 'account' : 'accounts' }}</p>
+
+      @if (loading()) {
+        <div class="center"><ion-spinner /></div>
+      } @else if (error()) {
+        <p class="hint" role="alert">{{ error() }}</p>
+      } @else {
+        <div class="table-wrap fm-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th>Phone</th>
+                <th>Joined</th>
+                <th>Flags</th>
+                <th>Leagues</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of results(); track row.id) {
+                <tr [routerLink]="['/tabs/platform/accounts', row.id]" tabindex="0">
+                  <td>
+                    <strong>{{ row.display_name || row.email }}</strong>
+                    <small>{{ row.email }}</small>
+                    @if (row.given_name || row.family_name) {
+                      <small>{{ row.given_name }} {{ row.family_name }}</small>
+                    }
+                  </td>
+                  <td>{{ row.phone || '—' }}</td>
+                  <td>
+                    @if (row.date_joined) {
+                      {{ row.date_joined | date: 'd MMM y' }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td>
+                    <span class="tags">
+                      @if (!row.is_active) {
+                        <span class="tag warn">Inactive</span>
+                      }
+                      @if (row.is_staff) {
+                        <span class="tag">Staff</span>
+                      }
+                      @if (row.email_verified) {
+                        <span class="tag">Verified</span>
+                      } @else {
+                        <span class="tag warn">Unverified</span>
+                      }
+                    </span>
+                  </td>
+                  <td>{{ row.memberships }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5" class="empty">No account matches.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (totalPages() > 1) {
+          <div class="pager">
+            <button type="button" class="pill" [disabled]="page() <= 1 || loading()" (click)="goPage(page() - 1)">
+              Previous
+            </button>
+            <span>Page {{ page() }} of {{ totalPages() }}</span>
+            <button
+              type="button"
+              class="pill"
+              [disabled]="page() >= totalPages() || loading()"
+              (click)="goPage(page() + 1)"
+            >
+              Next
+            </button>
+          </div>
+        }
+      }
+    </ion-content>
+  `,
+})
+export class PlatformAccountsPage implements OnInit {
+  private readonly releases = inject(ReleasesService);
+  private readonly toasts = inject(ToastController);
+  private readonly search$ = new Subject<string>();
+
+  readonly filters: Array<{ value: AccountFilter; label: string }> = [
+    { value: 'all', label: 'All' },
+    { value: 'active', label: 'Active' },
+    { value: 'staff', label: 'Staff' },
+    { value: 'verified', label: 'Verified' },
+  ];
+
+  readonly query = signal('');
+  readonly filter = signal<AccountFilter>('all');
+  readonly page = signal(1);
+  readonly pageSize = 50;
+  readonly count = signal(0);
+  readonly results = signal<PlatformAccountRow[]>([]);
+  readonly loading = signal(true);
+  readonly error = signal<string | null>(null);
+
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.count() / this.pageSize)));
+
+  constructor() {
+    this.search$.pipe(debounceTime(280), takeUntilDestroyed()).subscribe((value) => {
+      this.query.set(value);
+      this.page.set(1);
+      this.load();
+    });
+  }
+
+  ngOnInit(): void {
+    this.load();
+  }
+
+  onSearch(value: string): void {
+    this.search$.next(value.trim());
+  }
+
+  setFilter(value: AccountFilter): void {
+    if (this.filter() === value) return;
+    this.filter.set(value);
+    this.page.set(1);
+    this.load();
+  }
+
+  goPage(next: number): void {
+    this.page.set(next);
+    this.load();
+  }
+
+  private load(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    const filter = this.filter();
+    this.releases
+      .accounts({
+        q: this.query(),
+        active: filter === 'active' ? '1' : '',
+        staff: filter === 'staff' ? '1' : '',
+        verified: filter === 'verified' ? '1' : '',
+        page: this.page(),
+        page_size: this.pageSize,
+      })
+      .subscribe({
+        next: (payload) => {
+          this.results.set(payload.results);
+          this.count.set(payload.count);
+          this.page.set(payload.page);
+          this.loading.set(false);
+        },
+        error: async (err: unknown) => {
+          this.loading.set(false);
+          const message = extractErrorMessage(err, 'Could not load accounts.');
+          this.error.set(message);
+          const toast = await this.toasts.create({ message, duration: 3200, color: 'danger' });
+          await toast.present();
+        },
+      });
+  }
+}

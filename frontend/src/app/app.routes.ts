@@ -271,6 +271,18 @@ export const routes: Routes = [
           import('./pages/platform/company-legal.page').then((m) => m.CompanyLegalPage),
       },
       {
+        path: 'platform/accounts',
+        canActivate: [authGuard, platformAdminGuard],
+        loadComponent: () =>
+          import('./pages/platform/accounts.page').then((m) => m.PlatformAccountsPage),
+      },
+      {
+        path: 'platform/accounts/:id',
+        canActivate: [authGuard, platformAdminGuard],
+        loadComponent: () =>
+          import('./pages/platform/account-detail.page').then((m) => m.PlatformAccountDetailPage),
+      },
+      {
         path: 'scouting',
         canActivate: [authGuard, featureGuard('scouting')],
         loadComponent: () =>

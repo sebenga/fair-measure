@@ -59,6 +59,7 @@ import { PageHeroComponent } from '../../shared/page-hero.component';
         image="assets/landing/hero.jpg"
       >
         <a class="hero-chip" routerLink="/tabs/platform">Platform releases</a>
+        <a class="hero-chip" routerLink="/tabs/platform/accounts">Accounts</a>
         <a class="hero-chip" routerLink="/tabs/platform/legal">Company legal</a>
       </fm-page-hero>
 

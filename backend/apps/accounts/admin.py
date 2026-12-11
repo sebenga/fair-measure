@@ -7,9 +7,27 @@ from .models import SocialAccount, User
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     ordering = ["-date_joined"]
-    list_display = ["email", "display_name", "is_active", "is_staff", "date_joined"]
+    list_display = [
+        "email",
+        "display_name",
+        "phone",
+        "is_active",
+        "is_staff",
+        "email_verified",
+        "date_joined",
+        "last_login",
+    ]
     list_filter = ["is_active", "is_staff", "is_superuser", "email_verified"]
-    search_fields = ["email", "display_name", "given_name", "family_name"]
+    search_fields = [
+        "email",
+        "display_name",
+        "given_name",
+        "family_name",
+        "phone",
+        "city",
+        "country",
+        "id_number",
+    ]
     readonly_fields = ["date_joined", "last_login", "updated_at"]
 
     fieldsets = (

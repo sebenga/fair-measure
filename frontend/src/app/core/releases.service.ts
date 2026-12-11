@@ -85,6 +85,53 @@ export interface AnalyticsPoint {
   count: number;
 }
 
+export interface PlatformAccountRow {
+  id: string;
+  email: string;
+  display_name: string;
+  given_name: string;
+  family_name: string;
+  phone: string;
+  city: string;
+  country: string;
+  is_active: boolean;
+  is_staff: boolean;
+  email_verified: boolean;
+  date_joined: string | null;
+  last_login: string | null;
+  memberships: number;
+}
+
+export interface PlatformAccountDetail extends PlatformAccountRow {
+  headline: string;
+  bio: string;
+  social_providers: string[];
+  competitions: Array<{
+    id: string;
+    name: string;
+    role: string;
+    joined_at: string | null;
+    is_private: boolean;
+    sport: string;
+  }>;
+}
+
+export interface PlatformAccountList {
+  count: number;
+  page: number;
+  page_size: number;
+  results: PlatformAccountRow[];
+}
+
+export interface PlatformAccountQuery {
+  q?: string;
+  active?: '1' | '0' | '';
+  staff?: '1' | '0' | '';
+  verified?: '1' | '0' | '';
+  page?: number;
+  page_size?: number;
+}
+
 export interface PlatformAnalytics {
   range: AnalyticsRange;
   from: string;
@@ -204,6 +251,21 @@ export class ReleasesService {
   analytics(range: AnalyticsRange = '30d'): Observable<PlatformAnalytics> {
     const params = new HttpParams().set('range', range);
     return this.http.get<PlatformAnalytics>(`${this.base}/platform/admin/analytics`, { params });
+  }
+
+  accounts(query: PlatformAccountQuery = {}): Observable<PlatformAccountList> {
+    let params = new HttpParams();
+    if (query.q) params = params.set('q', query.q);
+    if (query.active) params = params.set('active', query.active);
+    if (query.staff) params = params.set('staff', query.staff);
+    if (query.verified) params = params.set('verified', query.verified);
+    if (query.page) params = params.set('page', String(query.page));
+    if (query.page_size) params = params.set('page_size', String(query.page_size));
+    return this.http.get<PlatformAccountList>(`${this.base}/platform/admin/accounts`, { params });
+  }
+
+  account(id: string): Observable<PlatformAccountDetail> {
+    return this.http.get<PlatformAccountDetail>(`${this.base}/platform/admin/accounts/${id}`);
   }
 }
 

@@ -1,15 +1,16 @@
 from __future__ import annotations
 
+from django.contrib.auth import get_user_model
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.competitions.models import Competition
+from apps.competitions.models import Competition, Membership
 from apps.competitions.presets import PRESETS, public_preset
 
 from .models import Release
@@ -25,6 +26,8 @@ from .services import (
 )
 
 COMPETITION_LIMIT = 100
+ACCOUNT_PAGE_SIZE = 50
+User = get_user_model()
 
 
 class IsPlatformAdmin(BasePermission):
@@ -234,3 +237,142 @@ class PlatformAnalyticsView(APIView):
         from .analytics import build_analytics
 
         return Response(build_analytics(range_key=request.query_params.get("range")))
+
+
+def _flag_param(raw: str | None) -> bool | None:
+    if raw is None or raw == "":
+        return None
+    value = raw.strip().lower()
+    if value in {"1", "true", "yes"}:
+        return True
+    if value in {"0", "false", "no"}:
+        return False
+    return None
+
+
+def _iso(value) -> str | None:
+    if value is None:
+        return None
+    return value.isoformat()
+
+
+def _account_row(user, *, memberships: int | None = None) -> dict:
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "display_name": user.display_name or "",
+        "given_name": user.given_name or "",
+        "family_name": user.family_name or "",
+        "phone": user.phone or "",
+        "city": user.city or "",
+        "country": user.country or "",
+        "is_active": bool(user.is_active),
+        "is_staff": bool(user.is_staff),
+        "email_verified": bool(user.email_verified),
+        "date_joined": _iso(user.date_joined),
+        "last_login": _iso(user.last_login),
+        "memberships": (
+            memberships
+            if memberships is not None
+            else getattr(user, "membership_total", 0)
+        ),
+    }
+
+
+class AccountAdminListView(APIView):
+    permission_classes = [IsPlatformAdmin]
+
+    @extend_schema(
+        tags=["Platform"],
+        summary="Search accounts on the platform",
+        parameters=[
+            OpenApiParameter("q", str, description="Email, name or phone."),
+            OpenApiParameter("active", str, description="1 | 0"),
+            OpenApiParameter("staff", str, description="1 | 0"),
+            OpenApiParameter("verified", str, description="1 | 0"),
+            OpenApiParameter("page", int, description="1-based page."),
+            OpenApiParameter("page_size", int, description=f"Max {ACCOUNT_PAGE_SIZE}."),
+        ],
+    )
+    def get(self, request: Request) -> Response:
+        rows = User.objects.annotate(membership_total=Count("memberships", distinct=True))
+        query = (request.query_params.get("q") or "").strip()
+        if query:
+            rows = rows.filter(
+                Q(email__icontains=query)
+                | Q(display_name__icontains=query)
+                | Q(given_name__icontains=query)
+                | Q(family_name__icontains=query)
+                | Q(phone__icontains=query)
+            )
+        active = _flag_param(request.query_params.get("active"))
+        if active is not None:
+            rows = rows.filter(is_active=active)
+        staff = _flag_param(request.query_params.get("staff"))
+        if staff is not None:
+            rows = rows.filter(is_staff=staff)
+        verified = _flag_param(request.query_params.get("verified"))
+        if verified is not None:
+            rows = rows.filter(email_verified=verified)
+
+        rows = rows.order_by("-date_joined")
+        total = rows.count()
+        try:
+            page = max(int(request.query_params.get("page") or 1), 1)
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            page_size = min(
+                max(int(request.query_params.get("page_size") or ACCOUNT_PAGE_SIZE), 1),
+                ACCOUNT_PAGE_SIZE,
+            )
+        except (TypeError, ValueError):
+            page_size = ACCOUNT_PAGE_SIZE
+        start = (page - 1) * page_size
+        page_rows = list(rows[start : start + page_size])
+        return Response(
+            {
+                "count": total,
+                "page": page,
+                "page_size": page_size,
+                "results": [_account_row(user) for user in page_rows],
+            }
+        )
+
+
+class AccountAdminDetailView(APIView):
+    permission_classes = [IsPlatformAdmin]
+
+    @extend_schema(tags=["Platform"], summary="Account profile and competition memberships")
+    def get(self, request: Request, pk: str) -> Response:
+        user = get_object_or_404(
+            User.objects.annotate(membership_total=Count("memberships", distinct=True)),
+            pk=pk,
+        )
+        memberships = (
+            Membership.objects.filter(user=user)
+            .select_related("competition")
+            .order_by("-created_at")[:100]
+        )
+        social = list(
+            user.social_accounts.order_by("provider").values_list("provider", flat=True)
+        )
+        return Response(
+            {
+                **_account_row(user),
+                "headline": user.headline or "",
+                "bio": user.bio or "",
+                "social_providers": social,
+                "competitions": [
+                    {
+                        "id": str(row.competition_id),
+                        "name": row.competition.name,
+                        "role": row.role,
+                        "joined_at": _iso(row.created_at),
+                        "is_private": bool(row.competition.is_private),
+                        "sport": row.competition.sport or "",
+                    }
+                    for row in memberships
+                ],
+            }
+        )

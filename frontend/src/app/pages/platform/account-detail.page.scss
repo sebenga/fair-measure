@@ -1,0 +1,124 @@
+.center {
+  display: grid;
+  place-items: center;
+  padding: 48px 0;
+}
+
+.hint {
+  margin: 20px;
+  color: var(--ion-color-medium);
+}
+
+.panel {
+  margin: 16px;
+  padding: 18px 18px 8px;
+  border-radius: var(--fm-radius, 18px);
+  background: var(--ion-item-background, #fff);
+  box-shadow: 0 6px 20px rgb(15 23 42 / 6%);
+}
+
+.panel h2 {
+  margin: 0 0 14px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.panel h2 small {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ion-color-medium);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px 16px;
+  margin: 0 0 10px;
+}
+
+.grid .wide {
+  grid-column: 1 / -1;
+}
+
+dt {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ion-color-medium);
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+dd {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tag {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ion-color-step-100, #eef1f4);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.tag.warn {
+  background: color-mix(in srgb, var(--ion-color-warning, #f59e0b) 18%, #fff);
+  color: #92400e;
+}
+
+.table-wrap {
+  overflow: auto;
+  margin: 0 -6px 8px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 520px;
+}
+
+th,
+td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--ion-color-step-100, #eef1f4);
+  font-size: 0.86rem;
+}
+
+th {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ion-color-medium);
+  font-weight: 700;
+}
+
+td strong,
+td small {
+  display: block;
+}
+
+td small {
+  margin-top: 2px;
+  color: var(--ion-color-medium);
+  font-size: 0.78rem;
+}
+
+.empty {
+  text-align: center;
+  color: var(--ion-color-medium);
+}

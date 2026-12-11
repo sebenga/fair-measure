@@ -29,4 +29,14 @@ urlpatterns = [
         views.CompetitionAdminDetailView.as_view(),
         name="platform-admin-competition",
     ),
+    path(
+        "platform/admin/accounts",
+        views.AccountAdminListView.as_view(),
+        name="platform-admin-accounts",
+    ),
+    path(
+        "platform/admin/accounts/<uuid:pk>",
+        views.AccountAdminDetailView.as_view(),
+        name="platform-admin-account",
+    ),
 ]

@@ -67,6 +67,7 @@ type ToggleChange = CustomEvent<{ checked: boolean }> & { target: HTMLIonToggleE
         <span class="hero-chip"><ion-icon name="trophy-outline" aria-hidden="true" /> {{ liveSports() }} of {{ sportsOnly().length }} sports live</span>
         <span class="hero-chip"><ion-icon name="layers-outline" aria-hidden="true" /> {{ liveFeatures() }} of {{ features().length }} features live</span>
         <a class="hero-chip" routerLink="/tabs/platform/dashboard">Staff dashboard</a>
+        <a class="hero-chip" routerLink="/tabs/platform/accounts">Accounts</a>
         <a class="hero-chip" routerLink="/tabs/platform/legal">Company legal details</a>
       </fm-page-hero>
 

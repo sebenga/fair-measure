@@ -1,0 +1,143 @@
+.center {
+  display: grid;
+  place-items: center;
+  padding: 40px 0;
+}
+
+.hint,
+.count {
+  margin: 12px 20px 4px;
+  color: var(--ion-color-medium);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.count {
+  font-weight: 600;
+}
+
+ion-searchbar {
+  padding: 8px 12px 0;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  margin: 6px 16px 4px;
+  flex-wrap: wrap;
+}
+
+.filter,
+.pill {
+  border: 1px solid var(--ion-color-step-200, #d8dde3);
+  background: var(--ion-item-background, #fff);
+  color: var(--ion-text-color);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter.on {
+  background: var(--fm-gradient, var(--ion-color-primary));
+  border-color: transparent;
+  color: #fff;
+}
+
+.pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.table-wrap {
+  margin: 12px 16px 20px;
+  padding: 0;
+  overflow: auto;
+  border-radius: var(--fm-radius, 18px);
+  background: var(--ion-item-background, #fff);
+  box-shadow: 0 6px 20px rgb(15 23 42 / 6%);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 640px;
+}
+
+th,
+td {
+  padding: 12px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--ion-color-step-100, #eef1f4);
+  font-size: 0.88rem;
+}
+
+th {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ion-color-medium);
+  font-weight: 700;
+  background: var(--ion-color-step-50, #f7f8fa);
+}
+
+tbody tr {
+  cursor: pointer;
+}
+
+tbody tr:hover {
+  background: var(--ion-color-step-50, #f7f8fa);
+}
+
+td strong,
+td small {
+  display: block;
+}
+
+td strong {
+  font-weight: 700;
+}
+
+td small {
+  margin-top: 2px;
+  color: var(--ion-color-medium);
+  font-size: 0.8rem;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tag {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ion-color-step-100, #eef1f4);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.tag.warn {
+  background: color-mix(in srgb, var(--ion-color-warning, #f59e0b) 18%, #fff);
+  color: #92400e;
+}
+
+.empty {
+  text-align: center;
+  color: var(--ion-color-medium);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 16px 28px;
+  color: var(--ion-color-medium);
+  font-size: 0.86rem;
+}

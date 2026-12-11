@@ -516,6 +516,13 @@ export class ProfilePage implements OnInit {
         link: '/tabs/platform',
       });
       rows.push({
+        id: 'platform-accounts',
+        label: 'Accounts',
+        hint: 'Search people and memberships',
+        icon: 'people-outline',
+        link: '/tabs/platform/accounts',
+      });
+      rows.push({
         id: 'company-legal',
         label: 'Company Legal Details',
         hint: 'Footer, /legal and JSON-LD',
