@@ -96,6 +96,8 @@ const MEDIA = 'assets/landing';
       width: 100%;
       height: 100%;
       object-fit: cover;
+      /* Keep the upper frame visible on short mobile heroes. */
+      object-position: center 22%;
       display: block;
       cursor: pointer;
     }
@@ -114,11 +116,20 @@ const MEDIA = 'assets/landing';
     }
     .controls {
       position: absolute;
-      top: 14px;
-      right: 14px;
+      top: max(10px, env(safe-area-inset-top, 0px));
+      right: 10px;
       z-index: 2;
       display: flex;
       gap: 8px;
+    }
+    @media (min-width: 880px) {
+      .controls {
+        top: 14px;
+        right: 14px;
+      }
+      .media {
+        object-position: center center;
+      }
     }
     button {
       display: inline-flex;

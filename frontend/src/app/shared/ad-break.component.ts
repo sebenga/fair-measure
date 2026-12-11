@@ -48,6 +48,7 @@ function prefersReducedMotion(): boolean {
     <section
       class="shell"
       [class.has-media]="!!media()"
+      [class.is-story]="isStory()"
       [attr.data-theme]="creative().theme || 'teal'"
       role="dialog"
       aria-modal="true"
@@ -97,13 +98,13 @@ function prefersReducedMotion(): boolean {
         </div>
       </header>
 
-      <div class="copy">
+      <div class="copy" [class.sr-only]="isStory()">
         @if (!media()) {
           <div class="brand">
             <span class="mark" aria-hidden="true"><span></span></span>
             <span class="word">{{ creative().sponsor }}</span>
           </div>
-        } @else {
+        } @else if (!isStory()) {
           <p class="sponsor">{{ creative().sponsor }}</p>
         }
         <h1 id="ad-title">{{ creative().title }}</h1>
@@ -213,11 +214,34 @@ function prefersReducedMotion(): boolean {
         object-fit: cover;
       }
 
+      /* Vertical story creatives: show the full 9:16 frame, letterboxed. */
+      .shell.is-story .bg video,
+      .shell.is-story .bg img {
+        object-fit: contain;
+        object-position: center center;
+        background: #061018;
+      }
+
       .shell.has-media .bg::after {
         content: '';
         position: absolute;
         inset: 0;
         background: linear-gradient(180deg, rgb(4 10 16 / 20%), rgb(4 10 16 / 88%) 74%);
+      }
+
+      .shell.is-story.has-media .bg::after {
+        background: linear-gradient(
+          180deg,
+          rgb(4 10 16 / 28%) 0%,
+          transparent 22%,
+          transparent 72%,
+          rgb(4 10 16 / 72%) 100%
+        );
+      }
+
+      .shell.is-story .copy {
+        flex: 0 0 auto;
+        padding: 0;
       }
 
       .orb {
@@ -679,6 +703,10 @@ export class AdBreakComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly skipArmed = signal(false);
 
   readonly media = computed(() => this.creative().media ?? null);
+  readonly isStory = computed(() => {
+    const item = this.media();
+    return item?.type === 'video' && item.format === 'story';
+  });
   readonly followsMedia = computed(() => adFollowsMedia(this.creative()));
   readonly clock = computed(() =>
     this.durationReady() ? formatAdCountdown(this.remaining()) : '—',

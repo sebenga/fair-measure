@@ -34,6 +34,10 @@ export interface AdVideoMedia {
   sound?: boolean;
   /** Loop the clip. Defaults to false — the break ends when the advert ends. */
   loop?: boolean;
+  /**
+   * `story` = vertical 9:16 clip (contain + letterbox). Default landscape uses cover.
+   */
+  format?: 'landscape' | 'story';
 }
 
 export interface AdCreative {
@@ -65,6 +69,8 @@ const HOUSE_CTA = 'Scan to sign in';
  * Bundled under assets/marketing — plays once with sound when the browser allows.
  */
 const HOUSE_VIDEO = 'assets/marketing/fair-measure-video-ad.mp4';
+/** Vertical story-format house spot (9:16). */
+const HOUSE_STORY_VIDEO = 'assets/marketing/fair-measure-story-ad.mp4';
 const HOUSE_POSTER = 'assets/landing/hero.jpg';
 /** Print / share poster art — used as the video poster frame. */
 const MARKETING_POSTER = 'assets/marketing/fair-measure-poster.jpg';
@@ -79,6 +85,17 @@ function houseVideo(poster = HOUSE_POSTER): AdVideoMedia {
     poster,
     sound: true,
     loop: false,
+  };
+}
+
+function houseStoryVideo(poster = MARKETING_POSTER): AdVideoMedia {
+  return {
+    type: 'video',
+    src: HOUSE_STORY_VIDEO,
+    poster,
+    sound: true,
+    loop: false,
+    format: 'story',
   };
 }
 
@@ -97,6 +114,17 @@ function familyVideo(): AdVideoMedia {
  * Each public competition open picks the next one.
  */
 export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
+  {
+    id: 'fair-measure-story',
+    label: 'Advertisement',
+    sponsor: 'Fair Measure',
+    theme: 'teal',
+    title: 'Fair Measure',
+    message: 'Build any competition you can describe — then run it.',
+    href: HOUSE_HREF,
+    ctaLabel: HOUSE_CTA,
+    media: houseStoryVideo(),
+  },
   {
     id: 'fair-measure-open',
     label: 'Advertisement',

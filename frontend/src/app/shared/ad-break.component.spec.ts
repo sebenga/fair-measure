@@ -46,7 +46,6 @@ describe('AdBreakComponent', () => {
     expect(document.body.contains(root)).toBeTrue();
     expect(root.textContent).toContain('Advertisement');
     expect(root.textContent).toContain('Fair Measure');
-    expect(root.textContent).toContain('Every point, counted in the open.');
     expect(root.textContent).toContain('Competition opens when the advert ends');
     expect(root.textContent).toContain('Skip ad');
     expect(root.textContent).not.toContain('0:30');
@@ -54,9 +53,10 @@ describe('AdBreakComponent', () => {
     const shell = root.querySelector('[data-ad-break]');
     expect(shell?.getAttribute('role')).toBe('dialog');
     expect(shell?.getAttribute('data-theme')).toBe('teal');
+    expect(shell?.classList.contains('is-story')).toBeTrue();
 
     const video = root.querySelector('video') as HTMLVideoElement;
-    expect(video.getAttribute('src')).toContain('fair-measure-video-ad.mp4');
+    expect(video.getAttribute('src')).toContain('fair-measure-story-ad.mp4');
     expect(video.hasAttribute('playsinline')).toBeTrue();
     expect(video.loop).toBeFalse();
 
@@ -64,7 +64,7 @@ describe('AdBreakComponent', () => {
     expect(skip).toBeTruthy();
 
     const link = root.querySelector('a');
-    expect(link?.getAttribute('href')).toBe('https://fair-measure.com/');
+    expect(link?.getAttribute('href')).toBe('https://fair-measure.com/login');
     expect(link?.getAttribute('target')).toBe('_blank');
     expect(link?.getAttribute('rel')).toContain('noopener');
     discardPeriodicTasks();

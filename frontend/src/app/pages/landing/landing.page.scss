@@ -165,7 +165,8 @@ nav {
   display: grid;
   align-content: end;
   gap: 10px;
-  height: var(--fm-media-height, 260px);
+  /* Grow with copy on phones — a fixed height was clipping the headline. */
+  height: auto;
   min-height: var(--fm-media-height, 260px);
   margin-top: 8px;
   padding: 36px 16px 16px;
@@ -739,7 +740,7 @@ h3 {
   .hero {
     grid-template-columns: 1fr auto;
     align-items: end;
-    height: var(--fm-media-height, 300px);
+    height: auto;
     min-height: var(--fm-media-height, 300px);
     padding: 48px 28px 22px;
   }
