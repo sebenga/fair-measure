@@ -289,7 +289,8 @@ def test_seed_and_sync_without_a_key_make_no_request(settings, monkeypatch):
     call_command("sync_football_live")
     league = FootballLeague.objects.get(catalog_key="psl")
     assert league.featured is True
-    assert league.provider_id is None
+    # Known catalog ids are stamped locally without calling the provider.
+    assert league.provider_id == 288
     assert league.name == "Betway Premiership"
 
 
@@ -300,21 +301,31 @@ def test_resolve_stores_a_clear_provider_match_and_not_a_guess(settings, monkeyp
     fake.leagues = [
         LeaguePayload(
             provider_id=4242,
-            name="Betway Premiership",
-            country="South-Africa",
-            country_code="ZA",
-            logo_url="https://cdn.example/psl.png",
+            name="Botola Pro",
+            country="Morocco",
+            country_code="MA",
+            logo_url="https://cdn.example/botola.png",
             kind="league",
             seasons=(SeasonPayload(2026, None, None, True),),
         )
     ]
+
+    def _search(*, search: str = "", country: str = ""):
+        fake.calls.append(("leagues", search, country))
+        if country == "Morocco":
+            return list(fake.leagues)
+        return []
+
+    fake.search_leagues = _search  # type: ignore[method-assign]
     monkeypatch.setattr("apps.leagues.sync._provider", lambda: fake)
+    # Morocco has no known_provider_id, so resolve must store the clear match.
+    FootballLeague.objects.filter(catalog_key="morocco").update(provider_id=None)
     result = resolve_featured()
-    league = FootballLeague.objects.get(catalog_key="psl")
+    league = FootballLeague.objects.get(catalog_key="morocco")
     assert league.provider_id == 4242
     assert league.current_season == 2026
-    assert "psl" in result["resolved"]
-    assert "motsepe" in result["unresolved"]
+    assert "morocco" in result["resolved"]
+    assert "zambia" in result["unresolved"]
 
 
 def test_pick_league_does_not_guess_a_tie():

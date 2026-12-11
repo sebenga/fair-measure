@@ -86,13 +86,86 @@ def ensure_catalog() -> int:
     return created
 
 
+def repair_featured_provider_ids() -> dict:
+    """Force catalog known_provider_id onto featured leagues.
+
+    Demo ids (provider=demo) and swapped division ids (e.g. Motsepe under PSL)
+    otherwise stick forever because resolve_featured will not overwrite a stored
+    id. When the id changes, clear that league's cached matches and tables so
+    the next sync cannot keep the wrong competition's results.
+    """
+
+    repaired: list[str] = []
+    cleared: list[str] = []
+    for entry in FEATURED:
+        if entry.known_provider_id is None:
+            continue
+        league = FootballLeague.objects.filter(catalog_key=entry.key).first()
+        if league is None:
+            continue
+        wanted = entry.known_provider_id
+        wrong = (
+            league.provider != "api-football"
+            or league.provider_id is None
+            or league.provider_id != wanted
+        )
+        if not wrong:
+            continue
+        # Free the id if another featured/admin row is holding it.
+        conflict = (
+            FootballLeague.objects.filter(provider="api-football", provider_id=wanted)
+            .exclude(pk=league.pk)
+            .first()
+        )
+        if conflict is not None:
+            if conflict.catalog_key and any(
+                item.key == conflict.catalog_key and item.known_provider_id == wanted
+                for item in FEATURED
+            ):
+                # The other row is the rightful owner; leave both for admin.
+                logger.warning(
+                    "Cannot repair %s to provider id %s; %s already owns it.",
+                    entry.key,
+                    wanted,
+                    conflict.catalog_key,
+                )
+                continue
+            conflict.provider_id = None
+            conflict.save(update_fields=["provider_id", "updated_at"])
+        previous = league.provider_id
+        previous_provider = league.provider
+        league.provider = "api-football"
+        league.provider_id = wanted
+        league.save(update_fields=["provider", "provider_id", "updated_at"])
+        repaired.append(entry.key)
+        # Drop rows synced under the wrong competition id.
+        if previous != wanted or previous_provider != "api-football":
+            FootballFixture.objects.filter(league=league).delete()
+            StandingRow.objects.filter(league=league).delete()
+            TopScorer.objects.filter(league=league).delete()
+            LeagueTeam.objects.filter(league=league).delete()
+            cleared.append(entry.key)
+            logger.info(
+                "Repaired %s provider id %s → %s and cleared cached matches.",
+                entry.key,
+                previous,
+                wanted,
+            )
+    return {"repaired": repaired, "cleared": cleared}
+
+
 def resolve_featured(provider=None) -> dict:
     """Fill provider ids by asking /leagues.
 
-    An id already stored on a league (including one set in admin) is left alone.
-    An id already held by another league, or assigned earlier in this run, is
+    Catalog known_provider_id rows are repaired first. An id already stored on
+    a league (including one set in admin) is then left alone unless repair fixed
+    it. An id already held by another league, or assigned earlier in this run, is
     skipped and the league stays blank.
     """
+
+    # Always repair known ids first (even without a key) so demo / swapped rows
+    # cannot keep Motsepe results under Betway Premiership.
+    repair_featured_provider_ids()
 
     provider = provider if provider is not None else _provider()
     if provider is None:
@@ -533,28 +606,77 @@ def replace_standings(league: FootballLeague, rows: list[StandingPayload], seaso
     return len(built)
 
 
+def _standings_season_candidates(league: FootballLeague) -> list[int]:
+    """Current season first, then seasons already stored for this league."""
+
+    years: list[int] = []
+    if league.current_season:
+        years.append(league.current_season)
+    for season in FootballSeason.objects.filter(league=league).order_by("-year"):
+        if season.year not in years:
+            years.append(season.year)
+    return years
+
+
+def _free_plan_season_fallback(years: list[int]) -> list[int]:
+    """Older seasons free API-Football plans still allow when 'current' is blocked."""
+
+    extra = [year for year in (2024, 2023, 2022) if year not in years]
+    return years + extra
+
+
 def sync_standings(league: FootballLeague, provider=None) -> int:
     provider = provider if provider is not None else _provider()
-    season = league.current_season
-    if provider is None or not league.provider_id or not season:
-        return 0
-    if _skip_plan_block("standings", league, season):
+    if provider is None or not league.provider_id:
         return 0
     if remaining(reserve=live_reserve()) < 1:
         return 0
-    try:
-        rows = provider.standings(league.provider_id, season)
-    except ProviderPlanRestricted as exc:
-        _remember_plan_block("standings", league.provider_id, season, str(exc))
-        logger.warning("Standings are not on this plan for %s: %s", league.name, exc)
+    last_error: Exception | None = None
+    seasons = _standings_season_candidates(league)
+    if not seasons:
+        seasons = [timezone.localdate().year]
+    expanded = False
+    index = 0
+    while index < len(seasons):
+        season = seasons[index]
+        index += 1
+        if _skip_plan_block("standings", league, season):
+            continue
+        if remaining(reserve=live_reserve()) < 1:
+            break
+        try:
+            rows = provider.standings(league.provider_id, season)
+        except ProviderPlanRestricted as exc:
+            _remember_plan_block("standings", league.provider_id, season, str(exc))
+            logger.warning("Standings are not on this plan for %s %s: %s", league.name, season, exc)
+            last_error = exc
+            if not expanded:
+                seasons = _free_plan_season_fallback(seasons)
+                expanded = True
+            continue
+        except ProviderError as exc:
+            logger.warning("Standings sync failed for %s %s: %s", league.name, season, exc)
+            last_error = exc
+            return -1
+        count = replace_standings(league, rows, season)
+        league.last_synced_at = timezone.now()
+        # Keep provider "current", but remember a season we can actually serve.
+        if not league.current_season:
+            league.current_season = season
+            league.save(update_fields=["last_synced_at", "current_season", "updated_at"])
+        else:
+            league.save(update_fields=["last_synced_at", "updated_at"])
+        if season != league.current_season:
+            logger.info(
+                "Stored %s standings for season %s (provider current is %s).",
+                league.name,
+                season,
+                league.current_season,
+            )
+        return count
+    if last_error is not None:
         return -1
-    except ProviderError as exc:
-        logger.warning("Standings sync failed for %s: %s", league.name, exc)
-        return -1
-    count = replace_standings(league, rows, season)
-    league.last_synced_at = timezone.now()
-    league.save(update_fields=["last_synced_at", "updated_at"])
-    return count
+    return 0
 
 
 def sync_scorers(league: FootballLeague, provider=None) -> int:
@@ -817,10 +939,25 @@ def refresh_league_if_stale(league: FootballLeague, provider=None) -> dict:
     try:
         if not league.memberships.exists():
             sync_teams(league, provider)
-        for payload in provider.fixtures_for_league(league.provider_id, season, next_n=10):
-            upsert_fixture(payload, notify=True)
-        for payload in provider.fixtures_for_league(league.provider_id, season, last_n=10):
-            upsert_fixture(payload, notify=True)
+        # Prefer a full season pull. Free plans reject `next` / `last` and some
+        # current seasons — fall through to standings with older seasons.
+        try:
+            for payload in provider.fixtures_for_league(league.provider_id, season):
+                upsert_fixture(payload, notify=True)
+        except ProviderPlanRestricted as exc:
+            logger.info("Season fixtures not on plan for %s %s: %s", league.name, season, exc)
+            for fallback in _standings_season_candidates(league):
+                if fallback == season:
+                    continue
+                try:
+                    for payload in provider.fixtures_for_league(league.provider_id, fallback):
+                        upsert_fixture(payload, notify=True)
+                    break
+                except ProviderPlanRestricted:
+                    continue
+                except ProviderError as inner:
+                    logger.warning("Fixture refresh failed for %s: %s", league.name, inner)
+                    break
         sync_standings(league, provider)
         sync_scorers(league, provider)
     except ProviderError as exc:
@@ -829,7 +966,20 @@ def refresh_league_if_stale(league: FootballLeague, provider=None) -> dict:
     league.last_synced_at = timezone.now()
     league.current_season = league.current_season or season
     league.save(update_fields=["last_synced_at", "current_season", "updated_at"])
-    return {"refreshed": True, "stale": False, "notice": ""}
+    notice = ""
+    table_season = (
+        league.standings.order_by("-season_year").values_list("season_year", flat=True).first()
+    )
+    if (
+        table_season
+        and league.current_season
+        and table_season != league.current_season
+    ):
+        notice = (
+            f"Table shows the {table_season} season — the current season is not on this "
+            "API plan yet."
+        )
+    return {"refreshed": True, "stale": False, "notice": notice}
 
 
 def refresh_fixture_if_stale(fixture: FootballFixture, provider=None) -> dict:

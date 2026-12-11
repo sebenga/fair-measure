@@ -11,7 +11,7 @@ tells you to run it again later.
 """
 
 from apps.leagues.management.commands._help import COOLIFY, FootballCommand
-from apps.leagues.sync import ensure_catalog, resolve_featured
+from apps.leagues.sync import ensure_catalog, repair_featured_provider_ids, resolve_featured
 
 
 class Command(FootballCommand):
@@ -20,6 +20,19 @@ class Command(FootballCommand):
     def handle(self, *args, **options):
         created = ensure_catalog()
         self.stdout.write(f"Featured leagues ready ({created} new).")
+        repaired = repair_featured_provider_ids()
+        if repaired.get("repaired"):
+            self.stdout.write(
+                self.style.WARNING(
+                    "Repaired provider ids: "
+                    + ", ".join(repaired["repaired"])
+                    + (
+                        f" (cleared stale matches for {', '.join(repaired['cleared'])})"
+                        if repaired.get("cleared")
+                        else ""
+                    )
+                )
+            )
         result = resolve_featured()
         if result.get("skipped") == "not_configured":
             self.stdout.write(

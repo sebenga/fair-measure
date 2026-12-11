@@ -154,10 +154,11 @@ def _psl_block(league: FootballLeague, followed: set) -> dict:
         fixture_card(fixture)
         for fixture in fixtures.filter(status__in=UPCOMING, kickoff__gte=now).order_by("kickoff")[:3]
     ]
-    table = [
-        standing_card(row)
-        for row in league.standings.select_related("team").order_by("rank")[:6]
+    recent = [
+        fixture_card(fixture)
+        for fixture in fixtures.filter(status__in=FINISHED).order_by("-kickoff")[:3]
     ]
+    table = standings_for(league)[:6]
     stamps = [league.last_synced_at]
     latest_fixture = fixtures.order_by("-last_synced_at").first()
     if latest_fixture:
@@ -167,9 +168,20 @@ def _psl_block(league: FootballLeague, followed: set) -> dict:
         "league": league_card(league, followed),
         "live": live,
         "next_fixtures": upcoming,
+        "recent_results": recent,
         "table": table,
+        "table_season": _table_season(league),
         "last_updated": iso(last_updated),
     }
+
+
+def _table_season(league: FootballLeague) -> int | None:
+    season = league.current_season
+    if season and league.standings.filter(season_year=season).exists():
+        return season
+    return (
+        league.standings.order_by("-season_year").values_list("season_year", flat=True).first()
+    )
 
 
 def _following_block(user, followed_leagues: set, followed_teams: set) -> dict:
@@ -233,8 +245,8 @@ def timedelta_grace():
 
 
 def standings_for(league: FootballLeague) -> list[dict]:
-    season = league.current_season
     rows = league.standings.select_related("team")
+    season = _table_season(league)
     if season:
         rows = rows.filter(season_year=season)
     return [standing_card(row) for row in rows.order_by("group_name", "rank")[:40]]

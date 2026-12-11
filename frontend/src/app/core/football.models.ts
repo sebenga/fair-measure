@@ -84,7 +84,10 @@ export interface PslBlock {
   league: LeagueCard;
   live: FixtureCard[];
   next_fixtures: FixtureCard[];
+  recent_results?: FixtureCard[];
   table: StandingCard[];
+  /** Season year the table rows belong to (may lag provider current on free plans). */
+  table_season?: number | null;
   last_updated: string | null;
 }
 

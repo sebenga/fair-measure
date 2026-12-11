@@ -56,7 +56,7 @@ describe('AdBreakComponent', () => {
     expect(shell?.classList.contains('is-story')).toBeTrue();
 
     const video = root.querySelector('video') as HTMLVideoElement;
-    expect(video.getAttribute('src')).toContain('fair-measure-story-ad.mp4');
+    expect(video.getAttribute('src')).toContain('fair-measure-story-ad3.mp4');
     expect(video.hasAttribute('playsinline')).toBeTrue();
     expect(video.loop).toBeFalse();
 

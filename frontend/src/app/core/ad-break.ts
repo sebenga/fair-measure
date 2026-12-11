@@ -69,8 +69,9 @@ const HOUSE_CTA = 'Scan to sign in';
  * Bundled under assets/marketing — plays once with sound when the browser allows.
  */
 const HOUSE_VIDEO = 'assets/marketing/fair-measure-video-ad.mp4';
-/** Vertical story-format house spot (9:16). */
+/** Vertical story-format house spots (9:16). */
 const HOUSE_STORY_VIDEO = 'assets/marketing/fair-measure-story-ad.mp4';
+const HOUSE_STORY_VIDEO_3 = 'assets/marketing/fair-measure-story-ad3.mp4';
 const HOUSE_POSTER = 'assets/landing/hero.jpg';
 /** Print / share poster art — used as the video poster frame. */
 const MARKETING_POSTER = 'assets/marketing/fair-measure-poster.jpg';
@@ -88,10 +89,13 @@ function houseVideo(poster = HOUSE_POSTER): AdVideoMedia {
   };
 }
 
-function houseStoryVideo(poster = MARKETING_POSTER): AdVideoMedia {
+function houseStoryVideo(
+  src = HOUSE_STORY_VIDEO_3,
+  poster = MARKETING_POSTER,
+): AdVideoMedia {
   return {
     type: 'video',
-    src: HOUSE_STORY_VIDEO,
+    src,
     poster,
     sound: true,
     loop: false,
@@ -115,7 +119,7 @@ function familyVideo(): AdVideoMedia {
  */
 export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
   {
-    id: 'fair-measure-story',
+    id: 'fair-measure-story-3',
     label: 'Advertisement',
     sponsor: 'Fair Measure',
     theme: 'teal',
@@ -123,7 +127,18 @@ export const HOUSE_COMPETITION_ADS: readonly AdCreative[] = [
     message: 'Build any competition you can describe — then run it.',
     href: HOUSE_HREF,
     ctaLabel: HOUSE_CTA,
-    media: houseStoryVideo(),
+    media: houseStoryVideo(HOUSE_STORY_VIDEO_3),
+  },
+  {
+    id: 'fair-measure-story',
+    label: 'Advertisement',
+    sponsor: 'Fair Measure',
+    theme: 'sky',
+    title: 'Fair Measure',
+    message: 'Custom scoring, live results, league tables and a feed to share every moment.',
+    href: HOUSE_HREF,
+    ctaLabel: HOUSE_CTA,
+    media: houseStoryVideo(HOUSE_STORY_VIDEO),
   },
   {
     id: 'fair-measure-open',

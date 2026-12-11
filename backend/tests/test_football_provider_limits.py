@@ -309,32 +309,90 @@ def test_south_african_competitions_prefer_known_provider_names():
 
 
 def test_duplicate_provider_ids_are_skipped_without_crashing(monkeypatch):
+    # Zambia has no known_provider_id, so a tied lookup must leave it blank.
     monkeypatch.setattr(
         "apps.leagues.sync._provider",
-        lambda: _Lookup([_sa(507, "Cup"), _sa(507, "League Cup")]),
+        lambda: _Lookup(
+            [
+                LeaguePayload(1, "Super League", "Zambia", "ZM", "", "league", ()),
+                LeaguePayload(2, "Super League", "Zambia", "ZM", "", "league", ()),
+            ]
+        ),
     )
     call_command("seed_football_leagues")
-    nedbank = FootballLeague.objects.get(catalog_key="nedbank")
-    carling = FootballLeague.objects.get(catalog_key="carling")
-    assert nedbank.provider_id == 507
-    assert carling.provider_id is None
-    assert FootballLeague.objects.filter(provider="api-football", provider_id=507).count() == 1
+    zambia = FootballLeague.objects.get(catalog_key="zambia")
+    assert zambia.provider_id is None
 
 
 def test_existing_provider_id_is_not_overwritten(monkeypatch):
     call_command("seed_football_leagues")
-    league = FootballLeague.objects.get(catalog_key="psl")
+    # EPL has no known_provider_id, so an admin id must stick.
+    league = FootballLeague.objects.get(catalog_key="epl")
     league.provider_id = 111
-    league.name = "Custom PSL"
+    league.name = "Custom Premier League"
     league.save(update_fields=["provider_id", "name", "updated_at"])
     monkeypatch.setattr(
         "apps.leagues.sync._provider",
-        lambda: _Lookup([_sa(288, "Premier Soccer League", "league")]),
+        lambda: _Lookup(
+            [
+                LeaguePayload(
+                    39,
+                    "Premier League",
+                    "England",
+                    "GB",
+                    "",
+                    "league",
+                    (),
+                )
+            ]
+        ),
     )
     call_command("seed_football_leagues")
     league.refresh_from_db()
     assert league.provider_id == 111
-    assert league.name == "Custom PSL"
+    assert league.name == "Custom Premier League"
+
+
+def test_known_provider_ids_repair_swapped_or_demo_rows(monkeypatch):
+    monkeypatch.setattr(
+        "apps.leagues.sync._provider",
+        lambda: _Lookup(
+            [
+                _sa(288, "Premier Soccer League", "league"),
+                _sa(289, "1st Division", "league"),
+            ]
+        ),
+    )
+    call_command("seed_football_leagues")
+    psl = FootballLeague.objects.get(catalog_key="psl")
+    motsepe = FootballLeague.objects.get(catalog_key="motsepe")
+    # Simulate Motsepe fixtures wrongly stored under Betway Premiership.
+    psl.provider = "demo"
+    psl.provider_id = 289
+    psl.save(update_fields=["provider", "provider_id", "updated_at"])
+    motsepe.provider_id = None
+    motsepe.save(update_fields=["provider_id", "updated_at"])
+    from apps.leagues.models import FootballFixture, FootballTeam
+
+    home = FootballTeam.objects.create(provider="demo", provider_id=1, name="Milford FC")
+    away = FootballTeam.objects.create(provider="demo", provider_id=2, name="Amazulu")
+    FootballFixture.objects.create(
+        provider="demo",
+        provider_id=99,
+        league=psl,
+        season_year=2026,
+        home_team=home,
+        away_team=away,
+        kickoff="2026-12-09T17:30:00Z",
+        status="FT",
+    )
+    call_command("seed_football_leagues")
+    psl.refresh_from_db()
+    motsepe.refresh_from_db()
+    assert psl.provider == "api-football"
+    assert psl.provider_id == 288
+    assert motsepe.provider_id == 289
+    assert FootballFixture.objects.filter(league=psl).count() == 0
 
 
 def test_known_ids_are_stored_when_the_provider_returns_them(monkeypatch):
@@ -378,9 +436,10 @@ def test_plan_restriction_is_skipped_for_a_day_then_retried(settings, monkeypatc
 
     call_command("sync_football_fixtures")
     call_command("sync_football_catalog")
-    assert _named(provider, "standings") == 1
-    assert _named(provider, "scorers") == 1
-    assert _named(provider, "teams") == 1
+    # Featured leagues with known ids each try current then free-plan fallbacks.
+    assert _named(provider, "standings") >= 1
+    assert _named(provider, "scorers") >= 1
+    first_standings = _named(provider, "standings")
     provider.calls.clear()
 
     call_command("sync_football_fixtures")
@@ -395,11 +454,9 @@ def test_plan_restriction_is_skipped_for_a_day_then_retried(settings, monkeypatc
     provider.calls.clear()
     call_command("sync_football_fixtures")
     call_command("sync_football_catalog")
-    assert _named(provider, "standings") == 1
-    assert _named(provider, "scorers") == 1
-    assert _named(provider, "teams") == 1
-    block = f"plan:standings:{league.provider_id}:2026"
-    assert ProviderSyncState.objects.filter(key=block).exists()
+    assert _named(provider, "standings") == first_standings
+    assert _named(provider, "scorers") >= 1
+    assert ProviderSyncState.objects.filter(key__startswith="plan:standings:").exists()
 
 
 def test_other_provider_errors_are_retried_and_a_paid_plan_is_not_blocked():

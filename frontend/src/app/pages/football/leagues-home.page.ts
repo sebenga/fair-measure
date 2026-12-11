@@ -110,10 +110,18 @@ import { MatchRowComponent } from './match-row.component';
                 @for (match of psl.next_fixtures.slice(0, 1); track match.id) {
                   <p class="meta">Next</p>
                   <fm-match-row [match]="match" tone="on-hero" />
+                } @empty {
+                  @for (match of (psl.recent_results || []).slice(0, 1); track match.id) {
+                    <p class="meta">Latest result</p>
+                    <fm-match-row [match]="match" tone="on-hero" />
+                  }
                 }
               }
               @if (psl.table.length) {
                 <div class="table-wrap">
+                  @if (psl.table_season && psl.league.current_season && psl.table_season !== psl.league.current_season) {
+                    <p class="meta">Table · {{ psl.table_season }} season</p>
+                  }
                   <table class="table">
                     <thead>
                       <tr>
