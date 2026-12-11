@@ -15,10 +15,11 @@ import {
   SPONSOR_STORIES,
   StoryTilesComponent,
 } from './landing-media.component';
+import { LandingContactComponent } from './landing-contact.component';
 import { LandingEnquiryComponent } from './landing-enquiry.component';
 import { MarketingFooterLinksComponent } from './marketing-footer-links.component';
 
-type Section = 'corporate' | 'government' | 'sponsors' | 'kids' | 'enquire';
+type Section = 'corporate' | 'government' | 'sponsors' | 'kids' | 'enquire' | 'contact';
 
 interface Offer {
   title: string;
@@ -180,6 +181,7 @@ const KIDS_STEPS: Step[] = [
     LegalFooterComponent,
     MarketingFooterLinksComponent,
     StoryTilesComponent,
+    LandingContactComponent,
     LandingEnquiryComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -278,6 +280,17 @@ const KIDS_STEPS: Step[] = [
       min-height: 42px;
       padding: 0 16px;
       text-decoration: none;
+    }
+    @media (max-width: 559px) {
+      .hero-actions {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .hero-actions .primary,
+      .hero-actions .ghost {
+        width: 100%;
+        justify-content: center;
+      }
     }
     .hero-media {
       order: -1;
@@ -406,6 +419,20 @@ const KIDS_STEPS: Step[] = [
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
+    }
+    @media (max-width: 559px) {
+      .cta-band {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .cta-band .actions {
+        display: grid;
+        width: 100%;
+      }
+      .cta-band .actions .primary,
+      .cta-band .actions .ghost {
+        width: 100%;
+      }
     }
     .become {
       display: inline-block;
@@ -721,12 +748,26 @@ const KIDS_STEPS: Step[] = [
                 <p class="eyebrow">Partnerships</p>
                 <h1>Talk to Fair Measure</h1>
                 <p class="lede">
-                  Corporate KPI leagues, government programmes, sponsor slots and Kids boards —
-                  tell us what you want to run.
+                  Corporate KPI leagues, government programmes and sponsor slots — tell us what you
+                  want to run.
                 </p>
               </div>
             </section>
             <fm-landing-enquiry />
+          }
+
+          @case ('contact') {
+            <section class="hero" style="grid-template-columns: 1fr">
+              <div>
+                <p class="eyebrow">Contact us</p>
+                <h1>Get in touch</h1>
+                <p class="lede">
+                  Support, product questions, or anything else — send a message and we will reply by
+                  email.
+                </p>
+              </div>
+            </section>
+            <fm-landing-contact />
           }
         }
 

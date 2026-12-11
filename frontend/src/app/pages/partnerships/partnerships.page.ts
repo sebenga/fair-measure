@@ -292,6 +292,7 @@ export class PartnershipsPage {
     this.enquiryError.set(null);
     this.api
       .sendEnquiry({
+        kind: 'partnership',
         audience: this.enquiryAudience() === 'government' ? 'government' : 'corporate',
         organisation,
         contact_name,

@@ -115,6 +115,7 @@ import {
   textOutline,
   banOutline,
   newspaperOutline,
+  menuOutline,
 } from 'ionicons/icons';
 
 import { AuthService } from './core/auth.service';
@@ -333,6 +334,7 @@ export class AppComponent {
       waterOutline,
       textOutline,
       banOutline,
+      menuOutline,
     });
 
     // Hold one socket for the whole session, tied to being signed in.

@@ -1647,11 +1647,12 @@ export interface MarketingPlacement {
 }
 
 export interface MarketingEnquiry {
-  audience: 'corporate' | 'government';
+  kind?: 'partnership' | 'contact';
+  audience?: 'corporate' | 'government' | 'general';
   organisation: string;
   contact_name: string;
   email: string;
-  phone: string;
+  phone?: string;
   message: string;
 }
 

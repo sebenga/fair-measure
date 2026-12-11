@@ -36,11 +36,17 @@ class PlacementListView(APIView):
 class EnquiryCreateView(APIView):
     permission_classes = [AllowAny]
 
-    @extend_schema(tags=["Marketing"], summary="Send a corporate or government enquiry")
+    @extend_schema(
+        tags=["Marketing"],
+        summary="Send a partnership enquiry or Contact Us message",
+    )
     def post(self, request: Request) -> Response:
         serializer = EnquiryWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        enquiry = serializer.save()
+        from .services import send_enquiry_email
+
+        send_enquiry_email(enquiry)
         return Response({"ok": True}, status=status.HTTP_201_CREATED)
 
 

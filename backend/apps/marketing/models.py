@@ -45,15 +45,27 @@ class Placement(BaseModel):
 
 
 class Enquiry(BaseModel):
+    class Kind(models.TextChoices):
+        PARTNERSHIP = "partnership", _("Partnership")
+        CONTACT = "contact", _("Contact us")
+
     class Audience(models.TextChoices):
         CORPORATE = "corporate", _("Corporate")
         GOVERNMENT = "government", _("Government")
+        GENERAL = "general", _("General")
 
-    audience = models.CharField(max_length=20, choices=Audience.choices)
-    organisation = models.CharField(max_length=200)
+    kind = models.CharField(
+        max_length=20, choices=Kind.choices, default=Kind.PARTNERSHIP, db_index=True
+    )
+    audience = models.CharField(max_length=20, choices=Audience.choices, blank=True)
+    organisation = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text=_("Organisation for partnerships, or subject line for Contact Us."),
+    )
     contact_name = models.CharField(max_length=160)
     email = models.EmailField()
-    phone = models.CharField(max_length=32)
+    phone = models.CharField(max_length=32, blank=True)
     message = models.TextField()
 
     class Meta:
@@ -61,7 +73,8 @@ class Enquiry(BaseModel):
         verbose_name_plural = "enquiries"
 
     def __str__(self) -> str:
-        return f"{self.organisation} · {self.audience}"
+        label = self.organisation or self.contact_name
+        return f"{label} · {self.kind}/{self.audience or 'general'}"
 
 
 class PilotSuggestion(BaseModel):

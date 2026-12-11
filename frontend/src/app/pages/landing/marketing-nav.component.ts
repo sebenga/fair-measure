@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { IonSpinner, ToastController } from '@ionic/angular/standalone';
+import { IonIcon, IonSpinner, ToastController } from '@ionic/angular/standalone';
 
 import { LANDING_STATE } from '../../core/auth.guard';
 import { ApiService } from '../../core/api.service';
@@ -11,15 +11,17 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
 /**
  * Same top navigation on the home page, offering pages, auth, and in-app tabs
  * (Discover, leagues, football, profile, and the rest).
+ * Desktop: inline links. Mobile: hamburger drawer.
  */
 @Component({
   selector: 'fm-marketing-nav',
   standalone: true,
-  imports: [RouterLink, IonSpinner, InboxTrayComponent],
+  imports: [RouterLink, IonIcon, IonSpinner, InboxTrayComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
       display: block;
+      position: relative;
     }
     .nav {
       display: flex;
@@ -35,7 +37,10 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
     .ghost,
     .primary,
     .links button,
-    .links a {
+    .links a,
+    .drawer button,
+    .drawer a,
+    .menu-btn {
       border: 0;
       background: none;
       font: inherit;
@@ -75,8 +80,15 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
     .links button {
       padding: 0;
     }
-    .auth {
+    .end {
       display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      min-width: 0;
+    }
+    .auth {
+      display: none;
       gap: 6px;
       flex: 0 0 auto;
       flex-wrap: wrap;
@@ -114,15 +126,94 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
       line-height: 1.2;
       padding: 6px 12px;
     }
+    .menu-btn {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1px solid var(--fm-line);
+      background: var(--fm-surface);
+      color: var(--fm-ink);
+      flex: 0 0 auto;
+    }
+    .menu-btn ion-icon {
+      font-size: 1.35rem;
+    }
+    .menu-btn[aria-expanded='true'] {
+      background: var(--fm-ink);
+      border-color: transparent;
+      color: var(--fm-on-fill, #fff);
+    }
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      border: 0;
+      padding: 0;
+      background: rgb(15 23 42 / 35%);
+      cursor: pointer;
+    }
+    .drawer {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      right: 0;
+      z-index: 50;
+      display: grid;
+      gap: 4px;
+      padding: 12px;
+      border-radius: 20px;
+      background: var(--fm-surface);
+      box-shadow: 0 16px 40px rgb(15 23 42 / 16%);
+    }
+    .drawer a,
+    .drawer button.nav-item {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 12px;
+      color: var(--fm-ink);
+      font-weight: 650;
+      text-align: left;
+    }
+    .drawer a:hover,
+    .drawer button.nav-item:hover {
+      background: var(--ion-color-step-50, #f1f5f9);
+    }
+    .drawer .actions {
+      display: grid;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--fm-line);
+    }
+    .drawer .actions .primary,
+    .drawer .actions .ghost {
+      width: 100%;
+    }
+    .mobile-inbox {
+      display: grid;
+    }
     @media (min-width: 880px) {
       .links {
         display: flex;
+      }
+      .auth {
+        display: flex;
+      }
+      .menu-btn,
+      .mobile-inbox,
+      .drawer,
+      .backdrop {
+        display: none !important;
       }
     }
   `,
   template: `
     <header class="nav">
-      <button type="button" class="brand" (click)="goLanding()">
+      <button type="button" class="brand" (click)="closeMenu(); goLanding()">
         <span class="logo" aria-hidden="true"><span></span></span>
         Fair Measure
       </button>
@@ -133,31 +224,83 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
         <a routerLink="/corporate">Corporate</a>
         <a routerLink="/government">Government</a>
         <a routerLink="/sponsors">Sponsors</a>
+        <a routerLink="/contact">Contact</a>
       </nav>
-      <div class="auth">
-        @if (auth.isAuthenticated()) {
-          <fm-inbox-tray />
-          <a class="primary" routerLink="/tabs/competitions">My leagues</a>
-        } @else {
-          @if (showDemoCta()) {
-            <button
-              type="button"
-              class="primary"
-              [disabled]="demoBusy()"
-              (click)="startSoccerDemo()"
-            >
-              @if (demoBusy()) {
-                <ion-spinner name="crescent" />
-                Starting…
-              } @else {
-                Try a demo, no account needed
-              }
-            </button>
+      <div class="end">
+        <div class="auth">
+          @if (auth.isAuthenticated()) {
+            <fm-inbox-tray />
+            <a class="primary" routerLink="/tabs/competitions">My leagues</a>
+          } @else {
+            @if (showDemoCta()) {
+              <button
+                type="button"
+                class="primary"
+                [disabled]="demoBusy()"
+                (click)="startSoccerDemo()"
+              >
+                @if (demoBusy()) {
+                  <ion-spinner name="crescent" />
+                  Starting…
+                } @else {
+                  Try a demo, no account needed
+                }
+              </button>
+            }
+            <a class="ghost" routerLink="/register">Sign up free</a>
           }
-          <a class="ghost" routerLink="/register">Sign up free</a>
+        </div>
+        @if (auth.isAuthenticated()) {
+          <fm-inbox-tray class="mobile-inbox" />
         }
+        <button
+          type="button"
+          class="menu-btn"
+          [attr.aria-expanded]="menuOpen()"
+          aria-controls="fm-mobile-nav"
+          aria-label="Open menu"
+          (click)="toggleMenu()"
+        >
+          <ion-icon [name]="menuOpen() ? 'close-outline' : 'menu-outline'" aria-hidden="true" />
+        </button>
       </div>
     </header>
+
+    @if (menuOpen()) {
+      <button type="button" class="backdrop" aria-label="Close menu" (click)="closeMenu()"></button>
+      <nav id="fm-mobile-nav" class="drawer" aria-label="Site">
+        <button type="button" class="nav-item" (click)="menuGoLanding()">Home</button>
+        <button type="button" class="nav-item" (click)="menuGoSection('try')">Demos</button>
+        <button type="button" class="nav-item" (click)="menuGoSection('public')">Who uses it</button>
+        <a routerLink="/corporate" (click)="closeMenu()">Corporate</a>
+        <a routerLink="/government" (click)="closeMenu()">Government</a>
+        <a routerLink="/sponsors" (click)="closeMenu()">Sponsors</a>
+        <a routerLink="/contact" (click)="closeMenu()">Contact</a>
+        <div class="actions">
+          @if (auth.isAuthenticated()) {
+            <a class="primary" routerLink="/tabs/competitions" (click)="closeMenu()">My leagues</a>
+          } @else {
+            @if (showDemoCta()) {
+              <button
+                type="button"
+                class="primary"
+                [disabled]="demoBusy()"
+                (click)="startSoccerDemo()"
+              >
+                @if (demoBusy()) {
+                  <ion-spinner name="crescent" />
+                  Starting…
+                } @else {
+                  Try a demo, no account needed
+                }
+              </button>
+            }
+            <a class="ghost" routerLink="/register" (click)="closeMenu()">Sign up free</a>
+            <a class="ghost" routerLink="/login" (click)="closeMenu()">Sign in</a>
+          }
+        </div>
+      </nav>
+    }
   `,
 })
 export class MarketingNavComponent {
@@ -172,6 +315,25 @@ export class MarketingNavComponent {
   readonly showDemoCta = input(true);
 
   readonly demoBusy = signal(false);
+  readonly menuOpen = signal(false);
+
+  toggleMenu(): void {
+    this.menuOpen.update((open) => !open);
+  }
+
+  closeMenu(): void {
+    this.menuOpen.set(false);
+  }
+
+  menuGoLanding(): void {
+    this.closeMenu();
+    this.goLanding();
+  }
+
+  menuGoSection(id: 'try' | 'public' | 'top'): void {
+    this.closeMenu();
+    this.goHomeSection(id);
+  }
 
   /** Always open the marketing landing page (not My leagues). */
   goLanding(fragment?: 'try' | 'public' | 'top'): void {
@@ -209,6 +371,7 @@ export class MarketingNavComponent {
 
   startSoccerDemo(): void {
     if (this.demoBusy()) return;
+    this.closeMenu();
     this.demoBusy.set(true);
     this.api.tryDemo('soccer').subscribe({
       next: (payload) => {

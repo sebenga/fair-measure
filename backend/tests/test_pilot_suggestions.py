@@ -43,7 +43,11 @@ def test_pilot_is_off_by_default_and_blocks_the_api(api, admin_api):
     assert api.get("/api/v1/platform/releases").data["features"]["pilot"] is True
 
 
-def test_member_can_submit_and_list_own_suggestions(api, admin_api, other_user):
+def test_member_can_submit_and_list_own_suggestions(api, admin_api, other_user, settings):
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.MARKETING_INBOX_EMAIL = "sebengamt@gmail.com"
+    settings.PILOT_FEEDBACK_EMAIL = "sebengamt@gmail.com"
+    mail.outbox.clear()
     _open_pilot(admin_api)
     invitee = APIClient()
     invitee.force_authenticate(user=other_user)

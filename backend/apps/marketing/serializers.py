@@ -24,21 +24,64 @@ class PlacementSerializer(serializers.ModelSerializer):
 
 
 class EnquiryWriteSerializer(serializers.ModelSerializer):
+    kind = serializers.ChoiceField(
+        choices=Enquiry.Kind.choices, required=False, default=Enquiry.Kind.PARTNERSHIP
+    )
+
     class Meta:
         model = Enquiry
-        fields = ["audience", "organisation", "contact_name", "email", "phone", "message"]
+        fields = [
+            "kind",
+            "audience",
+            "organisation",
+            "contact_name",
+            "email",
+            "phone",
+            "message",
+        ]
 
-    def validate_phone(self, value: str) -> str:
-        text = value.strip()
-        if len(text) < 7:
-            raise serializers.ValidationError("Enter a cellphone number.")
-        return text
+    def validate(self, attrs: dict) -> dict:
+        kind = attrs.get("kind") or Enquiry.Kind.PARTNERSHIP
+        attrs["kind"] = kind
+        audience = (attrs.get("audience") or "").strip()
+        organisation = (attrs.get("organisation") or "").strip()
+        phone = (attrs.get("phone") or "").strip()
+        message = (attrs.get("message") or "").strip()
+        contact_name = (attrs.get("contact_name") or "").strip()
 
-    def validate_message(self, value: str) -> str:
-        text = value.strip()
-        if len(text) < 12:
-            raise serializers.ValidationError("Tell us a little more about the partnership.")
-        return text
+        if not contact_name:
+            raise serializers.ValidationError({"contact_name": "Enter your name."})
+        attrs["contact_name"] = contact_name[:160]
+
+        if len(message) < 12:
+            raise serializers.ValidationError(
+                {"message": "Tell us a little more so we can help."}
+            )
+        attrs["message"] = message
+
+        if kind == Enquiry.Kind.CONTACT:
+            attrs["audience"] = audience or Enquiry.Audience.GENERAL
+            if not organisation:
+                organisation = "Contact us"
+            attrs["organisation"] = organisation[:200]
+            attrs["phone"] = phone
+            return attrs
+
+        # Partnership enquiry
+        if audience not in {Enquiry.Audience.CORPORATE, Enquiry.Audience.GOVERNMENT}:
+            raise serializers.ValidationError(
+                {"audience": "Choose corporate or government."}
+            )
+        attrs["audience"] = audience
+        if not organisation:
+            raise serializers.ValidationError(
+                {"organisation": "Enter the organisation name."}
+            )
+        attrs["organisation"] = organisation[:200]
+        if len(phone) < 7:
+            raise serializers.ValidationError({"phone": "Enter a cellphone number."})
+        attrs["phone"] = phone
+        return attrs
 
 
 class PilotSuggestionWriteSerializer(serializers.ModelSerializer):

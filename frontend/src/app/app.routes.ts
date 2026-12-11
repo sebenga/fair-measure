@@ -65,6 +65,12 @@ export const routes: Routes = [
       import('./pages/landing/partner-section.page').then((m) => m.PartnerSectionPage),
   },
   {
+    path: 'contact',
+    data: { section: 'contact' },
+    loadComponent: () =>
+      import('./pages/landing/partner-section.page').then((m) => m.PartnerSectionPage),
+  },
+  {
     path: 'legal',
     loadComponent: () => import('./pages/legal/legal.page').then((m) => m.LegalPage),
   },

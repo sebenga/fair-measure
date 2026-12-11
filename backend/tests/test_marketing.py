@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from django.core import mail
 
 from apps.competitions.models import Competition, Membership
 from apps.core.permissions import Role
@@ -34,7 +35,10 @@ def test_sponsors_carry_a_showcase_image_and_copy(anon_api):
     assert rows[custom.name]["image_url"] == "https://cdn.example.com/riverside-wide.jpg"
 
 
-def test_anonymous_visitors_can_send_a_partnership_enquiry(anon_api):
+def test_anonymous_visitors_can_send_a_partnership_enquiry(anon_api, settings):
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.MARKETING_INBOX_EMAIL = "sebengamt@gmail.com"
+    mail.outbox.clear()
     response = anon_api.post(
         "/api/v1/marketing/enquiries",
         {
@@ -48,7 +52,37 @@ def test_anonymous_visitors_can_send_a_partnership_enquiry(anon_api):
         format="json",
     )
     assert response.status_code == 201, response.data
-    assert Enquiry.objects.filter(organisation="City of Harbour").exists()
+    row = Enquiry.objects.get(organisation="City of Harbour")
+    assert row.kind == Enquiry.Kind.PARTNERSHIP
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ["sebengamt@gmail.com"]
+    assert "Ada Mayor" in mail.outbox[0].body
+    assert mail.outbox[0].reply_to == ["sport@harbour.gov"]
+
+
+def test_anonymous_visitors_can_send_a_contact_us_message(anon_api, settings):
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.MARKETING_INBOX_EMAIL = "sebengamt@gmail.com"
+    mail.outbox.clear()
+    response = anon_api.post(
+        "/api/v1/marketing/enquiries",
+        {
+            "kind": "contact",
+            "organisation": "Help with my league",
+            "contact_name": "Sam Fan",
+            "email": "sam@example.com",
+            "phone": "+27 82 555 0199",
+            "message": "I cannot find my invite code after signing up.",
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.data
+    row = Enquiry.objects.get(email="sam@example.com")
+    assert row.kind == Enquiry.Kind.CONTACT
+    assert row.audience == Enquiry.Audience.GENERAL
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ["sebengamt@gmail.com"]
+    assert "Contact Us" in mail.outbox[0].subject
 
 
 def test_guests_can_open_a_featured_competition(anon_api, user):

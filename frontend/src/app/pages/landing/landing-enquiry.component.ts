@@ -346,10 +346,12 @@ const INTERESTS: Record<Audience, string[]> = {
     .pitch {
       position: relative;
       width: 100%;
-      height: var(--fm-media-height, 260px);
+      /* Grow with copy on phones — a fixed 260px box spilled white text over the form. */
+      height: auto;
       min-height: var(--fm-media-height, 260px);
       color: #fff;
       background: #0b1220;
+      overflow: hidden;
     }
     .pitch-media {
       position: absolute;
@@ -496,9 +498,14 @@ const INTERESTS: Record<Audience, string[]> = {
     }
     .path {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
       gap: 10px;
       margin-bottom: 12px;
+    }
+    @media (min-width: 560px) {
+      .path {
+        grid-template-columns: 1fr 1fr;
+      }
     }
     .path button {
       display: grid;
@@ -691,8 +698,13 @@ const INTERESTS: Record<Audience, string[]> = {
     }
     .audience {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
       gap: 10px;
+    }
+    @media (min-width: 560px) {
+      .audience {
+        grid-template-columns: 1fr 1fr;
+      }
     }
     .audience button {
       display: grid;
@@ -948,6 +960,7 @@ export class LandingEnquiryComponent {
     this.error.set(null);
     this.api
       .sendEnquiry({
+        kind: 'partnership',
         audience: this.audience(),
         organisation: value('organisation'),
         contact_name: value('contact_name'),

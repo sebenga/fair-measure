@@ -40,6 +40,7 @@ import { AuthService } from '../../core/auth.service';
       <a routerLink="/government">Government</a>
       <a routerLink="/sponsors">Sponsors</a>
       <a routerLink="/enquire">Enquire</a>
+      <a routerLink="/contact">Contact us</a>
     </nav>
   `,
 })
