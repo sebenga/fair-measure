@@ -54,6 +54,8 @@ class ReleaseStateView(APIView):
                 "features": feature_map(),
                 "platform_admin": is_platform_admin(request.user),
                 "clear_leagues": can_clear_leagues(request.user),
+                # Same allow-list as clear-all: delete permanently instead of soft-hide.
+                "purge_on_delete": can_clear_leagues(request.user),
             }
         )
 

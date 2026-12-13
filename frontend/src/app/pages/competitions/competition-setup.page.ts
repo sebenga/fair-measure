@@ -2194,10 +2194,17 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
             @if (isOwner()) {
               <section class="danger-zone">
                 <h3 class="fm-section-title">Danger zone</h3>
-                <p class="hint">
-                  Deleting hides {{ comp.name }} from My leagues, Discover and search. Scores, fixtures
-                  and the feed are kept, and you can restore it from My leagues.
-                </p>
+                @if (purgeOnDelete()) {
+                  <p class="hint">
+                    Your testing account permanently wipes {{ comp.name }}: fixtures, scores, members
+                    and the feed. This cannot be restored.
+                  </p>
+                } @else {
+                  <p class="hint">
+                    Deleting hides {{ comp.name }} from My leagues, Discover and search. Scores, fixtures
+                    and the feed are kept, and you can restore it from My leagues.
+                  </p>
+                }
                 <p class="hint">
                   Type <strong>{{ comp.name }}</strong> below to unlock delete.
                 </p>
@@ -2222,7 +2229,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   [disabled]="busy() || !nameMatches()"
                   (click)="deleteCompetition()"
                 >
-                  Delete competition
+                  {{ purgeOnDelete() ? 'Wipe competition permanently' : 'Delete competition' }}
                 </ion-button>
               </section>
             }
@@ -4096,14 +4103,22 @@ export class CompetitionSetupPage implements OnInit {
     return this.competition()?.my_role === 'owner';
   }
 
+  readonly purgeOnDelete = computed(() => this.releases.purgeOnDelete());
+
   deleteCompetition(): void {
     const competition = this.competition();
     if (!competition || !this.isOwner() || this.busy() || !this.nameMatches()) return;
     this.busy.set(true);
+    const wiped = this.purgeOnDelete();
     this.api.deleteCompetition(this.competitionId).subscribe({
       next: async () => {
         this.busy.set(false);
-        await this.toast(`${competition.name} is hidden. Restore it from My leagues.`, 'success');
+        await this.toast(
+          wiped
+            ? `${competition.name} was wiped permanently.`
+            : `${competition.name} is hidden. Restore it from My leagues.`,
+          'success',
+        );
         void this.router.navigate(['/tabs/competitions'], { replaceUrl: true });
       },
       error: async (err: unknown) => {

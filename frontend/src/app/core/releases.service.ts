@@ -25,6 +25,8 @@ export interface ReleaseState {
   platform_admin: boolean;
   /** Only the platform owner account may delete every competition. */
   clear_leagues?: boolean;
+  /** Owner wipe account: deleting a competition removes it permanently. */
+  purge_on_delete?: boolean;
 }
 
 export interface ClearedCounts {
@@ -189,6 +191,7 @@ export class ReleasesService {
 
   readonly platformAdmin = computed(() => this.state()?.platform_admin ?? false);
   readonly canClearLeagues = computed(() => this.state()?.clear_leagues ?? false);
+  readonly purgeOnDelete = computed(() => this.state()?.purge_on_delete ?? false);
 
   constructor() {
     effect(() => {

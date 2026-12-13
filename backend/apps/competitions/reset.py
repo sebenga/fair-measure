@@ -12,6 +12,39 @@ from .models import Competition, Participant
 logger = logging.getLogger(__name__)
 
 
+def purge_competition(competition: Competition, *, by=None) -> dict:
+    """Hard-delete one competition and everything that belongs to it.
+
+    Score events PROTECT scoring categories, and Games events PROTECT their
+    competition, so those go first. Demo guest accounts that nothing else uses
+    are removed afterwards.
+    """
+
+    from apps.fixtures.models import ScoreEvent
+    from apps.games.models import GamesEvent
+
+    demo_users = list(
+        ((competition.settings_json or {}).get("demo_league") or {}).get("user_ids") or []
+    )
+    counts = {
+        "competition_id": str(competition.id),
+        "name": competition.name,
+        "fixtures": competition.fixtures.count(),
+        "participants": competition.participants.count(),
+    }
+    with transaction.atomic():
+        ScoreEvent.objects.filter(scoring_category__competition=competition).delete()
+        GamesEvent.objects.filter(competition=competition).delete()
+        competition.delete()
+        _delete_orphan_demo_users(demo_users)
+    logger.warning(
+        "Competition purged by %s: %s",
+        getattr(by, "email", None) or "system",
+        counts,
+    )
+    return counts
+
+
 def clear_all_competitions(by=None) -> dict:
     """Delete every competition and everything that belongs to it.
 

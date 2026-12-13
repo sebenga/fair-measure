@@ -258,7 +258,15 @@ class CompetitionViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance: Competition) -> None:
         if instance.owner_id != self.request.user.id:
             raise PermissionDenied("Only the owner can delete a competition.")
-        # Hide the competition. Scores, fixtures and the feed stay so they can be restored.
+        from apps.releases.services import can_clear_leagues
+
+        # Platform wipe accounts (LEAGUE_RESET_EMAILS) hard-delete for testing.
+        # Everyone else soft-deletes so the league can be restored.
+        if can_clear_leagues(self.request.user):
+            from .reset import purge_competition
+
+            purge_competition(instance, by=self.request.user)
+            return
         instance.soft_delete()
 
     @extend_schema(

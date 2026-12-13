@@ -1342,13 +1342,19 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   private async confirmDelete(): Promise<void> {
     const competition = this.competition();
     if (!competition || !this.isOwner()) return;
+    const wipe = this.releases.purgeOnDelete();
     const alert = await this.alerts.create({
-      header: `Delete ${competition.name}?`,
-      message:
-        'It leaves My leagues. Scores, fixtures and the feed are kept, and you can restore it from My leagues.',
+      header: wipe ? `Wipe ${competition.name}?` : `Delete ${competition.name}?`,
+      message: wipe
+        ? 'Permanent. Fixtures, scores, members and the feed are removed. This cannot be restored.'
+        : 'It leaves My leagues. Scores, fixtures and the feed are kept, and you can restore it from My leagues.',
       buttons: [
         { text: 'Cancel', role: 'cancel' },
-        { text: 'Delete', role: 'destructive', handler: () => this.deleteCompetition() },
+        {
+          text: wipe ? 'Wipe permanently' : 'Delete',
+          role: 'destructive',
+          handler: () => this.deleteCompetition(),
+        },
       ],
     });
     await alert.present();
@@ -1357,9 +1363,15 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   private deleteCompetition(): void {
     const competition = this.competition();
     if (!competition || !this.isOwner()) return;
+    const wipe = this.releases.purgeOnDelete();
     this.api.deleteCompetition(this.competitionId).subscribe({
       next: () => {
-        void this.toast(`${competition.name} is hidden. Restore it from My leagues.`, 'success');
+        void this.toast(
+          wipe
+            ? `${competition.name} was wiped permanently.`
+            : `${competition.name} is hidden. Restore it from My leagues.`,
+          'success',
+        );
         void this.router.navigate(['/tabs/competitions'], { replaceUrl: true });
       },
       error: (err: unknown) => {
