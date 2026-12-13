@@ -232,6 +232,15 @@ class ScoringCategory(BaseModel):
     )
     description = models.TextField(blank=True)
     points = models.DecimalField(max_digits=8, decimal_places=2, default=1)
+    # Optional rule: cap points from one award of this criterion.
+    # Null means unlimited — original scoring with no per-award ceiling.
+    max_points_per_award = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_("Optional ceiling on points from one award of this criterion."),
+    )
     # Some events (a yellow card, a timeout) should be recorded without moving
     # the score. Keeping them here means the fixture timeline stays complete.
     affects_score = models.BooleanField(default=True)

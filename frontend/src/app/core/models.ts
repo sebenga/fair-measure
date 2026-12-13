@@ -122,6 +122,11 @@ export interface ScoringCategory {
   code: string;
   description: string;
   points: string;
+  /**
+   * Optional rule: max points from one award of this criterion.
+   * Null/blank means unlimited (original scoring).
+   */
+  max_points_per_award?: string | number | null;
   affects_score: boolean;
   display_order: number;
   icon: string;
@@ -1430,11 +1435,19 @@ export function votesPerMember(competition: {
 
 /**
  * Optional ceiling on points from one criterion award.
- * `null` means unlimited (setting absent or blank).
+ *
+ * Prefers the criterion's own rule. When unset, falls back to a legacy
+ * competition-wide setting. `null` means unlimited (original scoring).
  */
-export function maxPointsPerAward(competition: {
-  settings_json?: Record<string, unknown>;
-}): number | null {
+export function maxPointsPerAward(
+  competition: { settings_json?: Record<string, unknown> },
+  category?: { max_points_per_award?: string | number | null } | null,
+): number | null {
+  const fromCategory = category?.max_points_per_award;
+  if (fromCategory !== undefined && fromCategory !== null && fromCategory !== '') {
+    const value = typeof fromCategory === 'number' ? fromCategory : Number(fromCategory);
+    if (Number.isFinite(value) && value > 0) return value;
+  }
   const raw = competition.settings_json?.['max_points_per_award'];
   if (raw === undefined || raw === null || raw === '') return null;
   const value = typeof raw === 'number' ? raw : Number(raw);

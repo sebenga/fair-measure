@@ -659,10 +659,22 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
     return competition ? votesPerMember(competition) : 1;
   });
 
-  readonly awardCeiling = computed(() => {
+  awardCeilingFor(
+    category: {
+      max_points_per_award?: string | number | null;
+      points?: string | number;
+      affects_score?: boolean;
+    } | null,
+  ): number | null {
     const competition = this.competition();
-    return competition ? maxPointsPerAward(competition) : null;
-  });
+    if (!competition || !category) return null;
+    return maxPointsPerAward(competition, category);
+  }
+
+  /** Ceiling for the currently selected criterion, if any. */
+  awardCeiling(): number | null {
+    return this.awardCeilingFor(this.selectedCategory());
+  }
 
   readonly voteCountTable = computed(() => {
     const competition = this.competition();
@@ -711,8 +723,12 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
     return competition?.scoring_categories.find((category) => category.id === this.categoryId) ?? null;
   }
 
-  maxQuantityForCategory(category: { points: string | number; affects_score?: boolean }): number | null {
-    const ceiling = this.awardCeiling();
+  maxQuantityForCategory(category: {
+    points: string | number;
+    affects_score?: boolean;
+    max_points_per_award?: string | number | null;
+  }): number | null {
+    const ceiling = this.awardCeilingFor(category);
     if (ceiling === null) return null;
     if (category.affects_score === false) return null;
     const points = Number(category.points);
@@ -720,8 +736,15 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
     return Math.floor((ceiling / points) * 1000) / 1000;
   }
 
-  awardWithinCeiling(quantity: number, category: { points: string | number; affects_score?: boolean } | null): boolean {
-    const ceiling = this.awardCeiling();
+  awardWithinCeiling(
+    quantity: number,
+    category: {
+      points: string | number;
+      affects_score?: boolean;
+      max_points_per_award?: string | number | null;
+    } | null,
+  ): boolean {
+    const ceiling = this.awardCeilingFor(category);
     if (ceiling === null || !category || category.affects_score === false) return true;
     const points = Number(category.points);
     if (!Number.isFinite(points)) return true;
@@ -1003,15 +1026,17 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
           return quantity && !this.awardWithinCeiling(quantity, category);
         });
         if (over) {
-          const ceiling = this.awardCeiling();
+          const ceiling = this.awardCeilingFor(category);
           this.error.set(
-            `An entry is above the maximum of ${ceiling} points per award.`,
+            `An entry is above the maximum of ${ceiling} points per award for ${category.name}.`,
           );
           return;
         }
       } else if (!this.awardWithinCeiling(Number(this.quantity), category)) {
-        const ceiling = this.awardCeiling();
-        this.error.set(`This award is above the maximum of ${ceiling} points per award.`);
+        const ceiling = this.awardCeilingFor(category);
+        this.error.set(
+          `This award is above the maximum of ${ceiling} points per award for ${category.name}.`,
+        );
         return;
       }
     }

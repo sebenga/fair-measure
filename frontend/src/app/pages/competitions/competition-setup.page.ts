@@ -69,7 +69,6 @@ import {
   type PointsMilestoneDef,
   squadSizeOf,
   tableBonusOf,
-  maxPointsPerAward,
   votesPerMember,
   votingOpenTo,
   votingVisibility,
@@ -931,6 +930,19 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   {{ groupedMeasures() ? 'Add measure' : 'Add' }}
                 </ion-button>
               </div>
+              @if (isCustom() && customScoringKind() !== 'voting') {
+                <ion-input
+                  [(ngModel)]="newCategoryMaxPoints"
+                  name="categoryMaxPoints"
+                  label="Max points per award (optional rule)"
+                  labelPlacement="stacked"
+                  type="number"
+                  inputmode="decimal"
+                  min="0.01"
+                  max="10000"
+                  placeholder="No limit — original scoring"
+                />
+              }
             </form>
             }
 
@@ -1042,6 +1054,28 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                             : 'Counts toward the score'
                         }}
                       </ion-checkbox>
+                      @if (isCustom() && customScoringKind() !== 'voting') {
+                        <ion-input
+                          label="Max points per award (optional rule)"
+                          labelPlacement="stacked"
+                          type="number"
+                          inputmode="decimal"
+                          min="0.01"
+                          max="10000"
+                          placeholder="No limit — original scoring"
+                          [value]="
+                            editValue(
+                              category.id,
+                              'max_points_per_award',
+                              categoryMaxPointsValue(category)
+                            )
+                          "
+                          (ionInput)="
+                            bufferCategory(category.id, 'max_points_per_award', fieldValue($event))
+                          "
+                          (ionBlur)="commitCategory(category, 'max_points_per_award')"
+                        />
+                      }
                     </div>
                   }
                 } @empty {
@@ -1083,20 +1117,6 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                     >
                       Score everyone on one criterion
                     </ion-checkbox>
-                  </ion-item>
-                  <ion-item>
-                    <ion-input
-                      label="Max points per award (optional)"
-                      labelPlacement="stacked"
-                      type="number"
-                      inputmode="decimal"
-                      min="0.01"
-                      max="10000"
-                      placeholder="No limit"
-                      [value]="awardPointsCeiling() ?? ''"
-                      [disabled]="busy()"
-                      (ionBlur)="setMaxPointsPerAward($any($event.target).value)"
-                    />
                   </ion-item>
                 }
                 @if (votingEnabled()) {
@@ -1145,8 +1165,8 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                 } @else if (customScoringKind() === 'both') {
                   Voting rounds award each criterion’s point weight.
                 }
-                @if (customScoringKind() !== 'voting' && awardPointsCeiling() !== null) {
-                  Each admin award is capped at {{ awardPointsCeiling() }} points.
+                @if (customScoringKind() !== 'voting') {
+                  Set an optional max points per award on each scoring criterion. Leave blank for original unlimited scoring.
                 }
                 Private competitions always keep voting to members.
               </ion-note>
@@ -2520,11 +2540,6 @@ export class CompetitionSetupPage implements OnInit {
     return competition ? votesPerMember(competition) : 1;
   });
 
-  readonly awardPointsCeiling = computed(() => {
-    const competition = this.competition();
-    return competition ? maxPointsPerAward(competition) : null;
-  });
-
   readonly voteCountTable = computed(() => {
     const competition = this.competition();
     return competition ? accumulatesAsVoteCount(competition) : false;
@@ -2904,27 +2919,6 @@ export class CompetitionSetupPage implements OnInit {
     );
   }
 
-  setMaxPointsPerAward(raw: string | number | null | undefined): void {
-    if (this.customScoringKind() === 'voting') return;
-    const blank = raw === null || raw === undefined || String(raw).trim() === '';
-    if (blank) {
-      if (this.awardPointsCeiling() === null) return;
-      this.patchScoringSettings(
-        { max_points_per_award: '' },
-        'No max points per award. Each entry can be any size.',
-      );
-      return;
-    }
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value <= 0) return;
-    const clamped = Math.min(10000, value);
-    if (clamped === this.awardPointsCeiling()) return;
-    this.patchScoringSettings(
-      { max_points_per_award: clamped },
-      `Each award can be at most ${clamped} points.`,
-    );
-  }
-
   setVotingVisibility(value: 'secret' | 'visible'): void {
     if (this.ballotVisibility() === value || !this.votingEnabled()) return;
     this.patchScoringSettings(
@@ -3049,6 +3043,7 @@ export class CompetitionSetupPage implements OnInit {
   newCategoryName = '';
   newCategoryDescription = '';
   newCategoryPoints = '1';
+  newCategoryMaxPoints = '';
   newCategoryAffectsScore = true;
   newCategoryGroup = 'attendance';
   /** In-progress edits for measure rows (saved on blur). */
@@ -4801,12 +4796,28 @@ export class CompetitionSetupPage implements OnInit {
 
   commitCategory(
     category: ScoringCategory,
-    field: 'name' | 'description' | 'points' | 'measure_group',
+    field: 'name' | 'description' | 'points' | 'measure_group' | 'max_points_per_award',
   ): void {
     const draft = this.categoryEdits.get(category.id);
     if (!draft || !(field in draft)) return;
     const value = draft[field] ?? '';
     this.saveCategory(category, { [field]: value });
+  }
+
+  categoryMaxPointsValue(category: ScoringCategory): string {
+    if (category.max_points_per_award == null || category.max_points_per_award === '') {
+      return '';
+    }
+    return `${category.max_points_per_award}`;
+  }
+
+  private parseOptionalMaxPoints(raw: string | number | null | undefined): string | null | undefined {
+    if (raw === null || raw === undefined) return null;
+    const text = `${raw}`.trim();
+    if (!text) return null;
+    const value = Number(text);
+    if (!Number.isFinite(value) || value <= 0) return undefined;
+    return `${Math.min(10000, value)}`;
   }
 
   addCategory(event: Event): void {
@@ -4819,12 +4830,17 @@ export class CompetitionSetupPage implements OnInit {
       this.voteCountTable() && this.newCategoryAffectsScore
         ? '1'
         : String(this.newCategoryPoints || '0');
+    const maxPoints =
+      this.isCustom() && this.customScoringKind() !== 'voting'
+        ? this.parseOptionalMaxPoints(this.newCategoryMaxPoints)
+        : undefined;
     this.api
       .createScoringCategory(this.competitionId, {
         name,
         description: this.newCategoryDescription.trim(),
         points,
         affects_score: this.newCategoryAffectsScore,
+        ...(maxPoints ? { max_points_per_award: maxPoints } : {}),
         ...(this.groupedMeasures()
           ? { measure_group: this.newCategoryGroup || this.defaultMeasureGroup() }
           : {}),
@@ -4835,6 +4851,7 @@ export class CompetitionSetupPage implements OnInit {
           this.newCategoryName = '';
           this.newCategoryDescription = '';
           this.newCategoryPoints = '1';
+          this.newCategoryMaxPoints = '';
           this.newCategoryAffectsScore = true;
           this.busy.set(false);
           void this.toast(
@@ -4856,7 +4873,10 @@ export class CompetitionSetupPage implements OnInit {
   saveCategory(
     category: ScoringCategory,
     patch: Partial<
-      Pick<ScoringCategory, 'name' | 'description' | 'points' | 'affects_score' | 'measure_group'>
+      Pick<
+        ScoringCategory,
+        'name' | 'description' | 'points' | 'affects_score' | 'measure_group' | 'max_points_per_award'
+      >
     >,
   ): void {
     if (this.scoringLocked() || this.busy()) return;
@@ -4875,6 +4895,16 @@ export class CompetitionSetupPage implements OnInit {
       const points = String(patch.points ?? '').trim() || '0';
       if (points === String(category.points)) return;
       next.points = points;
+    }
+    if (patch.max_points_per_award !== undefined) {
+      const parsed = this.parseOptionalMaxPoints(patch.max_points_per_award as string | number | null);
+      if (parsed === undefined) return;
+      const previous =
+        category.max_points_per_award == null || category.max_points_per_award === ''
+          ? null
+          : String(category.max_points_per_award);
+      if (parsed === previous) return;
+      next.max_points_per_award = parsed;
     }
     if (patch.affects_score !== undefined) {
       if (patch.affects_score === category.affects_score) return;

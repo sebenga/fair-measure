@@ -271,6 +271,7 @@ class ScoringCategorySerializer(serializers.ModelSerializer):
             "code",
             "description",
             "points",
+            "max_points_per_award",
             "affects_score",
             "display_order",
             "icon",
@@ -279,7 +280,16 @@ class ScoringCategorySerializer(serializers.ModelSerializer):
         extra_kwargs = {
             "code": {"required": False, "allow_blank": True},
             "measure_group": {"required": False, "allow_blank": True},
+            "max_points_per_award": {"required": False, "allow_null": True},
         }
+
+    def validate_max_points_per_award(self, value):
+        from apps.competitions.scoring_limits import normalize_category_max_points
+
+        try:
+            return normalize_category_max_points(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
     def validate(self, attrs: dict) -> dict:
         if self.instance is None and not attrs.get("code"):
@@ -311,9 +321,20 @@ class ScoringCategoryWriteSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=120)
     description = serializers.CharField(required=False, allow_blank=True, default="")
     points = serializers.DecimalField(max_digits=8, decimal_places=2, default=1)
+    max_points_per_award = serializers.DecimalField(
+        max_digits=10, decimal_places=2, required=False, allow_null=True
+    )
     affects_score = serializers.BooleanField(default=True)
     code = serializers.SlugField(max_length=60, required=False, allow_blank=True)
     measure_group = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+
+    def validate_max_points_per_award(self, value):
+        from apps.competitions.scoring_limits import normalize_category_max_points
+
+        try:
+            return normalize_category_max_points(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
 
 class RuleSerializer(serializers.ModelSerializer):
@@ -2181,6 +2202,7 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
                         code=code[:60],
                         description=item.get("description") or "",
                         points=item["points"],
+                        max_points_per_award=item.get("max_points_per_award"),
                         affects_score=item.get("affects_score", True),
                         display_order=index,
                         measure_group=item.get("measure_group") or "",
@@ -2211,6 +2233,7 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
                         code=code[:60],
                         description=item.get("description") or "",
                         points=points,
+                        max_points_per_award=item.get("max_points_per_award"),
                         affects_score=affects,
                         display_order=index,
                         measure_group=item.get("measure_group") or "",

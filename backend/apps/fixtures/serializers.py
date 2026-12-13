@@ -19,7 +19,7 @@ def _award_points(category: ScoringCategory, quantity: Decimal) -> Decimal:
 
 
 def _enforce_max_points_per_award(competition, category: ScoringCategory, quantity: Decimal) -> None:
-    ceiling = max_points_per_award(competition)
+    ceiling = max_points_per_award(competition, category)
     if ceiling is None:
         return
     awarded = _award_points(category, quantity)
@@ -28,7 +28,7 @@ def _enforce_max_points_per_award(competition, category: ScoringCategory, quanti
             {
                 "quantity": (
                     f"This award would be {awarded} points, which is above the "
-                    f"maximum of {ceiling} points per award."
+                    f"maximum of {ceiling} points per award for {category.name}."
                 )
             }
         )

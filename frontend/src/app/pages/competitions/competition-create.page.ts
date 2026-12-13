@@ -119,6 +119,8 @@ interface ScoringDraft {
   name: string;
   description: string;
   points: string;
+  /** Optional rule; blank means unlimited (original scoring). */
+  max_points_per_award: string;
   affects_score: boolean;
   code: string;
   measure_group: string;
@@ -695,6 +697,19 @@ function presetKind(preset: Preset): PresetKind {
                         {{ pointsTable() || isCustom() ? 'Counts toward the table' : 'Counts toward the score' }}
                       </ion-checkbox>
                     }
+                    @if (isCustom() && customScoringKind() !== 'voting') {
+                      <ion-input
+                        label="Max points per award (optional rule)"
+                        labelPlacement="stacked"
+                        type="number"
+                        inputmode="decimal"
+                        min="0.01"
+                        max="10000"
+                        placeholder="No limit — original scoring"
+                        [value]="row.max_points_per_award"
+                        (ionInput)="patchDraft(row.key, { max_points_per_award: stringValue($event) })"
+                      />
+                    }
                   </div>
                 }
               </div>
@@ -753,28 +768,6 @@ function presetKind(preset: Preset): PresetKind {
                     </button>
                   }
                 </div>
-
-                @if (customScoringKind() !== 'voting') {
-                  <ion-list inset="true" class="vote-budget">
-                    <ion-item>
-                      <ion-input
-                        label="Max points per award (optional)"
-                        labelPlacement="stacked"
-                        type="number"
-                        inputmode="decimal"
-                        min="0.01"
-                        max="10000"
-                        placeholder="No limit"
-                        [value]="maxPointsPerAward()"
-                        (ionInput)="setMaxPointsPerAward($any($event).detail.value)"
-                      />
-                    </ion-item>
-                  </ion-list>
-                  <p class="hint">
-                    Leave blank for no limit. Each time you award points to someone, that one entry
-                    cannot be worth more than this many points (quantity × criterion weight).
-                  </p>
-                }
 
                 @if (pointsByVoting()) {
                   <h3 id="create-who-votes" class="fm-section-title">Who can vote</h3>
@@ -1945,8 +1938,6 @@ export class CompetitionCreatePage implements OnInit {
   /** Per-round vote budget. Voting mode defaults to 1 (one ballot each). */
   readonly votesPerMember = signal(1);
   readonly accumulateAsVoteCount = signal(false);
-  /** Optional ceiling on points from one criterion award; empty = unlimited. */
-  readonly maxPointsPerAward = signal('');
 
   /** Prescribed criteria, vote-count scoring, or weighted criteria plus voting. */
   readonly customScoringKind = computed<'prescribed' | 'voting' | 'both'>(() => {
@@ -2001,19 +1992,6 @@ export class CompetitionCreatePage implements OnInit {
     const value = Math.floor(Number(raw));
     if (!Number.isFinite(value)) return;
     this.votesPerMember.set(Math.max(1, Math.min(100, value)));
-  }
-
-  setMaxPointsPerAward(raw: string | number | null | undefined): void {
-    if (raw === null || raw === undefined || String(raw).trim() === '') {
-      this.maxPointsPerAward.set('');
-      return;
-    }
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value <= 0) {
-      this.maxPointsPerAward.set('');
-      return;
-    }
-    this.maxPointsPerAward.set(String(Math.min(10000, value)));
   }
 
   readonly pointsTable = computed(() => this.scoringBasis() === 'criteria');
@@ -2426,7 +2404,6 @@ export class CompetitionCreatePage implements OnInit {
       this.votingOpenTo.set('members');
       this.votesPerMember.set(1);
       this.accumulateAsVoteCount.set(false);
-      this.maxPointsPerAward.set('');
       if (this.form.controls.format.value === 'freeform') {
         this.form.controls.format.setValue('league');
       }
@@ -3063,19 +3040,32 @@ export class CompetitionCreatePage implements OnInit {
     if (!this.pointsTable() && raw.format !== 'freeform') {
       this.ensureMatchEventDrafts();
     }
-    const scoring_categories = this.namedDrafts().map((row) => ({
-      name: row.name.trim(),
-      description: row.description.trim(),
-      points:
-        this.pointsByVoting() && this.accumulateAsVoteCount() && row.affects_score
-          ? '1'
-          : row.points || (this.pointsTable() ? '1' : '0'),
-      affects_score: row.affects_score,
-      ...(row.code ? { code: row.code } : {}),
-      ...(this.showsMeasureGroups()
-        ? { measure_group: row.measure_group || this.defaultMeasureGroup() }
-        : {}),
-    }));
+    const scoring_categories = this.namedDrafts().map((row) => {
+      const maxRaw = row.max_points_per_award.trim();
+      const maxValue = Number(maxRaw);
+      const maxPoints =
+        this.isCustom() &&
+        this.customScoringKind() !== 'voting' &&
+        maxRaw &&
+        Number.isFinite(maxValue) &&
+        maxValue > 0
+          ? String(Math.min(10000, maxValue))
+          : undefined;
+      return {
+        name: row.name.trim(),
+        description: row.description.trim(),
+        points:
+          this.pointsByVoting() && this.accumulateAsVoteCount() && row.affects_score
+            ? '1'
+            : row.points || (this.pointsTable() ? '1' : '0'),
+        affects_score: row.affects_score,
+        ...(maxPoints ? { max_points_per_award: maxPoints } : {}),
+        ...(row.code ? { code: row.code } : {}),
+        ...(this.showsMeasureGroups()
+          ? { measure_group: row.measure_group || this.defaultMeasureGroup() }
+          : {}),
+      };
+    });
 
     const settingsJson: Record<string, unknown> = {};
     if (this.isCustom() && this.pointsTable()) {
@@ -3088,9 +3078,6 @@ export class CompetitionCreatePage implements OnInit {
         settingsJson['votes_per_member'] = this.votesPerMember();
         settingsJson['accumulate_as_vote_count'] = this.accumulateAsVoteCount();
         settingsJson['voting_open_to'] = raw.is_private ? 'members' : this.votingOpenTo();
-      }
-      if (this.customScoringKind() !== 'voting' && this.maxPointsPerAward().trim()) {
-        settingsJson['max_points_per_award'] = this.maxPointsPerAward().trim();
       }
     }
     if (preset === 'scrabble' || preset === 'scrabble_words') {
@@ -3227,6 +3214,7 @@ export class CompetitionCreatePage implements OnInit {
       name: partial?.name ?? '',
       description: partial?.description ?? '',
       points: partial?.points ?? '1',
+      max_points_per_award: partial?.max_points_per_award ?? '',
       affects_score: partial?.affects_score ?? true,
       code: partial?.code ?? '',
       measure_group: partial?.measure_group ?? this.defaultMeasureGroup(),

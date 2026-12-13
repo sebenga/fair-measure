@@ -16,7 +16,7 @@ from .models import (
 class ScoringCategoryInline(admin.TabularInline):
     model = ScoringCategory
     extra = 0
-    fields = ["name", "code", "points", "affects_score", "display_order"]
+    fields = ["name", "code", "points", "max_points_per_award", "affects_score", "display_order"]
 
 
 class RuleInline(admin.TabularInline):
@@ -98,7 +98,14 @@ class MembershipAdmin(admin.ModelAdmin):
 
 @admin.register(ScoringCategory)
 class ScoringCategoryAdmin(admin.ModelAdmin):
-    list_display = ["name", "competition", "points", "affects_score", "display_order"]
+    list_display = [
+        "name",
+        "competition",
+        "points",
+        "max_points_per_award",
+        "affects_score",
+        "display_order",
+    ]
     list_filter = ["affects_score"]
     search_fields = ["name", "code", "competition__name"]
     autocomplete_fields = ["competition"]
