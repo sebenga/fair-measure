@@ -202,6 +202,15 @@ def _normalize_voting_settings(settings: dict) -> None:
     settings["voting_open_to"] = open_to
 
 
+def _normalize_max_points_per_award(settings: dict) -> None:
+    from apps.competitions.scoring_limits import normalize_max_points_per_award
+
+    try:
+        normalize_max_points_per_award(settings)
+    except ValueError as exc:
+        raise serializers.ValidationError({"max_points_per_award": str(exc)}) from exc
+
+
 def _normalize_milestone_settings(settings: dict) -> None:
     from apps.competitions.milestones import normalize_milestone_settings
 
@@ -1956,6 +1965,7 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         if isinstance(settings, dict):
             _validate_game_time(settings, self.instance)
             _normalize_voting_settings(settings)
+            _normalize_max_points_per_award(settings)
             _normalize_milestone_settings(settings)
             # Private competitions always keep ballots to members.
             will_be_private = attrs.get(
@@ -2033,6 +2043,7 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         "voting_open_to",
         "votes_per_member",
         "accumulate_as_vote_count",
+        "max_points_per_award",
         "points_milestone_interval",
         "points_milestones",
     )

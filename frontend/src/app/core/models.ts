@@ -1428,6 +1428,20 @@ export function votesPerMember(competition: {
   return Math.min(100, Math.floor(value));
 }
 
+/**
+ * Optional ceiling on points from one criterion award.
+ * `null` means unlimited (setting absent or blank).
+ */
+export function maxPointsPerAward(competition: {
+  settings_json?: Record<string, unknown>;
+}): number | null {
+  const raw = competition.settings_json?.['max_points_per_award'];
+  if (raw === undefined || raw === null || raw === '') return null;
+  const value = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return value;
+}
+
 /** Voting boards where the table total is vote count (1 point per vote). */
 export function accumulatesAsVoteCount(competition: {
   settings_json?: Record<string, unknown>;

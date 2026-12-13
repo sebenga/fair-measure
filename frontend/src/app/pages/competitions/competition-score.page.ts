@@ -22,6 +22,7 @@ import {
 import {
   accumulatesAsVoteCount,
   isPointsTable,
+  maxPointsPerAward,
   pointsByVoting,
   scoresAllOnCriterion,
   votesPerMember,
@@ -372,6 +373,14 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                 </ion-item>
               }
             </ion-list>
+            @if (awardCeiling(); as ceiling) {
+              <ion-note class="footnote">
+                Max {{ ceiling }} points per award
+                @if (selectedCategory(); as category) {
+                  · up to {{ maxQuantityForCategory(category) }} units each
+                }
+              </ion-note>
+            }
           } @else {
             <ion-list inset="true">
               <ion-item>
@@ -413,6 +422,17 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                 />
               </ion-item>
             </ion-list>
+          }
+          @if (awardCeiling(); as ceiling) {
+            <ion-note class="footnote">
+              Max {{ ceiling }} points per award
+              @if (selectedCategory(); as category) {
+                · this criterion is {{ trim(category.points) }} per unit
+                @if (maxQuantityForCategory(category); as maxQty) {
+                  (up to {{ maxQty }} units)
+                }
+              }
+            </ion-note>
           }
           @if (selectedCategory(); as category) {
             <ion-note class="footnote">{{ category.description || 'This criterion has no description yet.' }}</ion-note>
@@ -639,6 +659,11 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
     return competition ? votesPerMember(competition) : 1;
   });
 
+  readonly awardCeiling = computed(() => {
+    const competition = this.competition();
+    return competition ? maxPointsPerAward(competition) : null;
+  });
+
   readonly voteCountTable = computed(() => {
     const competition = this.competition();
     return competition ? accumulatesAsVoteCount(competition) : false;
@@ -684,6 +709,23 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   selectedCategory() {
     const competition = this.competition();
     return competition?.scoring_categories.find((category) => category.id === this.categoryId) ?? null;
+  }
+
+  maxQuantityForCategory(category: { points: string | number; affects_score?: boolean }): number | null {
+    const ceiling = this.awardCeiling();
+    if (ceiling === null) return null;
+    if (category.affects_score === false) return null;
+    const points = Number(category.points);
+    if (!Number.isFinite(points) || points <= 0) return null;
+    return Math.floor((ceiling / points) * 1000) / 1000;
+  }
+
+  awardWithinCeiling(quantity: number, category: { points: string | number; affects_score?: boolean } | null): boolean {
+    const ceiling = this.awardCeiling();
+    if (ceiling === null || !category || category.affects_score === false) return true;
+    const points = Number(category.points);
+    if (!Number.isFinite(points)) return true;
+    return quantity * points <= ceiling + 1e-9;
   }
 
   setRoundQuantity(participantId: string, value: string | number | null | undefined): void {
@@ -929,17 +971,50 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
 
   canSubmit(): boolean {
     if (this.roundMode()) {
-      const scored = Object.values(this.roundQuantities).some((value) => Number(value));
-      return Boolean(this.categoryId && this.note.trim() && scored);
+      const category = this.selectedCategory();
+      const scored = Object.entries(this.roundQuantities).some(([, value]) => Number(value));
+      if (!(this.categoryId && this.note.trim() && scored)) return false;
+      return Object.values(this.roundQuantities).every((value) => {
+        const quantity = Number(value);
+        if (!quantity) return true;
+        return this.awardWithinCeiling(quantity, category);
+      });
     }
     if (this.criteriaLeague()) {
-      return Boolean(this.participantId && this.categoryId && this.note.trim() && Number(this.quantity));
+      const quantity = Number(this.quantity);
+      return Boolean(
+        this.participantId &&
+          this.categoryId &&
+          this.note.trim() &&
+          quantity &&
+          this.awardWithinCeiling(quantity, this.selectedCategory()),
+      );
     }
     return Boolean(this.homeId && this.awayId && this.homeId !== this.awayId && this.outcome);
   }
 
   submit(): void {
     if (!this.canSubmit() || this.busy()) return;
+    const category = this.selectedCategory();
+    if (this.criteriaLeague() && category) {
+      if (this.roundMode()) {
+        const over = Object.entries(this.roundQuantities).find(([, value]) => {
+          const quantity = Number(value);
+          return quantity && !this.awardWithinCeiling(quantity, category);
+        });
+        if (over) {
+          const ceiling = this.awardCeiling();
+          this.error.set(
+            `An entry is above the maximum of ${ceiling} points per award.`,
+          );
+          return;
+        }
+      } else if (!this.awardWithinCeiling(Number(this.quantity), category)) {
+        const ceiling = this.awardCeiling();
+        this.error.set(`This award is above the maximum of ${ceiling} points per award.`);
+        return;
+      }
+    }
     this.busy.set(true);
     this.error.set(null);
     const body = this.roundMode()

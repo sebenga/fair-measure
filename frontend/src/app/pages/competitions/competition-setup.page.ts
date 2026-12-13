@@ -69,6 +69,7 @@ import {
   type PointsMilestoneDef,
   squadSizeOf,
   tableBonusOf,
+  maxPointsPerAward,
   votesPerMember,
   votingOpenTo,
   votingVisibility,
@@ -1083,6 +1084,20 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                       Score everyone on one criterion
                     </ion-checkbox>
                   </ion-item>
+                  <ion-item>
+                    <ion-input
+                      label="Max points per award (optional)"
+                      labelPlacement="stacked"
+                      type="number"
+                      inputmode="decimal"
+                      min="0.01"
+                      max="10000"
+                      placeholder="No limit"
+                      [value]="awardPointsCeiling() ?? ''"
+                      [disabled]="busy()"
+                      (ionBlur)="setMaxPointsPerAward($any($event.target).value)"
+                    />
+                  </ion-item>
                 }
                 @if (votingEnabled()) {
                   <ion-item>
@@ -1129,6 +1144,9 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   The table total is vote count (1 per vote).
                 } @else if (customScoringKind() === 'both') {
                   Voting rounds award each criterion’s point weight.
+                }
+                @if (customScoringKind() !== 'voting' && awardPointsCeiling() !== null) {
+                  Each admin award is capped at {{ awardPointsCeiling() }} points.
                 }
                 Private competitions always keep voting to members.
               </ion-note>
@@ -2495,6 +2513,11 @@ export class CompetitionSetupPage implements OnInit {
     return competition ? votesPerMember(competition) : 1;
   });
 
+  readonly awardPointsCeiling = computed(() => {
+    const competition = this.competition();
+    return competition ? maxPointsPerAward(competition) : null;
+  });
+
   readonly voteCountTable = computed(() => {
     const competition = this.competition();
     return competition ? accumulatesAsVoteCount(competition) : false;
@@ -2871,6 +2894,27 @@ export class CompetitionSetupPage implements OnInit {
       clamped === 1
         ? 'One vote each per round. The ballot locks after it is cast.'
         : `Each person gets ${clamped} votes per round to split across entrants, then the ballot locks.`,
+    );
+  }
+
+  setMaxPointsPerAward(raw: string | number | null | undefined): void {
+    if (this.customScoringKind() === 'voting') return;
+    const blank = raw === null || raw === undefined || String(raw).trim() === '';
+    if (blank) {
+      if (this.awardPointsCeiling() === null) return;
+      this.patchScoringSettings(
+        { max_points_per_award: '' },
+        'No max points per award. Each entry can be any size.',
+      );
+      return;
+    }
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) return;
+    const clamped = Math.min(10000, value);
+    if (clamped === this.awardPointsCeiling()) return;
+    this.patchScoringSettings(
+      { max_points_per_award: clamped },
+      `Each award can be at most ${clamped} points.`,
     );
   }
 

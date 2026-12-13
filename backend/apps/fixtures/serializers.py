@@ -7,8 +7,31 @@ from django.db import transaction
 from rest_framework import serializers
 
 from apps.competitions.models import Participant, ScoringCategory, Stage
+from apps.competitions.scoring_limits import max_points_per_award
 
 from .models import Fixture, FixtureSide, PlayerAppearance, PlayerMatchRating, ScoreEvent
+
+
+def _award_points(category: ScoringCategory, quantity: Decimal) -> Decimal:
+    if not category.affects_score:
+        return Decimal("0")
+    return quantity * category.points
+
+
+def _enforce_max_points_per_award(competition, category: ScoringCategory, quantity: Decimal) -> None:
+    ceiling = max_points_per_award(competition)
+    if ceiling is None:
+        return
+    awarded = _award_points(category, quantity)
+    if awarded > ceiling:
+        raise serializers.ValidationError(
+            {
+                "quantity": (
+                    f"This award would be {awarded} points, which is above the "
+                    f"maximum of {ceiling} points per award."
+                )
+            }
+        )
 
 
 class ParticipantRefSerializer(serializers.ModelSerializer):
@@ -683,6 +706,7 @@ class ScoreAssistSerializer(serializers.Serializer):
                 raise serializers.ValidationError("That scoring criterion belongs to another competition.")
             if attrs["quantity"] == 0:
                 raise serializers.ValidationError({"quantity": "Enter what was achieved."})
+            _enforce_max_points_per_award(competition, category, attrs["quantity"])
         elif kind == "criterion_round":
             if not (competition.settings_json or {}).get("score_all_on_criterion"):
                 raise serializers.ValidationError(
@@ -726,6 +750,7 @@ class ScoreAssistSerializer(serializers.Serializer):
                     )
                 if quantity == 0:
                     continue
+                _enforce_max_points_per_award(competition, category, quantity)
                 seen.add(participant.id)
                 cleaned.append({"participant": participant, "quantity": quantity})
             if not cleaned:
