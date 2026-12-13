@@ -92,6 +92,13 @@ export function nextSaturday(from = new Date()): string {
   return isoDay(from, delta);
 }
 
+/** Keep draft starts on/after today so recreate never fails on a stale date. */
+export function ensureFutureStart(iso: string | null | undefined, from = new Date()): string {
+  const today = isoDay(from);
+  if (!iso || iso < today) return nextSaturday(from);
+  return iso;
+}
+
 /** Monday is 0, matching the API. */
 function weekdayIndex(iso: string): number {
   const [year, month, date] = iso.split('-').map(Number);
@@ -662,7 +669,9 @@ export class CompetitionStartPage implements OnInit {
           this.customAccumulate.set(customAccumulateFrom(competition));
         }
         this.matchStructure.set(structureFrom(competition));
-        if (competition.starts_on) this.startsOn.set(competition.starts_on);
+        if (competition.starts_on) {
+          this.startsOn.set(ensureFutureStart(competition.starts_on));
+        }
         this.hydrateLeagueNameFromDraft();
       },
       error: () => sessionStorage.removeItem(DRAFT_KEY),
@@ -781,7 +790,8 @@ export class CompetitionStartPage implements OnInit {
     this.saving.set(true);
     this.finishing.set(true);
     this.error.set(null);
-    const starts = this.startsOn() || nextSaturday();
+    const starts = ensureFutureStart(this.startsOn());
+    this.startsOn.set(starts);
 
     this.api
       .updateCompetition(competition.id, {
@@ -817,7 +827,8 @@ export class CompetitionStartPage implements OnInit {
   }
 
   private payload(card: Preset): Record<string, unknown> {
-    const starts = this.startsOn() || nextSaturday();
+    const starts = ensureFutureStart(this.startsOn());
+    if (starts !== this.startsOn()) this.startsOn.set(starts);
     const named = this.leagueName().trim();
     const body: Record<string, unknown> = {
       // Interim draft title until the organiser enters a required league name.
