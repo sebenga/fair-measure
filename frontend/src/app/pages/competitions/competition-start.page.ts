@@ -166,11 +166,13 @@ const STRUCTURE_OPTIONS: StructureOption[] = [
 function needsMatchStructure(preset: Preset | undefined, customScoring: CustomScoring): boolean {
   if (!preset) return false;
   if (preset.key === 'kids' || preset.key === 'workplace_kpi' || preset.key === 'kpi') return false;
+  // Custom match-results mode shows a structure picker even though the preset
+  // catalog marks Custom as an accumulation board by default.
+  if (preset.key === 'custom') return customScoring === 'matches';
+  if (preset.key === 'clean_and_proud') return true;
   // Points / accumulation boards (e.g. Scrabble) are league-only — no structure picker.
   if (preset.table_mode === 'points' || preset.contest_type === 'accumulation') return false;
   if (preset.key === 'scrabble' || preset.key === 'scrabble_words') return false;
-  if (preset.key === 'clean_and_proud') return true;
-  if (preset.key === 'custom') return customScoring === 'matches';
   return preset.format !== 'freeform';
 }
 
@@ -741,7 +743,11 @@ export class CompetitionStartPage implements OnInit {
   }
 
   setMatchStructure(mode: MatchStructure): void {
-    if (this.saving() || !this.showStructure()) return;
+    if (this.saving()) return;
+    // Custom match-results (and Clean & Proud) render their own structure list;
+    // other presets use showStructure().
+    const customMatches = this.preset() === 'custom' && this.customScoring() === 'matches';
+    if (!customMatches && !this.showStructure()) return;
     if (this.matchStructure() === mode) return;
     this.matchStructure.set(mode);
     const card = this.catalogue().find((item) => item.key === this.preset());
