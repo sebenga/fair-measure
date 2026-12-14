@@ -1,3 +1,14 @@
+.comp-sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+/* Keep the last setup controls clear of the sticky Open competition bar. */
+ion-content {
+  --padding-bottom: 120px;
+}
+
 .centered {
   display: grid;
   place-items: center;

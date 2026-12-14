@@ -255,6 +255,28 @@ class CompetitionViewSet(viewsets.ModelViewSet):
             return CompetitionDetailSerializer
         return CompetitionListSerializer
 
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        # Write serializer is slim (no my_role). Clients keep using the detail shape.
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        detail = CompetitionDetailSerializer(
+            serializer.instance, context=self.get_serializer_context()
+        )
+        headers = self.get_success_headers(detail.data)
+        return Response(detail.data, status=status.HTTP_201_CREATED, headers=headers)
+
+    def update(self, request: Request, *args, **kwargs) -> Response:
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        detail = CompetitionDetailSerializer(
+            serializer.instance, context=self.get_serializer_context()
+        )
+        return Response(detail.data)
+
     def perform_destroy(self, instance: Competition) -> None:
         if instance.owner_id != self.request.user.id:
             raise PermissionDenied("Only the owner can delete a competition.")

@@ -68,13 +68,9 @@ class User(UUIDModel, AbstractBaseUser, PermissionsMixin):
 
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
-    # Generated for one-hour demos — never treated as a real account.
-    is_demo = models.BooleanField(
-        default=False,
-        db_index=True,
-        help_text=_("True for throwaway demo profiles; hidden from real competitions and pickers."),
-    )
     email_verified = models.BooleanField(default=False)
+    # Synthetic users seeded for try-demo competitions; excluded from real listings.
+    is_demo = models.BooleanField(default=False, db_index=True)
 
     date_joined = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)

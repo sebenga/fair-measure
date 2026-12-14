@@ -77,7 +77,7 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
     CompetitionNavComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <ion-header>
+    <ion-header class="ion-no-border comp-sticky-header">
       <ion-toolbar>
         <ion-buttons slot="start">
           <ion-back-button [defaultHref]="(backHref()) | backHref" />
@@ -713,6 +713,12 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
   `,
   styles: [
     `
+      .comp-sticky-header {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+      }
+
       .centered {
         display: grid;
         place-items: center;

@@ -172,7 +172,7 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <ion-header>
+    <ion-header class="ion-no-border comp-sticky-header">
       <ion-toolbar>
         <ion-buttons slot="start">
           <ion-back-button [defaultHref]="(backHref()) | backHref" />
@@ -3604,7 +3604,7 @@ export class CompetitionSetupPage implements OnInit {
     this.api.updateCompetition(this.competitionId, { status: 'active' }).subscribe({
       next: (updated) => {
         this.busy.set(false);
-        this.competition.set({ ...competition, ...updated, status: 'active' });
+        this.applyCompetition({ ...updated, status: 'active' });
         this.openCompetition();
       },
       error: (err: unknown) => {
@@ -3820,8 +3820,8 @@ export class CompetitionSetupPage implements OnInit {
     };
     this.api.updateCompetition(this.competitionId, { settings_json: settings }).subscribe({
       next: (updated) => {
+        this.applyCompetition(updated);
         this.busy.set(false);
-        this.competition.set(updated);
         const label =
           this.programmeOptions.find((option) => option.value === programme)?.label ?? 'Community';
         void this.toast(`Programme set to ${label}.`, 'success');
@@ -3841,8 +3841,8 @@ export class CompetitionSetupPage implements OnInit {
       .updateCompetition(this.competitionId, { settings_json: { ...(competition.settings_json ?? {}), level } })
       .subscribe({
         next: (updated) => {
+          this.applyCompetition(updated);
           this.busy.set(false);
-          this.competition.set(updated);
         },
         error: () => this.busy.set(false),
       });
@@ -3872,7 +3872,7 @@ export class CompetitionSetupPage implements OnInit {
       })
       .subscribe({
         next: async (updated) => {
-          this.competition.set({ ...competition, ...updated });
+          this.applyCompetition(updated);
           this.busy.set(false);
           await this.toast(
             isPrivate
@@ -3904,7 +3904,7 @@ export class CompetitionSetupPage implements OnInit {
     this.busy.set(true);
     this.api.updateCompetition(this.competitionId, { show_on_landing: show }).subscribe({
       next: async (updated) => {
-        this.competition.set({ ...competition, ...updated });
+        this.applyCompetition(updated);
         this.busy.set(false);
         await this.toast(
           show
@@ -3958,7 +3958,7 @@ export class CompetitionSetupPage implements OnInit {
       await new Promise<void>((resolve) => {
         this.api.getCompetition(this.competitionId).subscribe({
           next: (updated) => {
-            this.competition.set(updated);
+            this.applyCompetition(updated);
             resolve();
           },
           error: () => resolve(),
@@ -4035,7 +4035,7 @@ export class CompetitionSetupPage implements OnInit {
     this.busy.set(true);
     this.api.updateCompetition(this.competitionId, body).subscribe({
       next: (updated) => {
-        this.competition.set({ ...competition, ...updated });
+        this.applyCompetition(updated);
         this.busy.set(false);
       },
       error: async (err: unknown) => {
@@ -4058,7 +4058,7 @@ export class CompetitionSetupPage implements OnInit {
     this.busy.set(true);
     this.api.updateCompetition(this.competitionId, { paid_message_daily_limit: value }).subscribe({
       next: (updated) => {
-        this.competition.set({ ...competition, ...updated });
+        this.applyCompetition(updated);
         this.busy.set(false);
         void this.toast('Daily limit saved.', 'success');
       },
@@ -4076,7 +4076,7 @@ export class CompetitionSetupPage implements OnInit {
     this.busy.set(true);
     this.api.updateCompetition(this.competitionId, { open_to_scouts: on }).subscribe({
       next: (updated) => {
-        this.competition.set({ ...competition, ...updated, open_to_scouts: on });
+        this.applyCompetition({ ...updated, open_to_scouts: on });
         this.busy.set(false);
         if (on) this.loadScouts();
       },
@@ -4312,6 +4312,23 @@ export class CompetitionSetupPage implements OnInit {
     return role === 'owner' || role === 'admin';
   }
 
+  /** Keep my_role / owner fields when a write response is slim or partial. */
+  private applyCompetition(updated: CompetitionDetail): void {
+    const current = this.competition();
+    if (!current) {
+      this.competition.set(updated);
+      return;
+    }
+    const merged: CompetitionDetail = { ...current, ...updated };
+    if (!merged.my_role && current.my_role) {
+      merged.my_role = current.my_role;
+    }
+    if (!merged.owner && current.owner) {
+      merged.owner = current.owner;
+    }
+    this.competition.set(merged);
+  }
+
   openPartnersInbox(): void {
     void this.router.navigate(competitionTabCommands(this.competitionId, 'partners'));
   }
@@ -4325,7 +4342,7 @@ export class CompetitionSetupPage implements OnInit {
     this.lookBusy.set(field);
     this.api.updateCompetition(this.competitionId, { [field]: url }).subscribe({
       next: async (updated) => {
-        this.competition.set(updated);
+        this.applyCompetition(updated);
         this.lookBusy.set(null);
         await this.toast(url ? 'Photo updated.' : 'Photo removed.', 'success');
       },
@@ -4676,7 +4693,7 @@ export class CompetitionSetupPage implements OnInit {
         this.api.getCompetition(this.competitionId).subscribe({
           next: (updated) => {
             this.busy.set(false);
-            this.competition.set(updated);
+            this.applyCompetition(updated);
             const stored = updated.settings_json?.['cups'];
             if (Array.isArray(stored) && stored.length) {
               this.cupNames.set(stored.map((item) => String(item)).filter(Boolean));

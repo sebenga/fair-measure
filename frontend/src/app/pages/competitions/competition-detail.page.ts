@@ -114,7 +114,7 @@ function tabFromSection(section: string | null): Tab | null {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <ion-header [attr.inert]="adOpenings().length ? '' : null">
+    <ion-header class="ion-no-border comp-sticky-header" [attr.inert]="adOpenings().length ? '' : null">
       <ion-toolbar>
         <div class="comp-bar">
           <ion-back-button [defaultHref]="(auth.isAuthenticated() ? '/tabs/competitions' : '/') | backHref" />
@@ -418,6 +418,12 @@ function tabFromSection(section: string | null): Tab | null {
   `,
   styles: [
     `
+      .comp-sticky-header {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+      }
+
       .live-strip {
         background: var(--ion-toolbar-background, var(--ion-background-color));
       }

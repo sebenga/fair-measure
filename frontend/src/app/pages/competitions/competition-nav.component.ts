@@ -32,6 +32,8 @@ export type CompetitionNavTab =
   standalone: true,
   imports: [IonToolbar, IonSegment, IonSegmentButton, IonLabel],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // display:contents so ion-toolbar is a direct layout child of ion-header and stays pinned.
+  host: { class: 'fm-competition-nav' },
   template: `
     <ion-toolbar class="comp-nav-bar">
       <ion-segment [value]="active()" [scrollable]="true">
@@ -72,10 +74,13 @@ export type CompetitionNavTab =
   styles: [
     `
       :host {
-        display: block;
+        display: contents;
       }
       .comp-nav-bar {
         --background: var(--ion-toolbar-background, var(--ion-background-color, #fff));
+        position: sticky;
+        top: 0;
+        z-index: 20;
       }
     `,
   ],

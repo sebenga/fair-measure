@@ -142,6 +142,17 @@ ion-header {
   box-shadow: none;
 }
 
+/* Competition Feed / Table / Inbox / Setup bar — keep pinned while scrolling. */
+fm-competition-nav {
+  display: contents;
+}
+
+ion-header.comp-sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
 ion-button {
   --border-radius: 999px;
   font-weight: 700;
