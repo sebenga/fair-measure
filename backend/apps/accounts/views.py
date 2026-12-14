@@ -263,7 +263,10 @@ class ProfileListView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = User.objects.filter(is_active=True)
+        # Demo guest accounts are not real people — never offer them as pickable profiles.
+        qs = User.objects.filter(is_active=True, is_demo=False).exclude(
+            email__iendswith="@fairmeasure.demo"
+        )
         raw = self.request.query_params.get("under_age")
         if raw not in (None, ""):
             try:

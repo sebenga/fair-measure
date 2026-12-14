@@ -780,6 +780,13 @@ def offer_team_pick(participant: Participant, user, actor) -> TeamPick:
     if participant.kind != Participant.Kind.TEAM:
         raise serializers.ValidationError({"user": "Pick profiles onto a team."})
 
+    from apps.competitions.demo import demo_is_active, is_demo_profile
+
+    if is_demo_profile(user) and not demo_is_active(participant.competition):
+        raise serializers.ValidationError(
+            {"user": "Demo profiles belong to demos only — they cannot join a real competition."}
+        )
+
     role = (
         Membership.objects.filter(competition=participant.competition, user=user)
         .values_list("role", flat=True)
@@ -1223,6 +1230,12 @@ def _profile_entrant(competition, user_id):
     user = User.objects.filter(pk=user_id, is_active=True).first()
     if user is None:
         raise serializers.ValidationError({"user": "Choose a profile that exists."})
+    from apps.competitions.demo import demo_is_active, is_demo_profile
+
+    if is_demo_profile(user) and not demo_is_active(competition):
+        raise serializers.ValidationError(
+            {"user": "Demo profiles belong to demos only — they cannot join a real competition."}
+        )
     entered = (
         RosterMember.objects.filter(participant__competition=competition, user=user).exists()
         or competition.participants.filter(managed_by=user).exists()

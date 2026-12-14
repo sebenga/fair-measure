@@ -270,6 +270,7 @@ def _account_row(user, *, memberships: int | None = None) -> dict:
         "country": user.country or "",
         "is_active": bool(user.is_active),
         "is_staff": bool(user.is_staff),
+        "is_demo": bool(getattr(user, "is_demo", False)),
         "email_verified": bool(user.email_verified),
         "date_joined": _iso(user.date_joined),
         "last_login": _iso(user.last_login),

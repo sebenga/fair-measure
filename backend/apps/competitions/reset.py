@@ -23,9 +23,9 @@ def purge_competition(competition: Competition, *, by=None) -> dict:
     from apps.fixtures.models import ScoreEvent
     from apps.games.models import GamesEvent
 
-    demo_users = list(
-        ((competition.settings_json or {}).get("demo_league") or {}).get("user_ids") or []
-    )
+    from apps.competitions.demo import demo_user_ids_for
+
+    demo_users = demo_user_ids_for(competition)
     counts = {
         "competition_id": str(competition.id),
         "name": competition.name,
@@ -56,9 +56,24 @@ def clear_all_competitions(by=None) -> dict:
     from apps.fixtures.models import Fixture, ScoreEvent
     from apps.games.models import GamesEvent
 
+    from apps.competitions.demo import DEMO_EMAIL_DOMAIN
+    from django.db.models import Q
+
     demo_users: list = []
-    for settings_json in Competition.objects.values_list("settings_json", flat=True):
-        demo_users.extend(((settings_json or {}).get("demo_league") or {}).get("user_ids") or [])
+    for competition in Competition.objects.all().only("id", "settings_json"):
+        demo_users.extend(
+            ((competition.settings_json or {}).get("demo_league") or {}).get("user_ids") or []
+        )
+    # Catch demo accounts that somehow lost their settings pointer.
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    demo_users.extend(
+        str(pk)
+        for pk in User.objects.filter(
+            Q(is_demo=True) | Q(email__iendswith=f"@{DEMO_EMAIL_DOMAIN}")
+        ).values_list("id", flat=True)
+    )
 
     counts = {
         "competitions": Competition.objects.count(),
@@ -70,7 +85,7 @@ def clear_all_competitions(by=None) -> dict:
         ScoreEvent.objects.all().delete()
         GamesEvent.objects.all().delete()
         Competition.objects.all().delete()
-        _delete_orphan_demo_users(demo_users)
+        _delete_orphan_demo_users(list(dict.fromkeys(demo_users)))
     logger.warning(
         "All competitions cleared by %s: %s",
         getattr(by, "email", None) or "system",

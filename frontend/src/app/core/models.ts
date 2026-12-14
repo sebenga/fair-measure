@@ -91,6 +91,8 @@ export interface UserSummary {
   headline?: string;
   city?: string;
   bio?: string;
+  /** Throwaway demo guest — never treat as a real person. */
+  is_demo?: boolean;
 }
 
 export interface ProfileSummary {
@@ -100,6 +102,8 @@ export interface ProfileSummary {
   avatar_url: string;
   bio: string;
   headline: string;
+  /** Throwaway demo guest — never treat as a real person. */
+  is_demo?: boolean;
 }
 
 export interface Membership {

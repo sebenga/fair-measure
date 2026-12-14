@@ -132,6 +132,10 @@ class Competition(SoftDeleteModel, BaseModel):
     def soft_delete(self) -> None:
         from django.utils import timezone
 
+        from apps.competitions.demo import release_demo_users_for_competition
+
+        # Demo guest accounts must not linger after the competition is removed.
+        release_demo_users_for_competition(self)
         self.deleted_at = timezone.now()
         self.show_on_landing = False
         self.save(update_fields=["deleted_at", "show_on_landing", "updated_at"])

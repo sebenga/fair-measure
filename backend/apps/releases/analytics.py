@@ -29,7 +29,7 @@ def parse_range(raw: str | None) -> tuple[str, int]:
 
 def _real_users():
     """People who registered — not one-hour demo guest accounts."""
-    return User.objects.filter(is_active=True).exclude(
+    return User.objects.filter(is_active=True, is_demo=False).exclude(
         email__iendswith=f"@{DEMO_EMAIL_DOMAIN}"
     )
 

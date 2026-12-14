@@ -131,6 +131,9 @@ type AccountFilter = 'all' | 'active' | 'staff' | 'verified';
                       @if (row.is_staff) {
                         <span class="tag">Staff</span>
                       }
+                      @if (row.is_demo) {
+                        <span class="tag warn">Demo profile</span>
+                      }
                       @if (row.email_verified) {
                         <span class="tag">Verified</span>
                       } @else {

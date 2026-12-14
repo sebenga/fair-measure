@@ -413,6 +413,8 @@ def visible_profiles(viewer):
 
     candidates = (
         PlayerProfile.objects.exclude(visibility=PlayerProfile.Visibility.PRIVATE)
+        .exclude(user__is_demo=True)
+        .exclude(user__email__iendswith="@fairmeasure.demo")
         .select_related("user")
         .prefetch_related("sports", "teams__competition")
     )

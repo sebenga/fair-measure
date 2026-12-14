@@ -4048,10 +4048,10 @@ export class CompetitionSetupPage implements OnInit {
     if (this.busy() || !this.demoActive()) return;
     const alert = await this.alerts.create({
       header: 'Delete this demo?',
-      message: `This clears demo ${this.samplePeople()}, fixtures, officials and league-table scores. The competition itself stays.`,
+      message: `This clears demo ${this.samplePeople()}, fixtures, officials, league-table scores and demo profiles. The competition itself stays.`,
       buttons: [
         { text: 'Cancel', role: 'cancel' },
-        { text: 'Delete demo', role: 'destructive' }],
+        { text: 'Delete demo', role: 'confirm', cssClass: 'alert-button-danger' }],
     });
     await alert.present();
     const { role } = await alert.onDidDismiss();
@@ -4061,7 +4061,7 @@ export class CompetitionSetupPage implements OnInit {
       next: async () => {
         this.busy.set(false);
         this.load();
-        await this.toast('Demo data cleared.', 'success');
+        await this.toast('Demo data and demo profiles cleared.', 'success');
       },
       error: async (err: unknown) => {
         this.busy.set(false);

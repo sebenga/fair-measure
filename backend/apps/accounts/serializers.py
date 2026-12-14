@@ -73,7 +73,8 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "display_name", "email", "avatar_url", "bio", "headline"]
+        fields = ["id", "display_name", "email", "avatar_url", "bio", "headline", "is_demo"]
+        read_only_fields = ["is_demo"]
 
 
 class UserSummarySerializer(serializers.ModelSerializer):
@@ -81,7 +82,8 @@ class UserSummarySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "display_name", "avatar_url"]
+        fields = ["id", "display_name", "avatar_url", "is_demo"]
+        read_only_fields = ["is_demo"]
 
 
 class RegisterSerializer(serializers.ModelSerializer):

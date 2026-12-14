@@ -188,6 +188,41 @@ def demo_is_active(competition: Competition) -> bool:
     return bool((settings.get("demo_league") or {}).get("active"))
 
 
+def is_demo_profile(user) -> bool:
+    """True for throwaway demo accounts — never treated as real people."""
+
+    if user is None:
+        return False
+    if getattr(user, "is_demo", False):
+        return True
+    email = (getattr(user, "email", None) or "").lower()
+    return email.endswith(f"@{DEMO_EMAIL_DOMAIN}")
+
+
+def demo_user_ids_for(competition: Competition) -> list:
+    """Every demo account tied to this competition (settings + memberships)."""
+
+    info = (getattr(competition, "settings_json", None) or {}).get("demo_league") or {}
+    ids = [str(value) for value in (info.get("user_ids") or []) if value]
+    member_ids = Membership.objects.filter(
+        competition=competition
+    ).filter(Q(user__is_demo=True) | Q(user__email__iendswith=f"@{DEMO_EMAIL_DOMAIN}")).values_list(
+        "user_id", flat=True
+    )
+    official_ids = CompetitionOfficial.objects.filter(
+        competition=competition
+    ).filter(Q(user__is_demo=True) | Q(user__email__iendswith=f"@{DEMO_EMAIL_DOMAIN}")).values_list(
+        "user_id", flat=True
+    )
+    return list(dict.fromkeys([*ids, *[str(value) for value in member_ids], *[str(value) for value in official_ids]]))
+
+
+def release_demo_users_for_competition(competition: Competition) -> None:
+    """Drop this competition's hold on its demo accounts and delete orphans."""
+
+    _delete_orphan_demo_users(demo_user_ids_for(competition), competition)
+
+
 def demo_expires_at(competition: Competition):
     raw = ((getattr(competition, "settings_json", None) or {}).get("demo_league") or {}).get(
         "expires_at"
@@ -905,8 +940,7 @@ def _parse_when(raw):
 
 
 def _delete_demo_competition(competition: Competition) -> dict:
-    info = (competition.settings_json or {}).get("demo_league") or {}
-    user_ids = list(info.get("user_ids") or [])
+    user_ids = demo_user_ids_for(competition)
     team_count = competition.participants.count()
     fixture_count = competition.fixtures.count()
     ScoreEvent.objects.filter(scoring_category__competition=competition).delete()
@@ -928,8 +962,7 @@ def _clear_demo(competition: Competition) -> dict:
     from apps.scouting.models import LeagueSquad
     from apps.standings.models import StandingRow
 
-    info = (competition.settings_json or {}).get("demo_league") or {}
-    user_ids = list(info.get("user_ids") or [])
+    user_ids = demo_user_ids_for(competition)
     # Score events PROTECT scoring categories, so drop them before fixtures/participants.
     ScoreEvent.objects.filter(scoring_category__competition=competition).delete()
     fixtures = Fixture.objects.filter(competition=competition)
@@ -995,14 +1028,26 @@ def _clear_cleanup_demo_rows(competition: Competition) -> None:
 def _delete_orphan_demo_users(user_ids, competition: Competition | None = None) -> None:
     if not user_ids:
         return
-    leftovers = User.objects.filter(id__in=user_ids, email__iendswith=f"@{DEMO_EMAIL_DOMAIN}")
+    leftovers = User.objects.filter(id__in=user_ids).filter(
+        Q(is_demo=True) | Q(email__iendswith=f"@{DEMO_EMAIL_DOMAIN}")
+    )
+    if not leftovers.exists():
+        return
+    # Keep the flag consistent even if an older demo row was created without it.
+    leftovers.filter(is_demo=False).update(is_demo=True)
     if competition is not None:
         Membership.objects.filter(user__in=leftovers, competition=competition).delete()
-    # Accounts still used elsewhere stay. The rest go in one sweep: deleting them one
-    # by one walks every related table per account, hundreds of times over.
-    busy = set(Membership.objects.filter(user__in=leftovers).values_list("user_id", flat=True))
+        CompetitionOfficial.objects.filter(user__in=leftovers, competition=competition).delete()
+    # Still tied to a live (non-deleted) competition? Keep them. Soft-deleted
+    # competitions must not pin demo profiles forever.
+    busy = set(
+        Membership.objects.filter(user__in=leftovers, competition__deleted_at__isnull=True)
+        .values_list("user_id", flat=True)
+    )
     busy |= set(
-        CompetitionOfficial.objects.filter(user__in=leftovers).values_list("user_id", flat=True)
+        CompetitionOfficial.objects.filter(
+            user__in=leftovers, competition__deleted_at__isnull=True
+        ).values_list("user_id", flat=True)
     )
     leftovers.exclude(pk__in=busy).delete()
 
@@ -1051,13 +1096,24 @@ def _demo_users(competition: Competition, wanted: list[tuple[str, str, str]], us
                     given_name=given,
                     family_name=family,
                     headline="Demo profile",
+                    is_demo=True,
                 )
             )
-        elif (user.display_name, user.given_name, user.family_name) != (display, given, family):
-            user.display_name = display
-            user.given_name = given
-            user.family_name = family
-            renamed.append(user)
+        else:
+            changed = False
+            if (user.display_name, user.given_name, user.family_name) != (display, given, family):
+                user.display_name = display
+                user.given_name = given
+                user.family_name = family
+                changed = True
+            if not user.is_demo:
+                user.is_demo = True
+                changed = True
+            if not (user.headline or "").strip():
+                user.headline = "Demo profile"
+                changed = True
+            if changed:
+                renamed.append(user)
     if fresh:
         User.objects.bulk_create(fresh, batch_size=200)
         existing.update({user.email: user for user in fresh})
@@ -1065,7 +1121,9 @@ def _demo_users(competition: Competition, wanted: list[tuple[str, str, str]], us
         for user in renamed:
             user.updated_at = timezone.now()
         User.objects.bulk_update(
-            renamed, ["display_name", "given_name", "family_name", "updated_at"], batch_size=200
+            renamed,
+            ["display_name", "given_name", "family_name", "headline", "is_demo", "updated_at"],
+            batch_size=200,
         )
     made = [existing[email] for email in emails]
     users.extend(made)

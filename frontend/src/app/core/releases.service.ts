@@ -98,6 +98,7 @@ export interface PlatformAccountRow {
   country: string;
   is_active: boolean;
   is_staff: boolean;
+  is_demo?: boolean;
   email_verified: boolean;
   date_joined: string | null;
   last_login: string | null;
