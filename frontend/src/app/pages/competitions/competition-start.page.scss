@@ -9,130 +9,7 @@
   --padding-start: 16px;
   --padding-end: 16px;
   --padding-top: 12px;
-  --padding-bottom: 120px;
-}
-
-.next-bar {
-  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-  background: var(--ion-background-color, #fff);
-  border-top: 1px solid var(--ion-color-step-150, #e4e6ea);
-
-  .progress {
-    margin: 0 0 8px;
-    text-align: center;
-    font-size: 0.85rem;
-    font-weight: 650;
-  }
-
-  ion-button {
-    margin: 0;
-    --border-radius: 12px;
-  }
-}
-
-.side-label {
-  margin: 14px 8px 6px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ion-color-medium);
-}
-
-.side-tick {
-  color: var(--ion-color-success, #2dd36f) !important;
-  font-size: 16px !important;
-}
-
-.checklist {
-  padding: 4px 0 24px;
-}
-
-.group-label {
-  margin: 8px 4px 8px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ion-color-medium);
-}
-
-.check-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 64px;
-  margin: 0 0 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--ion-color-step-200, #d7d8da);
-  border-radius: 14px;
-  background: var(--fm-surface, #fff);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-
-  ion-icon {
-    flex: none;
-    font-size: 22px;
-    color: var(--ion-color-primary);
-  }
-
-  .copy {
-    flex: 1;
-    min-width: 0;
-  }
-
-  strong {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  small {
-    display: block;
-    margin-top: 2px;
-    color: var(--ion-color-medium);
-    font-size: 0.82rem;
-  }
-
-  .description {
-    white-space: normal;
-    line-height: 1.3;
-  }
-
-  .status {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 650;
-  }
-
-  .tick {
-    color: var(--ion-color-success, #2dd36f);
-  }
-
-  .open-mark,
-  .chevron {
-    color: var(--ion-color-medium);
-  }
-}
-
-.back-to-list {
-  display: none;
-  margin: 0 0 12px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ion-color-primary);
-  font: inherit;
-  font-weight: 650;
-  text-align: left;
-}
-
-.mobile-only {
-  display: none;
+  --padding-bottom: 32px;
 }
 
 .start-shell.has-side {
@@ -224,10 +101,6 @@
     background: var(--ion-background-color, #fff);
   }
 
-  .side-label {
-    display: none;
-  }
-
   .side-link {
     width: auto;
     flex: none;
@@ -241,14 +114,6 @@
     span {
       flex: none;
     }
-
-    .side-tick {
-      display: none;
-    }
-  }
-
-  .mobile-only {
-    display: block;
   }
 
   .start-main {
