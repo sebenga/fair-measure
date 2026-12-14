@@ -46,16 +46,67 @@ import { ReleasesService } from '../../core/releases.service';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
 type StepKey = 'sport' | 'name' | 'format' | 'points' | 'dates' | 'fixtures' | 'visibility' | 'review';
+type CreateView = 'overview' | StepKey;
 
-const STEPS: Array<{ key: StepKey; label: string }> = [
-  { key: 'sport', label: 'Sport' },
-  { key: 'name', label: 'Name' },
-  { key: 'format', label: 'Format' },
-  { key: 'points', label: 'Points' },
-  { key: 'dates', label: 'Dates' },
-  { key: 'fixtures', label: 'Fixtures' },
-  { key: 'visibility', label: 'Visibility' },
-  { key: 'review', label: 'Review' }];
+const STEPS: Array<{ key: StepKey; label: string; icon: string; description: string }> = [
+  {
+    key: 'sport',
+    label: 'Sport',
+    icon: 'trophy-outline',
+    description: 'Choose the sport or workplace board and how scoring works.',
+  },
+  {
+    key: 'name',
+    label: 'Name',
+    icon: 'text-outline',
+    description: 'Give the competition a name people will recognise.',
+  },
+  {
+    key: 'format',
+    label: 'Format',
+    icon: 'podium-outline',
+    description: 'Pick the structure: league, cup, points board, or who takes part.',
+  },
+  {
+    key: 'points',
+    label: 'Points',
+    icon: 'ribbon-outline',
+    description: 'Set table points for a win, draw and loss, and any bonuses.',
+  },
+  {
+    key: 'dates',
+    label: 'Dates',
+    icon: 'calendar-outline',
+    description: 'Optional start and end dates for the season.',
+  },
+  {
+    key: 'fixtures',
+    label: 'Fixtures',
+    icon: 'calendar-number-outline',
+    description: 'Choose match days and kick-off, or leave fixtures for later.',
+  },
+  {
+    key: 'visibility',
+    label: 'Visibility',
+    icon: 'eye-outline',
+    description: 'Public or private, landing placement, and scouting.',
+  },
+  {
+    key: 'review',
+    label: 'Review',
+    icon: 'checkmark-circle-outline',
+    description: 'Check everything once, then create the competition.',
+  },
+];
+
+interface CreateCheck {
+  key: StepKey;
+  label: string;
+  description: string;
+  status: string;
+  done: boolean;
+  icon: string;
+}
 
 type EntrantType = 'team' | 'individual' | 'pair' | 'combination';
 
@@ -250,13 +301,24 @@ function presetKind(preset: Preset): PresetKind {
     <ion-content>
       <div class="create-shell has-side">
         <nav class="create-side" aria-label="Create competition steps">
+          <button
+            type="button"
+            class="side-link"
+            [class.on]="step() === 'overview'"
+            [attr.aria-current]="step() === 'overview' ? 'step' : null"
+            (click)="showOverview()"
+          >
+            <span class="num overview">·</span>
+            <span>Overview</span>
+          </button>
+          <p class="side-label">Steps</p>
           @for (item of visibleSteps(); track item.key; let i = $index) {
             <button
               type="button"
               class="side-link"
               [attr.data-step]="item.key"
               [class.on]="step() === item.key"
-              [class.done]="stepIndex() > i"
+              [class.done]="stepDone(item.key)"
               [attr.aria-current]="step() === item.key ? 'step' : null"
               (click)="goTo(item.key)"
             >
@@ -267,6 +329,30 @@ function presetKind(preset: Preset): PresetKind {
         </nav>
         <div class="create-main">
       <form [formGroup]="form" (ngSubmit)="onFormSubmit()" novalidate>
+        @if (step() === 'overview') {
+          <div class="checklist">
+            <p class="group-label">Required</p>
+            @for (row of overviewRows(); track row.key) {
+              <button type="button" class="check-row" (click)="goTo(row.key)">
+                <ion-icon [name]="row.icon" aria-hidden="true" />
+                <span class="copy">
+                  <strong>{{ row.label }}</strong>
+                  <small class="description">{{ row.description }}</small>
+                  <small class="status">{{ row.status }}</small>
+                </span>
+                @if (row.done) {
+                  <ion-icon class="tick" name="checkmark-circle" aria-label="Done" />
+                } @else {
+                  <ion-icon class="open-mark" name="ellipse-outline" aria-hidden="true" />
+                }
+                <ion-icon class="chevron" name="chevron-forward-outline" aria-hidden="true" />
+              </button>
+            }
+          </div>
+        } @else {
+          <button type="button" class="back-to-list mobile-only" (click)="showOverview()">
+            Overview
+          </button>
         @switch (step()) {
           @case ('sport') {
             @if (demoPreset(); as demo) {
@@ -1652,6 +1738,7 @@ function presetKind(preset: Preset): PresetKind {
             <fm-commercial-note />
           }
         }
+        }
 
         <ng-template #leagueCupFields>
           <ion-list inset="true">
@@ -1700,14 +1787,24 @@ function presetKind(preset: Preset): PresetKind {
           <p class="progress" role="status" aria-live="polite">{{ progress() }}</p>
         }
         <div class="footer-actions">
-          @if (stepIndex() > 0) {
+          @if (step() !== 'overview') {
             <ion-button fill="clear" type="button" (click)="back()">Back</ion-button>
           } @else {
             <span></span>
           }
 
-          <span class="step-count">Step {{ stepIndex() + 1 }} of {{ visibleSteps().length }}</span>
-          @if (!isLastStep()) {
+          <span class="step-count">
+            @if (step() === 'overview') {
+              Overview · {{ visibleSteps().length }} steps
+            } @else {
+              Step {{ stepIndex() + 1 }} of {{ visibleSteps().length }}
+            }
+          </span>
+          @if (step() === 'overview') {
+            <ion-button type="button" [disabled]="saving()" (click)="next()">
+              {{ overviewContinueLabel() }}
+            </ion-button>
+          } @else if (!isLastStep()) {
             <ion-button type="button" [disabled]="saving()" (click)="next()">Continue</ion-button>
           } @else {
             <ion-button type="button" (click)="submit()" [disabled]="form.invalid || saving()">
@@ -1818,7 +1915,7 @@ export class CompetitionCreatePage implements OnInit {
   readonly selectedPreset = signal<string>('custom');
   readonly scrabbleDictionary = signal<'csw' | 'twl'>('csw');
   readonly scoringDrafts = signal<ScoringDraft[]>([this.blankDraft()]);
-  readonly step = signal<StepKey>('sport');
+  readonly step = signal<CreateView>('overview');
   readonly saving = signal(false);
   /** What the Create button is busy with, so a longer wait (the demo) is explained. */
   readonly progress = signal('');
@@ -2884,10 +2981,17 @@ export class CompetitionCreatePage implements OnInit {
       return true;
     }),
   );
-  readonly stepIndex = computed(() =>
-    Math.max(0, this.visibleSteps().findIndex((item) => item.key === this.step())),
+  readonly stepIndex = computed(() => {
+    if (this.step() === 'overview') return -1;
+    return Math.max(0, this.visibleSteps().findIndex((item) => item.key === this.step()));
+  });
+  readonly isLastStep = computed(
+    () => this.step() !== 'overview' && this.stepIndex() === this.visibleSteps().length - 1,
   );
-  readonly isLastStep = computed(() => this.stepIndex() === this.visibleSteps().length - 1);
+
+  readonly overviewRows = computed((): CreateCheck[] =>
+    this.visibleSteps().map((item) => this.stepCheck(item)),
+  );
 
   latestEnd(): string {
     return addDays(this.form.controls.starts_on.value || this.today, MAX_DAYS_AHEAD);
@@ -2944,13 +3048,119 @@ export class CompetitionCreatePage implements OnInit {
     }
   }
 
+  private stepCheck(item: (typeof STEPS)[number]): CreateCheck {
+    const key = item.key;
+    const problem = this.stepProblem(key);
+    let status = 'Not set yet';
+    let done = problem === null;
+    switch (key) {
+      case 'sport': {
+        const preset = this.activePreset();
+        const criteria = this.namedDrafts().length;
+        status = preset
+          ? `${preset.family_label || preset.label}${
+              this.isCustom() ? ` · ${criteria} criteria` : ''
+            }`
+          : 'Choose a sport or board';
+        done = !!preset && problem === null;
+        break;
+      }
+      case 'name': {
+        const name = this.form.controls.name.value.trim();
+        status = name || 'Name required';
+        done = !!name && problem === null;
+        break;
+      }
+      case 'format':
+        status = this.pointsTable()
+          ? `Points board · ${this.entrantLabel()}`
+          : this.formatShort(this.form.controls.format.value);
+        done = true;
+        break;
+      case 'points':
+        status = `Win ${this.winPoints() || 0} · Draw ${this.drawPoints() || 0} · Loss ${this.lossPoints() || 0}`;
+        done = true;
+        break;
+      case 'dates':
+        status = this.datesLabel();
+        done = problem === null;
+        break;
+      case 'fixtures':
+        status = this.fixturesLabel();
+        done = true;
+        break;
+      case 'visibility':
+        status = this.visibilityLabel();
+        done = true;
+        break;
+      case 'review': {
+        const pending = this.firstIncomplete();
+        status = this.form.invalid || pending ? 'Finish the steps above first' : 'Ready to create';
+        done = !this.form.invalid && !pending;
+        break;
+      }
+    }
+    return {
+      key,
+      label: item.label,
+      description: item.description,
+      status,
+      done,
+      icon: item.icon,
+    };
+  }
+
+  stepDone(key: StepKey): boolean {
+    if (key === 'review') {
+      return !this.form.invalid && !this.firstIncomplete();
+    }
+    return this.stepCheck(STEPS.find((item) => item.key === key) ?? STEPS[0]).done;
+  }
+
+  /** First unfinished step before Review (Review is never returned). */
+  firstIncomplete(): StepKey | null {
+    for (const item of this.visibleSteps()) {
+      if (item.key === 'review') continue;
+      if (this.stepProblem(item.key)) return item.key;
+      if (item.key === 'sport' && !this.activePreset()) return item.key;
+      if (item.key === 'name' && !this.form.controls.name.value.trim()) return item.key;
+    }
+    return null;
+  }
+
+  overviewContinueLabel(): string {
+    const incomplete = this.firstIncomplete();
+    if (!incomplete) return 'Review and create';
+    const label = STEPS.find((item) => item.key === incomplete)?.label ?? 'Continue';
+    return `Continue · ${label}`;
+  }
+
+  showOverview(): void {
+    this.error.set(null);
+    this.step.set('overview');
+    this.scrollToStart();
+  }
+
   private show(key: StepKey): void {
     this.step.set(key);
     this.scrollToStart();
   }
 
   next(): void {
-    const problem = this.stepProblem(this.step());
+    if (this.step() === 'overview') {
+      const incomplete = this.firstIncomplete();
+      if (incomplete) {
+        this.error.set(null);
+        this.show(incomplete);
+        return;
+      }
+      this.error.set(null);
+      this.show('review');
+      return;
+    }
+    const current = this.step();
+    if (current === 'overview') return;
+    const problem = this.stepProblem(current);
     if (problem) {
       this.error.set(problem);
       this.scrollToStart();
@@ -2965,7 +3175,7 @@ export class CompetitionCreatePage implements OnInit {
   }
 
   onFormSubmit(): void {
-    if (!this.isLastStep()) {
+    if (this.step() === 'overview' || !this.isLastStep()) {
       this.next();
       return;
     }
@@ -2973,23 +3183,31 @@ export class CompetitionCreatePage implements OnInit {
   }
 
   back(): void {
+    if (this.step() === 'overview') return;
     const index = this.stepIndex();
-    if (index > 0) {
-      this.error.set(null);
-      this.show(this.visibleSteps()[index - 1].key);
+    this.error.set(null);
+    if (index <= 0) {
+      this.showOverview();
+      return;
     }
+    this.show(this.visibleSteps()[index - 1].key);
   }
 
   /** Jump back freely; jump ahead only past steps that are complete. */
-  goTo(target: StepKey): void {
+  goTo(target: CreateView): void {
+    if (target === 'overview') {
+      this.showOverview();
+      return;
+    }
     const steps = this.visibleSteps();
     const targetIndex = steps.findIndex((item) => item.key === target);
-    if (targetIndex <= this.stepIndex()) {
+    const currentIndex = this.step() === 'overview' ? -1 : this.stepIndex();
+    if (targetIndex <= currentIndex) {
       this.error.set(null);
       this.show(target);
       return;
     }
-    for (const item of steps.slice(this.stepIndex(), targetIndex)) {
+    for (const item of steps.slice(Math.max(0, currentIndex), targetIndex)) {
       const problem = this.stepProblem(item.key);
       if (problem) {
         this.error.set(problem);

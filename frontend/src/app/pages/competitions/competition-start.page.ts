@@ -6,6 +6,7 @@ import {
   IonButton,
   IonButtons,
   IonContent,
+  IonFooter,
   IonHeader,
   IonIcon,
   IonSpinner,
@@ -24,6 +25,8 @@ import {
   bodyOutline,
   briefcaseOutline,
   calendarOutline,
+  checkmarkCircle,
+  chevronForwardOutline,
   colorWandOutline,
   constructOutline,
   createOutline,
@@ -44,6 +47,7 @@ import {
   happyOutline,
   helpCircleOutline,
   leafOutline,
+  listOutline,
   locateOutline,
   medalOutline,
   musicalNotesOutline,
@@ -57,6 +61,7 @@ import {
   statsChartOutline,
   stopwatchOutline,
   tennisballOutline,
+  textOutline,
   trendingUpOutline,
   trophyOutline,
   walkOutline,
@@ -125,6 +130,17 @@ type MatchStructure =
   | 'league_knockout'
   | 'group_knockout'
   | 'league_playoffs';
+
+type StartSection = 'menu' | 'type' | 'name' | 'when' | 'visibility';
+
+interface StartCheck {
+  id: Exclude<StartSection, 'menu'>;
+  label: string;
+  description: string;
+  status: string;
+  done: boolean;
+  icon: string;
+}
 
 type StructureOption = {
   value: MatchStructure;
@@ -281,7 +297,19 @@ function categoryKey(preset: Preset): string {
 @Component({
   selector: 'fm-competition-start',
   standalone: true,
-  imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonContent, IonButton, IonIcon, IonSpinner],
+  imports: [
+    FormsModule,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonButtons,
+    IonBackButton,
+    IonContent,
+    IonFooter,
+    IonButton,
+    IonIcon,
+    IonSpinner,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header>
@@ -294,12 +322,22 @@ function categoryKey(preset: Preset): string {
     </ion-header>
     <ion-content class="start">
       <div class="start-shell has-side">
-        <nav class="start-side" aria-label="Competition categories">
+        <nav class="start-side" aria-label="Create sections">
+          <button
+            type="button"
+            class="side-link"
+            [class.on]="section() === 'menu'"
+            (click)="setSection('menu')"
+          >
+            <ion-icon name="list-outline" aria-hidden="true" />
+            <span>Overview</span>
+          </button>
+          <p class="side-label">Categories</p>
           @for (category of categories(); track category.key) {
             <button
               type="button"
               class="side-link"
-              [class.on]="activeCategory() === category.key"
+              [class.on]="section() === 'type' && activeCategory() === category.key"
               (click)="selectCategory(category.key)"
             >
               <ion-icon [name]="category.icon" aria-hidden="true" />
@@ -308,8 +346,32 @@ function categoryKey(preset: Preset): string {
           }
         </nav>
         <div class="start-main">
-      <h1>Name it. Answer a few questions. Then it exists.</h1>
-
+      @if (section() === 'menu') {
+        <div class="checklist">
+          <p class="group-label">Required</p>
+          @for (row of overviewRows(); track row.id) {
+            <button type="button" class="check-row" (click)="setSection(row.id)">
+              <ion-icon [name]="row.icon" aria-hidden="true" />
+              <span class="copy">
+                <strong>{{ row.label }}</strong>
+                <small class="description">{{ row.description }}</small>
+                <small class="status">{{ row.status }}</small>
+              </span>
+              @if (row.done) {
+                <ion-icon class="tick" name="checkmark-circle" aria-label="Done" />
+              } @else {
+                <ion-icon class="open-mark" name="ellipse-outline" aria-hidden="true" />
+              }
+              <ion-icon class="chevron" name="chevron-forward-outline" aria-hidden="true" />
+            </button>
+          }
+        </div>
+      } @else {
+        <button type="button" class="back-to-list mobile-only" (click)="setSection('menu')">
+          Overview
+        </button>
+      @switch (section()) {
+        @case ('type') {
       <section id="start-type">
         <h2>What are you running?</h2>
         @if (!focused()) {
@@ -487,33 +549,40 @@ function categoryKey(preset: Preset): string {
           <p class="saved">Saved. You can leave and find it under Create competitions.</p>
         }
       </section>
-
-      @if (focused()) {
+        }
+        @case ('name') {
         <section id="league-name">
           <h2>
             <label for="league-name-input">What is it called?</label>
           </h2>
-          <p class="when">Give your league a name people will recognise. Required.</p>
-          <label class="find" for="league-name-input">
-            League name
-            <input
-              id="league-name-input"
-              type="text"
-              maxlength="200"
-              [ngModel]="leagueName()"
-              (ngModelChange)="leagueName.set($event)"
-              placeholder="e.g. Harbour Workplace KPI"
-              [disabled]="saving()"
-              autocomplete="off"
-              required
-            />
-          </label>
-          @if (nameTouched() && !leagueName().trim()) {
-            <p class="err" role="alert">A league name is required.</p>
+          @if (!focused()) {
+            <p class="when">Pick a competition type first, then name it.</p>
+            <ion-button fill="outline" type="button" (click)="setSection('type')">
+              Choose type
+            </ion-button>
+          } @else {
+            <p class="when">Give your league a name people will recognise. Required.</p>
+            <label class="find" for="league-name-input">
+              League name
+              <input
+                id="league-name-input"
+                type="text"
+                maxlength="200"
+                [ngModel]="leagueName()"
+                (ngModelChange)="leagueName.set($event)"
+                placeholder="e.g. Harbour Workplace KPI"
+                [disabled]="saving()"
+                autocomplete="off"
+                required
+              />
+            </label>
+            @if (nameTouched() && !leagueName().trim()) {
+              <p class="err" role="alert">A league name is required.</p>
+            }
           }
         </section>
-      }
-
+        }
+        @case ('when') {
       <section id="start-when">
         <h2>When?</h2>
         <label class="date" for="starts-on">
@@ -529,7 +598,8 @@ function categoryKey(preset: Preset): string {
         </label>
         <p class="when">{{ whenLine() }}</p>
       </section>
-
+        }
+        @case ('visibility') {
       <section id="visibility">
         <h2>Who can see it?</h2>
         <div class="visibility" role="radiogroup" aria-label="Visibility">
@@ -555,21 +625,28 @@ function categoryKey(preset: Preset): string {
           </button>
         </div>
       </section>
+        }
+      }
 
       @if (error()) {
         <p class="err" role="alert">{{ error() }}</p>
       }
-
-      <ion-button expand="block" [disabled]="!canFinish()" (click)="finish()">
-        @if (saving() && finishing()) {
-          <ion-spinner name="crescent" />
-        } @else {
-          Create draft
-        }
-      </ion-button>
+      }
         </div>
       </div>
     </ion-content>
+    <ion-footer>
+      <div class="next-bar">
+        <p class="progress">{{ progressLine() }}</p>
+        <ion-button expand="block" [disabled]="!canFinish()" (click)="finish()">
+          @if (saving() && finishing()) {
+            <ion-spinner name="crescent" />
+          } @else {
+            Create draft
+          }
+        </ion-button>
+      </div>
+    </ion-footer>
   `,
   styleUrl: './competition-start.page.scss',
 })
@@ -594,9 +671,79 @@ export class CompetitionStartPage implements OnInit {
   /** One card chosen: the rest stay hidden until that card is tapped again. */
   readonly focused = signal(false);
   readonly activeCategory = signal('custom');
+  readonly section = signal<StartSection>('menu');
   readonly canFinish = computed(
     () => !!this.draft() && !this.saving() && !!this.leagueName().trim(),
   );
+
+  readonly overviewRows = computed((): StartCheck[] => {
+    const selected = this.catalogue().find((item) => item.key === this.preset());
+    const typeStatus = !this.focused()
+      ? 'Not chosen yet'
+      : selected
+        ? selected.family_label || selected.label
+        : 'Not chosen yet';
+    const name = this.leagueName().trim();
+    return [
+      {
+        id: 'type',
+        label: 'Type',
+        description: 'Choose the sport or board and how scoring works.',
+        status: typeStatus,
+        done: this.focused() && !!selected,
+        icon: 'trophy-outline',
+      },
+      {
+        id: 'name',
+        label: 'Name',
+        description: 'Give the competition a name people will recognise.',
+        status: name || 'Required',
+        done: !!name,
+        icon: 'text-outline',
+      },
+      {
+        id: 'when',
+        label: 'When',
+        description: 'Set the start date for the season.',
+        status: this.startsOn() ? `${this.startsOn()} · ${this.whenLine()}` : 'Not set',
+        done: !!this.startsOn(),
+        icon: 'calendar-outline',
+      },
+      {
+        id: 'visibility',
+        label: 'Visibility',
+        description: 'Public for anyone signed in, or private invite-only.',
+        status: this.isPrivate() ? 'Private · invite only' : 'Public',
+        done: true,
+        icon: 'eye-outline',
+      },
+    ];
+  });
+
+  setSection(value: StartSection): void {
+    this.section.set(value);
+    const id =
+      value === 'type'
+        ? 'start-type'
+        : value === 'name'
+          ? 'league-name'
+          : value === 'when'
+            ? 'start-when'
+            : value === 'visibility'
+              ? 'visibility'
+              : null;
+    if (id) {
+      queueMicrotask(() =>
+        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      );
+    }
+  }
+
+  progressLine(): string {
+    const rows = this.overviewRows();
+    const done = rows.filter((row) => row.done).length;
+    return `${done} of ${rows.length} required done`;
+  }
 
   /** Custom only: measures, votes, or match results. */
   readonly customScoring = signal<CustomScoring>('measures');
@@ -661,6 +808,7 @@ export class CompetitionStartPage implements OnInit {
   });
 
   selectCategory(key: string): void {
+    this.setSection('type');
     if (this.activeCategory() === key) {
       document.getElementById('start-type')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
@@ -708,6 +856,8 @@ export class CompetitionStartPage implements OnInit {
       bodyOutline,
       briefcaseOutline,
       calendarOutline,
+      checkmarkCircle,
+      chevronForwardOutline,
       colorWandOutline,
       constructOutline,
       createOutline,
@@ -728,6 +878,7 @@ export class CompetitionStartPage implements OnInit {
       happyOutline,
       helpCircleOutline,
       leafOutline,
+      listOutline,
       locateOutline,
       medalOutline,
       musicalNotesOutline,
@@ -741,6 +892,7 @@ export class CompetitionStartPage implements OnInit {
       statsChartOutline,
       stopwatchOutline,
       tennisballOutline,
+      textOutline,
       trendingUpOutline,
       trophyOutline,
       walkOutline,
