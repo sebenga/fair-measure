@@ -12,6 +12,116 @@
   --padding-bottom: 32px;
 }
 
+.start-shell.has-side {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-height: 100%;
+}
+
+.start-side {
+  flex: none;
+  width: 200px;
+  padding: 8px 8px 24px 0;
+  border-right: 1px solid var(--ion-color-step-150, #e4e6ea);
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  max-height: calc(100vh - 100px);
+  overflow: auto;
+}
+
+.side-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 10px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+
+  ion-icon {
+    flex: none;
+    font-size: 18px;
+    color: var(--ion-color-medium);
+  }
+
+  span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &.on {
+    background: color-mix(in srgb, var(--ion-color-primary) 12%, transparent);
+    color: var(--ion-color-primary);
+
+    ion-icon {
+      color: var(--ion-color-primary);
+    }
+  }
+}
+
+.start-main {
+  flex: 1;
+  min-width: 0;
+  padding-left: 16px;
+}
+
+@media (max-width: 900px) {
+  .start-shell.has-side {
+    flex-direction: column;
+  }
+
+  .start-side {
+    width: 100%;
+    max-height: none;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    padding: 0 0 10px;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--ion-color-step-150, #e4e6ea);
+    -webkit-overflow-scrolling: touch;
+    background: var(--ion-background-color, #fff);
+  }
+
+  .side-link {
+    width: auto;
+    flex: none;
+    margin: 0;
+    padding: 8px 12px;
+    white-space: nowrap;
+    border: 1px solid var(--ion-color-step-200, #d7d8da);
+    border-radius: 999px;
+    background: var(--fm-surface, #fff);
+
+    span {
+      flex: none;
+    }
+  }
+
+  .start-main {
+    padding-left: 0;
+    padding-top: 12px;
+  }
+}
+
 h1 {
   margin: 4px 0 16px;
   font-size: 1.35rem;
@@ -52,8 +162,13 @@ section {
   gap: 10px;
 }
 
+.cards.icon-grid {
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 12px;
+}
+
 .cards.focused {
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
 }
 
 .card {
@@ -72,8 +187,34 @@ section {
   text-align: left;
 }
 
+.card.icon-card {
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  min-width: 132px;
+  min-height: 128px;
+  height: auto;
+  padding: 16px 12px;
+  text-align: center;
+}
+
 .card ion-icon {
   font-size: 1.6rem;
+}
+
+.card.icon-card ion-icon {
+  font-size: 2.1rem;
+}
+
+.card.icon-card span {
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.3;
+  width: 100%;
+  overflow: visible;
+  white-space: normal;
+  word-break: break-word;
+  hyphens: auto;
 }
 
 .card small {

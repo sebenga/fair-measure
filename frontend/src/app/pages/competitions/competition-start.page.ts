@@ -23,10 +23,12 @@ import {
   boatOutline,
   bodyOutline,
   briefcaseOutline,
+  calendarOutline,
   colorWandOutline,
   constructOutline,
   createOutline,
   diceOutline,
+  eyeOutline,
   discOutline,
   ellipseOutline,
   extensionPuzzleOutline,
@@ -72,6 +74,7 @@ import {
   type CompetitionDetail,
   type CompetitionFormat,
   type Preset,
+  type PresetKind,
 } from '../../core/models';
 import { ReleasesService } from '../../core/releases.service';
 import { CompetitionCreatePage } from './competition-create.page';
@@ -241,6 +244,40 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
   return true;
 }
 
+function presetKind(preset: Preset): PresetKind {
+  if (preset.kind) return preset.kind;
+  if (preset.key === 'custom') return 'custom';
+  return 'sport';
+}
+
+type Category = { key: string; label: string; icon: string };
+
+const EVERYDAY_CATEGORIES: Category[] = [
+  { key: 'custom', label: 'Custom', icon: 'color-wand-outline' },
+  { key: 'work', label: 'Work', icon: 'briefcase-outline' },
+  { key: 'kids', label: 'Kids', icon: 'happy-outline' },
+  { key: 'community', label: 'Community', icon: 'people-outline' },
+];
+
+const SPORT_CATEGORIES: Category[] = [
+  { key: 'ball', label: 'Ball sports', icon: 'football-outline' },
+  { key: 'racket', label: 'Racket sports', icon: 'tennisball-outline' },
+  { key: 'golf', label: 'Golf', icon: 'golf-outline' },
+  { key: 'target', label: 'Target and cue', icon: 'locate-outline' },
+  { key: 'board', label: 'Board and table', icon: 'dice-outline' },
+  { key: 'equestrian', label: 'Horse sports', icon: 'ribbon-outline' },
+  { key: 'olympic', label: 'Olympic sports', icon: 'medal-outline' },
+  { key: 'winter', label: 'Winter Olympic', icon: 'snow-outline' },
+  { key: 'other', label: 'Other sports', icon: 'trophy-outline' },
+];
+
+function categoryKey(preset: Preset): string {
+  if (preset.key === 'kids' || presetKind(preset) === 'home') return 'kids';
+  const kind = presetKind(preset);
+  if (kind !== 'sport') return kind;
+  return preset.group || 'other';
+}
+
 @Component({
   selector: 'fm-competition-start',
   standalone: true,
@@ -256,18 +293,33 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
       </ion-toolbar>
     </ion-header>
     <ion-content class="start">
+      <div class="start-shell has-side">
+        <nav class="start-side" aria-label="Competition categories">
+          @for (category of categories(); track category.key) {
+            <button
+              type="button"
+              class="side-link"
+              [class.on]="activeCategory() === category.key"
+              (click)="selectCategory(category.key)"
+            >
+              <ion-icon [name]="category.icon" aria-hidden="true" />
+              <span>{{ category.label }}</span>
+            </button>
+          }
+        </nav>
+        <div class="start-main">
       <h1>Name it. Answer a few questions. Then it exists.</h1>
 
-      <section>
+      <section id="start-type">
         <h2>What are you running?</h2>
         @if (!focused()) {
           <label class="find" for="sport-find">
-            Find a sport
+            Find a competition
             <input
               id="sport-find"
               type="search"
               [ngModel]="sportQuery()"
-              (ngModelChange)="sportQuery.set($event)"
+              (ngModelChange)="onSportQuery($event)"
               placeholder="Football, netball, chess"
               [disabled]="saving() || loading()"
               autocomplete="off"
@@ -277,24 +329,22 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
         @if (loading()) {
           <p class="when">Loading released sports…</p>
         } @else if (!cards().length) {
-          <p class="when">{{ sportQuery().trim() ? 'No sport matches that.' : 'No released sports yet.' }}</p>
+          <p class="when">{{ sportQuery().trim() ? 'No competition matches that.' : 'Nothing in this category yet.' }}</p>
         } @else {
           <p class="when">{{ browseHint() }}</p>
-          <div class="cards" [class.focused]="focused()">
+          <div class="cards icon-grid" [class.focused]="focused()">
             @for (card of cards(); track card.key) {
               <button
                 type="button"
-                class="card"
+                class="card icon-card"
                 [class.on]="focused() && preset() === card.key"
                 [attr.aria-pressed]="focused() && preset() === card.key"
+                [attr.aria-label]="card.label"
                 [disabled]="saving()"
                 (click)="choose(card)"
               >
                 <ion-icon [name]="card.icon || 'trophy-outline'" aria-hidden="true" />
                 <span>{{ card.label }}</span>
-                @if (card.variant_label || card.family_label) {
-                  <small>{{ card.variant_label || card.family_label }}</small>
-                }
               </button>
             }
           </div>
@@ -464,7 +514,7 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
         </section>
       }
 
-      <section>
+      <section id="start-when">
         <h2>When?</h2>
         <label class="date" for="starts-on">
           Starts
@@ -517,6 +567,8 @@ function featureAllows(preset: Preset, releases: ReleasesService): boolean {
           Create draft
         }
       </ion-button>
+        </div>
+      </div>
     </ion-content>
   `,
   styleUrl: './competition-start.page.scss',
@@ -541,9 +593,11 @@ export class CompetitionStartPage implements OnInit {
   readonly loading = signal(true);
   /** One card chosen: the rest stay hidden until that card is tapped again. */
   readonly focused = signal(false);
+  readonly activeCategory = signal('custom');
   readonly canFinish = computed(
     () => !!this.draft() && !this.saving() && !!this.leagueName().trim(),
   );
+
   /** Custom only: measures, votes, or match results. */
   readonly customScoring = signal<CustomScoring>('measures');
   /** Custom measures: one entrant at a time, or everyone on the same criterion. */
@@ -552,11 +606,40 @@ export class CompetitionStartPage implements OnInit {
   readonly matchStructure = signal<MatchStructure>('league');
   private readonly catalogue = signal<Preset[]>([]);
 
+  readonly categories = computed(() => {
+    const available = new Set(
+      this.catalogue()
+        .filter((preset) => featureAllows(preset, this.releases))
+        .map((preset) => categoryKey(preset)),
+    );
+    const everyday = EVERYDAY_CATEGORIES.filter((category) => available.has(category.key));
+    const sports = SPORT_CATEGORIES.filter((category) => available.has(category.key));
+    return [...everyday, ...sports];
+  });
+
   readonly cards = computed(() => {
     const query = this.sportQuery().trim().toLowerCase();
-    const rows = this.catalogue().filter(
-      (preset) => featureAllows(preset, this.releases) && matchesQuery(preset, query),
+    const category = this.activeCategory();
+    let rows = this.catalogue().filter(
+      (preset) =>
+        featureAllows(preset, this.releases) &&
+        matchesQuery(preset, query) &&
+        (query ? true : categoryKey(preset) === category),
     );
+    if (query) {
+      rows = rows.slice().sort((a, b) => {
+        const aHit = categoryKey(a) === category ? 0 : 1;
+        const bHit = categoryKey(b) === category ? 0 : 1;
+        return aHit - bHit || (b.competitions ?? 0) - (a.competitions ?? 0) || a.label.localeCompare(b.label);
+      });
+    } else {
+      rows = rows
+        .slice()
+        .sort(
+          (a, b) =>
+            (b.competitions ?? 0) - (a.competitions ?? 0) || a.label.localeCompare(b.label),
+        );
+    }
     if (!this.focused()) return rows;
     const key = this.preset();
     return rows.filter((preset) => preset.key === key);
@@ -565,14 +648,35 @@ export class CompetitionStartPage implements OnInit {
   readonly browseHint = computed(() => {
     if (this.focused()) {
       const label = this.catalogue().find((item) => item.key === this.preset())?.label ?? 'it';
-      return `Tap ${label} again to see every option.`;
+      return `Tap ${label} again to browse this category.`;
     }
+    const count = this.cards().length;
     if (this.sportQuery().trim()) {
-      const count = this.cards().length;
       return `${count} ${count === 1 ? 'match' : 'matches'}.`;
     }
-    return 'Most used first. Type to find any released sport.';
+    const category = this.categories().find((item) => item.key === this.activeCategory());
+    return category
+      ? `${category.label} — pick an icon to continue.`
+      : 'Pick a category, then a competition.';
   });
+
+  selectCategory(key: string): void {
+    if (this.activeCategory() === key) {
+      document.getElementById('start-type')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    this.activeCategory.set(key);
+    this.sportQuery.set('');
+    const selected = this.catalogue().find((item) => item.key === this.preset());
+    if (this.focused() && selected && categoryKey(selected) !== key) {
+      this.focused.set(false);
+    }
+    document.getElementById('start-type')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  onSportQuery(value: string): void {
+    this.sportQuery.set(value);
+  }
 
   readonly showStructure = computed(() => {
     if (!this.focused()) return false;
@@ -603,12 +707,14 @@ export class CompetitionStartPage implements OnInit {
       boatOutline,
       bodyOutline,
       briefcaseOutline,
+      calendarOutline,
       colorWandOutline,
       constructOutline,
       createOutline,
       diceOutline,
       discOutline,
       ellipseOutline,
+      eyeOutline,
       extensionPuzzleOutline,
       fitnessOutline,
       flagOutline,
@@ -647,6 +753,7 @@ export class CompetitionStartPage implements OnInit {
       next: (rows) => {
         this.catalogue.set(rows);
         this.loading.set(false);
+        this.syncCategoryFromSelection();
         this.hydrateLeagueNameFromDraft();
       },
       error: () => {
@@ -666,6 +773,7 @@ export class CompetitionStartPage implements OnInit {
         this.draft.set(competition);
         this.preset.set(String(competition.settings_json?.['preset'] ?? ''));
         if (this.preset()) this.focused.set(true);
+        this.syncCategoryFromSelection();
         if (this.preset() === 'custom') {
           this.customScoring.set(customScoringFrom(competition));
           this.customAccumulate.set(customAccumulateFrom(competition));
@@ -678,6 +786,17 @@ export class CompetitionStartPage implements OnInit {
       },
       error: () => sessionStorage.removeItem(DRAFT_KEY),
     });
+  }
+
+  private syncCategoryFromSelection(): void {
+    const key = this.preset();
+    if (!key) {
+      const first = this.categories()[0]?.key;
+      if (first) this.activeCategory.set(first);
+      return;
+    }
+    const selected = this.catalogue().find((item) => item.key === key);
+    if (selected) this.activeCategory.set(categoryKey(selected));
   }
 
   /** Prefer a real league name; ignore interim titles that match the preset label. */
@@ -710,6 +829,7 @@ export class CompetitionStartPage implements OnInit {
     }
     this.matchStructure.set('league');
     this.nameTouched.set(false);
+    this.activeCategory.set(categoryKey(card));
     const scrollTo =
       card.key === 'custom'
         ? 'custom-scoring'

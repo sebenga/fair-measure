@@ -245,30 +245,27 @@ function presetKind(preset: Preset): PresetKind {
         </ion-buttons>
         <ion-title>New competition</ion-title>
       </ion-toolbar>
-      <ion-toolbar>
-        <nav class="steps" aria-label="Create competition steps">
-          @for (item of visibleSteps(); track item.key; let i = $index, last = $last) {
+    </ion-header>
+
+    <ion-content>
+      <div class="create-shell has-side">
+        <nav class="create-side" aria-label="Create competition steps">
+          @for (item of visibleSteps(); track item.key; let i = $index) {
             <button
               type="button"
-              class="step"
+              class="side-link"
               [attr.data-step]="item.key"
-              [class.active]="step() === item.key"
+              [class.on]="step() === item.key"
               [class.done]="stepIndex() > i"
               [attr.aria-current]="step() === item.key ? 'step' : null"
               (click)="goTo(item.key)"
             >
               <span class="num">{{ i + 1 }}</span>
-              <span class="label">{{ item.label }}</span>
+              <span>{{ item.label }}</span>
             </button>
-            @if (!last) {
-              <span class="rail" aria-hidden="true"></span>
-            }
           }
         </nav>
-      </ion-toolbar>
-    </ion-header>
-
-    <ion-content>
+        <div class="create-main">
       <form [formGroup]="form" (ngSubmit)="onFormSubmit()" novalidate>
         @switch (step()) {
           @case ('sport') {
@@ -1687,7 +1684,8 @@ function presetKind(preset: Preset): PresetKind {
           </p>
         </ng-template>
       </form>
-
+        </div>
+      </div>
     </ion-content>
 
     <ion-footer>

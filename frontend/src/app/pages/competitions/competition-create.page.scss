@@ -1,24 +1,41 @@
-.steps {
+.create-shell.has-side {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 8px 12px 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  align-items: stretch;
+  min-height: 100%;
 }
 
-.step {
+.create-side {
+  flex: none;
+  width: 200px;
+  padding: 12px 10px 24px;
+  border-right: 1px solid var(--ion-color-step-150, #e4e6ea);
+  background: var(--ion-background-color, #fff);
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+}
+
+.create-side .side-link {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px;
-  border: none;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 10px 10px;
+  border: 0;
+  border-radius: 10px;
   background: transparent;
-  color: var(--ion-color-medium);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.92rem;
+  text-align: left;
   cursor: pointer;
 
   .num {
+    flex: none;
     width: 22px;
     height: 22px;
     border-radius: 50%;
@@ -27,20 +44,25 @@
     font-size: 0.72rem;
     font-weight: 700;
     border: 1.5px solid var(--ion-color-step-150, #dbe2ea);
+    color: var(--ion-color-medium);
   }
 
-  .label {
-    font-size: 0.78rem;
-    font-weight: 600;
+  span:last-child {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  &.active {
+  &.on {
+    background: color-mix(in srgb, var(--ion-color-primary) 12%, transparent);
     color: var(--ion-color-primary);
 
     .num {
       border-color: var(--ion-color-primary);
-      background: var(--fm-gradient);
-      color: var(--fm-on-fill);
+      background: var(--fm-gradient, var(--ion-color-primary));
+      color: var(--fm-on-fill, #fff);
     }
   }
 
@@ -50,10 +72,46 @@
   }
 }
 
-// Seven steps do not fit with every label on a phone: show only the current one.
-@media (max-width: 720px) {
-  .step:not(.active) .label {
-    display: none;
+.create-main {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .create-shell.has-side {
+    flex-direction: column;
+  }
+
+  .create-side {
+    width: 100%;
+    max-height: none;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    padding: 10px 12px;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--ion-color-step-150, #e4e6ea);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .create-side .side-link {
+    width: auto;
+    flex: none;
+    margin: 0;
+    padding: 8px 12px;
+    white-space: nowrap;
+    border: 1px solid var(--ion-color-step-200, #d7d8da);
+    border-radius: 999px;
+    background: var(--fm-surface, #fff);
+
+    span:last-child {
+      flex: none;
+    }
   }
 }
 
@@ -61,13 +119,6 @@
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--ion-color-medium);
-}
-
-.rail {
-  flex: 0 1 20px;
-  min-width: 6px;
-  height: 1.5px;
-  background: var(--ion-color-step-150, #dbe2ea);
 }
 
 .hint {
