@@ -1,6 +1,5 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import {
   IonBackButton,
   IonButtons,
@@ -21,6 +20,7 @@ import {
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 import { LineChartComponent } from '../../shared/line-chart.component';
 import { PageHeroComponent } from '../../shared/page-hero.component';
+import { PlatformStaffNavComponent } from './platform-staff-nav.component';
 
 @Component({
   selector: 'fm-staff-dashboard',
@@ -38,30 +38,29 @@ import { PageHeroComponent } from '../../shared/page-hero.component';
     IonToolbar,
     LineChartComponent,
     PageHeroComponent,
-    RouterLink,
+    PlatformStaffNavComponent,
   ],
   styleUrl: './staff-dashboard.page.scss',
   template: `
     <ion-header translucent="true">
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button [defaultHref]="'/tabs/platform' | backHref" />
+          <ion-back-button [defaultHref]="'/tabs/profile' | backHref" />
         </ion-buttons>
         <ion-title>Staff dashboard</ion-title>
       </ion-toolbar>
     </ion-header>
 
     <ion-content fullscreen="true">
+      <div class="staff-shell">
+        <fm-platform-staff-nav />
+        <div class="staff-main">
       <fm-page-hero
         eyebrow="Platform admin"
         title="Where Fair Measure is growing"
         subtitle="Registrations, competitions, demos and sign-ins from your own data. Website traffic plugs in when you connect analytics."
         image="assets/landing/hero.jpg"
-      >
-        <a class="hero-chip" routerLink="/tabs/platform">Platform releases</a>
-        <a class="hero-chip" routerLink="/tabs/platform/accounts">Accounts</a>
-        <a class="hero-chip" routerLink="/tabs/platform/legal">Company legal</a>
-      </fm-page-hero>
+      />
 
       <div class="ranges" role="group" aria-label="Reporting period">
         @for (option of ranges; track option.value) {
@@ -239,6 +238,8 @@ import { PageHeroComponent } from '../../shared/page-hero.component';
           </div>
         </section>
       }
+        </div>
+      </div>
     </ion-content>
   `,
 })

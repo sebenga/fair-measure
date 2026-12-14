@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { AlertController, IonButtons, IonContent, IonHeader, IonIcon, IonLabel, IonSearchbar, IonSegment, IonSegmentButton, IonSpinner, IonTitle, IonToggle, IonToolbar, ToastController, IonBackButton } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { warningOutline } from 'ionicons/icons';
@@ -14,9 +13,8 @@ import {
   ReleasesService,
 } from '../../core/releases.service';
 import { PageHeroComponent } from '../../shared/page-hero.component';
-
-
 import { BackHrefPipe } from '../../shared/back-href.pipe';
+import { PlatformStaffNavComponent } from './platform-staff-nav.component';
 
 type Section = 'sports' | 'features' | 'competitions';
 type SportFilter = 'all' | 'live' | 'hidden';
@@ -34,7 +32,7 @@ type ToggleChange = CustomEvent<{ checked: boolean }> & { target: HTMLIonToggleE
 @Component({
   selector: 'fm-platform-admin',
   standalone: true,
-  imports: [BackHrefPipe, IonBackButton, RouterLink,
+  imports: [BackHrefPipe, IonBackButton,
     IonHeader,
     IonToolbar,
     IonTitle,
@@ -46,7 +44,8 @@ type ToggleChange = CustomEvent<{ checked: boolean }> & { target: HTMLIonToggleE
     IonToggle,
     IonIcon,
     IonSpinner,
-    PageHeroComponent],
+    PageHeroComponent,
+    PlatformStaffNavComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './platform-admin.page.scss',
   template: `
@@ -58,6 +57,9 @@ type ToggleChange = CustomEvent<{ checked: boolean }> & { target: HTMLIonToggleE
     </ion-header>
 
     <ion-content fullscreen="true">
+      <div class="staff-shell">
+        <fm-platform-staff-nav />
+        <div class="staff-main">
       <fm-page-hero
         eyebrow="Platform admin"
         title="Release Fair Measure one step at a time"
@@ -66,9 +68,6 @@ type ToggleChange = CustomEvent<{ checked: boolean }> & { target: HTMLIonToggleE
       >
         <span class="hero-chip"><ion-icon name="trophy-outline" aria-hidden="true" /> {{ liveSports() }} of {{ sportsOnly().length }} sports live</span>
         <span class="hero-chip"><ion-icon name="layers-outline" aria-hidden="true" /> {{ liveFeatures() }} of {{ features().length }} features live</span>
-        <a class="hero-chip" routerLink="/tabs/platform/dashboard">Staff dashboard</a>
-        <a class="hero-chip" routerLink="/tabs/platform/accounts">Accounts</a>
-        <a class="hero-chip" routerLink="/tabs/platform/legal">Company legal details</a>
       </fm-page-hero>
 
       <ion-segment [value]="section()" (ionChange)="section.set($any($event.detail.value))">
@@ -260,6 +259,8 @@ type ToggleChange = CustomEvent<{ checked: boolean }> & { target: HTMLIonToggleE
           }
         }
       }
+        </div>
+      </div>
     </ion-content>
   `,
 })

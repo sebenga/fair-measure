@@ -34,6 +34,7 @@ import { CompanyLegalService } from '../../core/company-legal.service';
 import { extractErrorMessage } from '../../core/error-message';
 import { SA_PROVINCES, type CompanyLegal } from '../../core/legal';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
+import { PlatformStaffNavComponent } from './platform-staff-nav.component';
 
 function cipcValidator(control: AbstractControl): ValidationErrors | null {
   const value = String(control.value || '').trim();
@@ -76,19 +77,23 @@ function saPhoneValidator(control: AbstractControl): ValidationErrors | null {
     IonIcon,
     IonNote,
     IonSpinner,
+    PlatformStaffNavComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header>
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button [defaultHref]="'/tabs/platform' | backHref" />
+          <ion-back-button [defaultHref]="'/tabs/profile' | backHref" />
         </ion-buttons>
         <ion-title>Company Legal Details</ion-title>
       </ion-toolbar>
     </ion-header>
 
     <ion-content>
+      <div class="staff-shell">
+        <fm-platform-staff-nav />
+        <div class="staff-main">
       @if (loading()) {
         <div class="center"><ion-spinner /></div>
       } @else {
@@ -338,9 +343,25 @@ function saPhoneValidator(control: AbstractControl): ValidationErrors | null {
           </section>
         </form>
       }
+        </div>
+      </div>
     </ion-content>
   `,
   styles: `
+    .staff-shell {
+      display: flex;
+      align-items: stretch;
+      min-height: 100%;
+    }
+    .staff-main {
+      flex: 1;
+      min-width: 0;
+    }
+    @media (max-width: 900px) {
+      .staff-shell {
+        flex-direction: column;
+      }
+    }
     .page {
       padding-bottom: 48px;
     }

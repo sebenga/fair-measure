@@ -1,3 +1,121 @@
+.profile-shell.has-side {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-height: 100%;
+}
+
+.profile-side {
+  flex: none;
+  width: 220px;
+  padding: 12px 10px 24px;
+  border-right: 1px solid var(--ion-color-step-150, #e4e6ea);
+  background: var(--ion-background-color, #fff);
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  max-height: calc(100vh - 100px);
+  overflow: auto;
+}
+
+.side-label {
+  margin: 14px 8px 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ion-color-medium);
+}
+
+.side-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 10px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.92rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+
+  ion-icon {
+    flex: none;
+    font-size: 18px;
+    color: var(--ion-color-medium);
+  }
+
+  span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &.on {
+    background: color-mix(in srgb, var(--ion-color-primary) 12%, transparent);
+    color: var(--ion-color-primary);
+
+    ion-icon {
+      color: var(--ion-color-primary);
+    }
+  }
+}
+
+.profile-main {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .profile-shell.has-side {
+    flex-direction: column;
+  }
+
+  .profile-side {
+    width: 100%;
+    max-height: none;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    padding: 10px 12px;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--ion-color-step-150, #e4e6ea);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .side-label {
+    display: none;
+  }
+
+  .side-link {
+    width: auto;
+    flex: none;
+    margin: 0;
+    padding: 8px 12px;
+    white-space: nowrap;
+    border: 1px solid var(--ion-color-step-200, #d7d8da);
+    border-radius: 999px;
+    background: var(--fm-surface, #fff);
+
+    span {
+      flex: none;
+    }
+  }
+}
+
 .dash {
   display: grid;
   gap: 14px;

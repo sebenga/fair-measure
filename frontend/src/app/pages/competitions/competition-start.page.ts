@@ -818,7 +818,7 @@ export class CompetitionStartPage implements OnInit {
           const commands =
             preset === 'kids'
               ? ['/tabs/competitions', competition.id, 'kids']
-              : ['/tabs/competitions', competition.id];
+              : ['/tabs/competitions', competition.id, 'setup'];
           void this.router.navigate(commands, { replaceUrl: true });
         },
         error: (err: unknown) => {

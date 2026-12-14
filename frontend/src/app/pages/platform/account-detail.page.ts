@@ -16,6 +16,7 @@ import { extractErrorMessage } from '../../core/error-message';
 import { PlatformAccountDetail, ReleasesService } from '../../core/releases.service';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 import { PageHeroComponent } from '../../shared/page-hero.component';
+import { PlatformStaffNavComponent } from './platform-staff-nav.component';
 
 @Component({
   selector: 'fm-platform-account-detail',
@@ -32,7 +33,7 @@ import { PageHeroComponent } from '../../shared/page-hero.component';
     IonTitle,
     IonToolbar,
     PageHeroComponent,
-    RouterLink,
+    PlatformStaffNavComponent,
     TitleCasePipe,
   ],
   styleUrl: './account-detail.page.scss',
@@ -47,6 +48,9 @@ import { PageHeroComponent } from '../../shared/page-hero.component';
     </ion-header>
 
     <ion-content fullscreen="true">
+      <div class="staff-shell">
+        <fm-platform-staff-nav />
+        <div class="staff-main">
       @if (loading()) {
         <div class="center"><ion-spinner /></div>
       } @else if (error()) {
@@ -57,10 +61,7 @@ import { PageHeroComponent } from '../../shared/page-hero.component';
           [title]="row.display_name || row.email"
           [subtitle]="row.email"
           image="assets/landing/hero.jpg"
-        >
-          <a class="hero-chip" routerLink="/tabs/platform/accounts">All accounts</a>
-          <a class="hero-chip" routerLink="/tabs/platform/dashboard">Staff dashboard</a>
-        </fm-page-hero>
+        />
 
         <section class="panel fm-card" aria-labelledby="profile-title">
           <h2 id="profile-title">Profile</h2>
@@ -186,6 +187,8 @@ import { PageHeroComponent } from '../../shared/page-hero.component';
           </div>
         </section>
       }
+        </div>
+      </div>
     </ion-content>
   `,
 })

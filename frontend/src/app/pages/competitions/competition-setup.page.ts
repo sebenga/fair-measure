@@ -17,9 +17,11 @@ import {
   eyeOutline,
   flagOutline,
   imageOutline,
+  listOutline,
   peopleOutline,
   podiumOutline,
   ribbonOutline,
+  trashOutline,
 } from 'ionicons/icons';
 
 import { ApiService } from '../../core/api.service';
@@ -170,6 +172,64 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
       @if (loading()) {
         <div class="centered"><ion-spinner name="crescent" /></div>
       } @else if (competition(); as comp) {
+        <div class="setup-shell" [class.has-side]="canManage()">
+          @if (canManage()) {
+            <nav class="setup-side" aria-label="Setup sections">
+              <button
+                type="button"
+                class="side-link"
+                [class.on]="section() === 'menu'"
+                (click)="showChecklist()"
+              >
+                <ion-icon name="list-outline" aria-hidden="true" />
+                <span>Overview</span>
+              </button>
+              <p class="side-label">Required</p>
+              @for (row of requiredRows(); track row.id) {
+                <button
+                  type="button"
+                  class="side-link"
+                  [class.on]="section() === row.id"
+                  [class.done]="row.done"
+                  (click)="setSection(row.id)"
+                >
+                  <ion-icon [name]="row.icon" aria-hidden="true" />
+                  <span>{{ row.label }}</span>
+                  @if (row.done) {
+                    <ion-icon class="side-tick" name="checkmark-circle" aria-label="Done" />
+                  }
+                </button>
+              }
+              <p class="side-label">Optional</p>
+              @for (row of optionalRows(); track row.id) {
+                <button
+                  type="button"
+                  class="side-link"
+                  [class.on]="section() === row.id"
+                  [class.done]="row.done"
+                  (click)="setSection(row.id)"
+                >
+                  <ion-icon [name]="row.icon" aria-hidden="true" />
+                  <span>{{ row.label }}</span>
+                  @if (row.done) {
+                    <ion-icon class="side-tick" name="checkmark-circle" aria-label="Done" />
+                  }
+                </button>
+              }
+              @if (isOwner()) {
+                <button
+                  type="button"
+                  class="side-link danger"
+                  [class.on]="section() === 'danger'"
+                  (click)="setSection('danger')"
+                >
+                  <ion-icon name="trash-outline" aria-hidden="true" />
+                  <span>Delete</span>
+                </button>
+              }
+            </nav>
+          }
+          <div class="setup-main">
         @if (section() === 'menu') {
           <div class="checklist">
             <p class="group-label">Required</p>
@@ -206,12 +266,13 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                 <ion-icon class="chevron" name="chevron-forward-outline" aria-hidden="true" />
               </button>
             }
-            @if (isOwner()) {
-              <button type="button" class="danger-link" (click)="setSection('danger')">Delete this competition</button>
-            }
           </div>
         } @else {
-          <button type="button" class="back-to-list" (click)="showChecklist()">All sections</button>
+          @if (!canManage()) {
+            <button type="button" class="back-to-list" (click)="showChecklist()">All sections</button>
+          } @else {
+            <button type="button" class="back-to-list mobile-only" (click)="showChecklist()">Overview</button>
+          }
         @if (canManage() && (section() === 'look' || section() === 'entrants')) {
           <section class="branding">
             <h3 class="fm-section-title">Competition photos</h3>
@@ -2256,9 +2317,11 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
           }
         }
         }
+          </div>
+        </div>
       }
     </ion-content>
-    @if (!loading() && competition()) {
+    @if (!loading() && competition() && canManage()) {
       <ion-footer>
         <div class="next-bar">
           <p class="progress">{{ progressLine() }}</p>
@@ -2348,11 +2411,15 @@ export class CompetitionSetupPage implements OnInit {
       checkmarkCircle,
       ellipseOutline,
       chevronForwardOutline,
+      listOutline,
+      trashOutline,
     });
   }
 
   competitionId = '';
   private requestedSection: Section | null = null;
+  /** When true, keep Overview instead of jumping to the first unfinished section. */
+  private keepOverview = false;
 
   readonly paymentsEnabled = signal(false);
   readonly privatePrice = signal(randAmount(COMMERCIAL.payments.privateCents));
@@ -3105,6 +3172,7 @@ export class CompetitionSetupPage implements OnInit {
     });
     const section = this.route.snapshot.queryParamMap.get('section');
     if (section === 'menu') {
+      this.keepOverview = true;
       this.showChecklist();
       void this.router.navigate([], {
         relativeTo: this.route,
@@ -3124,6 +3192,7 @@ export class CompetitionSetupPage implements OnInit {
     ) {
       this.section.set(section);
       this.requestedSection = section;
+      this.keepOverview = true;
       void this.router.navigate([], {
         relativeTo: this.route,
         queryParams: { section: null },
@@ -3225,6 +3294,12 @@ export class CompetitionSetupPage implements OnInit {
           error: () => this.pendingInvites.set([]),
         });
         this.refreshChecklistCounts();
+        // Land managers in the first unfinished required section so setup is
+        // immediately usable with the side navigation.
+        if (this.section() === 'menu' && !this.keepOverview) {
+          const firstOpen = this.requiredRows().find((row) => !row.done);
+          if (firstOpen) this.setSection(firstOpen.id);
+        }
       },
       error: async (err: unknown) => {
         this.loading.set(false);

@@ -22,6 +22,7 @@ import {
 } from '../../core/releases.service';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 import { PageHeroComponent } from '../../shared/page-hero.component';
+import { PlatformStaffNavComponent } from './platform-staff-nav.component';
 
 type AccountFilter = 'all' | 'active' | 'staff' | 'verified';
 
@@ -41,6 +42,7 @@ type AccountFilter = 'all' | 'active' | 'staff' | 'verified';
     IonTitle,
     IonToolbar,
     PageHeroComponent,
+    PlatformStaffNavComponent,
     RouterLink,
   ],
   styleUrl: './accounts.page.scss',
@@ -48,23 +50,22 @@ type AccountFilter = 'all' | 'active' | 'staff' | 'verified';
     <ion-header translucent="true">
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button [defaultHref]="'/tabs/platform' | backHref" />
+          <ion-back-button [defaultHref]="'/tabs/profile' | backHref" />
         </ion-buttons>
         <ion-title>Accounts</ion-title>
       </ion-toolbar>
     </ion-header>
 
     <ion-content fullscreen="true">
+      <div class="staff-shell">
+        <fm-platform-staff-nav />
+        <div class="staff-main">
       <fm-page-hero
         eyebrow="Platform admin"
         title="Accounts on Fair Measure"
         subtitle="Search every account by email, name or phone. Open a row for memberships and roles."
         image="assets/landing/hero.jpg"
-      >
-        <a class="hero-chip" routerLink="/tabs/platform">Platform releases</a>
-        <a class="hero-chip" routerLink="/tabs/platform/dashboard">Staff dashboard</a>
-        <a class="hero-chip" routerLink="/tabs/platform/legal">Company legal</a>
-      </fm-page-hero>
+      />
 
       <ion-searchbar
         placeholder="Search email, name or phone"
@@ -165,6 +166,8 @@ type AccountFilter = 'all' | 'active' | 'staff' | 'verified';
           </div>
         }
       }
+        </div>
+      </div>
     </ion-content>
   `,
 })

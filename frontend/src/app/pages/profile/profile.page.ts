@@ -30,6 +30,18 @@ import {
 } from '@ionic/angular/standalone';
 import { catchError, of } from 'rxjs';
 
+import { addIcons } from 'ionicons';
+import {
+  documentTextOutline,
+  gridOutline,
+  homeOutline,
+  peopleOutline,
+  personOutline,
+  rocketOutline,
+  statsChartOutline,
+  trophyOutline,
+} from 'ionicons/icons';
+
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ReleasesService } from '../../core/releases.service';
@@ -41,6 +53,17 @@ import { ProfileTalentComponent } from './profile-talent.component';
 import { FeatureSwitchComponent } from '../../shared/feature-switch.component';
 import { ImageUploadFieldComponent } from '../../shared/image-upload-field.component';
 import { LegalFooterComponent } from '../../shared/legal-footer.component';
+
+addIcons({
+  documentTextOutline,
+  gridOutline,
+  homeOutline,
+  peopleOutline,
+  personOutline,
+  rocketOutline,
+  statsChartOutline,
+  trophyOutline,
+});
 
 type DashTile = {
   id: string;
@@ -98,8 +121,73 @@ type DashTile = {
       </ion-header>
 
       @if (auth.user(); as user) {
+        <div class="profile-shell has-side">
+          <nav class="profile-side" aria-label="Profile sections">
+            <button
+              type="button"
+              class="side-link"
+              [class.on]="activeSection() === 'overview'"
+              (click)="goSection('overview')"
+            >
+              <ion-icon name="home-outline" aria-hidden="true" />
+              <span>Overview</span>
+            </button>
+            <p class="side-label">Organiser</p>
+            <button
+              type="button"
+              class="side-link"
+              [class.on]="activeSection() === 'manage'"
+              (click)="goSection('manage')"
+            >
+              <ion-icon name="grid-outline" aria-hidden="true" />
+              <span>Manage</span>
+            </button>
+            <button
+              type="button"
+              class="side-link"
+              [class.on]="activeSection() === 'leagues'"
+              (click)="goSection('leagues')"
+            >
+              <ion-icon name="trophy-outline" aria-hidden="true" />
+              <span>Leagues</span>
+            </button>
+            <button
+              type="button"
+              class="side-link"
+              [class.on]="activeSection() === 'account'"
+              (click)="goSection('account')"
+            >
+              <ion-icon name="person-outline" aria-hidden="true" />
+              <span>Account</span>
+            </button>
+            @if (releases.platformAdmin()) {
+              <p class="side-label">Staff</p>
+              <a
+                class="side-link"
+                routerLink="/tabs/platform/dashboard"
+                [class.on]="false"
+              >
+                <ion-icon name="stats-chart-outline" aria-hidden="true" />
+                <span>Staff dashboard</span>
+              </a>
+              <a class="side-link" routerLink="/tabs/platform">
+                <ion-icon name="rocket-outline" aria-hidden="true" />
+                <span>Releases</span>
+              </a>
+              <a class="side-link" routerLink="/tabs/platform/accounts">
+                <ion-icon name="people-outline" aria-hidden="true" />
+                <span>Accounts</span>
+              </a>
+              <a class="side-link" routerLink="/tabs/platform/legal">
+                <ion-icon name="document-text-outline" aria-hidden="true" />
+                <span>Company legal</span>
+              </a>
+            }
+          </nav>
+          <div class="profile-main">
         <div class="dash">
           <header
+            id="profile-overview"
             class="identity"
             [class.has-cover]="!!user.cover_url"
             [style.--cover]="user.cover_url ? 'url(' + user.cover_url + ')' : null"
@@ -142,7 +230,7 @@ type DashTile = {
             </div>
           </section>
 
-          <section class="panel" aria-labelledby="manage-heading">
+          <section id="profile-manage" class="panel" aria-labelledby="manage-heading">
             <div class="panel-head">
               <div>
                 <p class="eyebrow">Organiser</p>
@@ -175,7 +263,7 @@ type DashTile = {
             }
           </section>
 
-          <section class="panel" aria-labelledby="leagues-heading">
+          <section id="profile-leagues" class="panel" aria-labelledby="leagues-heading">
             <div class="panel-head">
               <div>
                 <p class="eyebrow">Competitions</p>
@@ -230,7 +318,7 @@ type DashTile = {
             }
           </section>
 
-          <section class="panel soft" aria-labelledby="account-heading">
+          <section id="profile-account" class="panel soft" aria-labelledby="account-heading">
             <div class="panel-head">
               <div>
                 <p class="eyebrow">Account</p>
@@ -402,6 +490,8 @@ type DashTile = {
             <ion-note class="footnote">Member since {{ memberSince(user.date_joined) }}</ion-note>
           </section>
         </div>
+          </div>
+        </div>
       }
       <fm-legal-footer />
     </ion-content>
@@ -426,6 +516,7 @@ export class ProfilePage implements OnInit {
   readonly leaguesLoading = signal(true);
   readonly leaguesError = signal<string | null>(null);
   readonly mine = signal<Competition[]>([]);
+  readonly activeSection = signal<'overview' | 'manage' | 'leagues' | 'account'>('overview');
 
   readonly managed = computed(() =>
     this.mine().filter((row) => row.my_role === 'owner' || row.my_role === 'admin'),
@@ -583,7 +674,20 @@ export class ProfilePage implements OnInit {
   }
 
   scrollToAccount(): void {
-    document.getElementById('account-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    this.goSection('account');
+  }
+
+  goSection(section: 'overview' | 'manage' | 'leagues' | 'account'): void {
+    this.activeSection.set(section);
+    const id =
+      section === 'overview'
+        ? 'profile-overview'
+        : section === 'manage'
+          ? 'profile-manage'
+          : section === 'leagues'
+            ? 'profile-leagues'
+            : 'profile-account';
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   setPhoto(field: 'avatar_url' | 'cover_url', url: string): void {
