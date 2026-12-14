@@ -694,6 +694,18 @@
   color: var(--ion-color-medium);
 }
 
+.out-of-hint {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+}
+
+.out-of-line {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ion-color-primary);
+}
+
 .score-row {
   display: grid;
   gap: 4px;
@@ -709,6 +721,11 @@
       font-size: 0.74rem;
       line-height: 1.35;
       color: var(--ion-color-medium);
+    }
+
+    .out-of-line {
+      color: var(--ion-color-primary);
+      font-weight: 700;
     }
   }
 

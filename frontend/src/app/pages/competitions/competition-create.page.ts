@@ -694,18 +694,21 @@ function presetKind(preset: Preset): PresetKind {
                         {{ pointsTable() || isCustom() ? 'Counts toward the table' : 'Counts toward the score' }}
                       </ion-checkbox>
                     }
-                    @if (isCustom() && customScoringKind() !== 'voting') {
+                    @if (showsOutOf()) {
                       <ion-input
-                        label="Max points per award (optional rule)"
+                        label="Out of (optional)"
                         labelPlacement="stacked"
                         type="number"
                         inputmode="decimal"
                         min="0.01"
                         max="10000"
-                        placeholder="No limit — original scoring"
+                        placeholder="e.g. 10 — no limit if blank"
                         [value]="row.max_points_per_award"
                         (ionInput)="patchDraft(row.key, { max_points_per_award: stringValue($event) })"
                       />
+                      <p class="hint">
+                        Caps one award for this criterion. Leave blank for unlimited scoring.
+                      </p>
                     }
                   </div>
                 }
@@ -2093,6 +2096,13 @@ export class CompetitionCreatePage implements OnInit {
     return preset.scoring_locked !== false;
   });
 
+  /** “Out of” on any board with editable custom scoring criteria (not vote-only). */
+  readonly showsOutOf = computed(() => {
+    if (this.scoringLocked()) return false;
+    if (this.customScoringKind() === 'voting') return false;
+    return this.pointsTable() || this.isCustom();
+  });
+
   readonly newGroupValue = NEW_MEASURE_GROUP_VALUE;
   /** Master switch: when off, scoring stays a flat list. */
   readonly measureGroupsOn = signal(false);
@@ -3042,11 +3052,7 @@ export class CompetitionCreatePage implements OnInit {
       const maxRaw = row.max_points_per_award.trim();
       const maxValue = Number(maxRaw);
       const maxPoints =
-        this.isCustom() &&
-        this.customScoringKind() !== 'voting' &&
-        maxRaw &&
-        Number.isFinite(maxValue) &&
-        maxValue > 0
+        this.showsOutOf() && maxRaw && Number.isFinite(maxValue) && maxValue > 0
           ? String(Math.min(10000, maxValue))
           : undefined;
       return {

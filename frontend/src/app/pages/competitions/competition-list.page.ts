@@ -67,7 +67,7 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
   template: `
     <ion-header translucent="true">
       <ion-toolbar>
-        <ion-title>{{ auth.isAuthenticated() ? 'My leagues' : 'Leagues' }}</ion-title>
+        <ion-title>Create competitions</ion-title>
         <ion-buttons slot="end">
           @if (auth.isAuthenticated()) {
             <fm-inbox-tray />
@@ -154,7 +154,7 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
         } @else if (error()) {
         <div class="fm-empty">
           <ion-icon name="flag-outline" aria-hidden="true" />
-          <h3>Could not load your leagues</h3>
+          <h3>Could not load your competitions</h3>
           <p>{{ error() }}</p>
           <ion-button fill="clear" (click)="load()">Try again</ion-button>
         </div>
@@ -229,7 +229,7 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
             <p class="demo-eyebrow">Deleted</p>
             <h3>Restore a competition</h3>
             <p class="demo-hidden">
-              These are hidden from My leagues. Scores, fixtures and the feed are still kept.
+              These are hidden from Create competitions. Scores, fixtures and the feed are still kept.
             </p>
             @for (competition of deleted(); track competition.id) {
               <div class="deleted-row">
@@ -263,8 +263,8 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
 
       <ng-template #createBanner>
         <fm-page-hero
-          [eyebrow]="auth.isAuthenticated() ? 'My leagues' : 'Leagues'"
-          [title]="auth.isAuthenticated() ? 'Your leagues, live.' : 'See how a league runs.'"
+          [eyebrow]="'Create competitions'"
+          [title]="auth.isAuthenticated() ? 'Your competitions, live.' : 'See how a competition runs.'"
           subtitle="Run as many competitions as you need, each with its own scoring, table and feed."
           image="assets/landing/moment-fans.jpg"
           compact
@@ -569,7 +569,7 @@ export class CompetitionListPage {
       next: () => {
         this.deleted.update((current) => current.filter((item) => item.id !== competition.id));
         this.load(false);
-        void this.toast(`${competition.name} is back on My leagues.`, 'success');
+        void this.toast(`${competition.name} is back on Create competitions.`, 'success');
       },
       error: (err: unknown) => {
         void this.toast(extractErrorMessage(err, 'Could not restore that competition.'), 'danger');

@@ -391,6 +391,9 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                   @for (category of comp.scoring_categories; track category.id) {
                     <ion-select-option [value]="category.id">
                       {{ category.name }} · {{ trim(category.points) }} per unit
+                      @if (awardCeilingFor(category); as ceiling) {
+                        · out of {{ ceiling }}
+                      }
                     </ion-select-option>
                   }
                 </ion-select>
@@ -424,7 +427,7 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
             </ion-list>
             @if (awardCeiling(); as ceiling) {
               <ion-note class="footnote">
-                Max {{ ceiling }} points per award
+                Out of {{ ceiling }}
                 @if (selectedCategory(); as category) {
                   · up to {{ maxQuantityForCategory(category) }} units each
                 }
@@ -444,6 +447,9 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                   @for (category of comp.scoring_categories; track category.id) {
                     <ion-select-option [value]="category.id">
                       {{ category.name }} · {{ trim(category.points) }} per unit
+                      @if (awardCeilingFor(category); as ceiling) {
+                        · out of {{ ceiling }}
+                      }
                     </ion-select-option>
                   }
                 </ion-select>
@@ -474,7 +480,7 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
           }
           @if (awardCeiling(); as ceiling) {
             <ion-note class="footnote">
-              Max {{ ceiling }} points per award
+              Out of {{ ceiling }}
               @if (selectedCategory(); as category) {
                 · this criterion is {{ trim(category.points) }} per unit
                 @if (maxQuantityForCategory(category); as maxQty) {
@@ -1212,14 +1218,14 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
         if (over) {
           const ceiling = this.awardCeilingFor(category);
           this.error.set(
-            `An entry is above the maximum of ${ceiling} points per award for ${category.name}.`,
+            `An entry is above the Out of ${ceiling} limit for ${category.name}.`,
           );
           return;
         }
       } else if (!this.awardWithinCeiling(Number(this.quantity), category)) {
         const ceiling = this.awardCeilingFor(category);
         this.error.set(
-          `This award is above the maximum of ${ceiling} points per award for ${category.name}.`,
+          `This award is above the Out of ${ceiling} limit for ${category.name}.`,
         );
         return;
       }

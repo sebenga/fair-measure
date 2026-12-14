@@ -149,7 +149,7 @@ type DashTile = {
               (click)="goSection('leagues')"
             >
               <ion-icon name="trophy-outline" aria-hidden="true" />
-              <span>Leagues</span>
+              <span>Create competitions</span>
             </button>
             <button
               type="button"
@@ -267,9 +267,9 @@ type DashTile = {
             <div class="panel-head">
               <div>
                 <p class="eyebrow">Competitions</p>
-                <h2 id="leagues-heading">Leagues you manage</h2>
+                <h2 id="leagues-heading">Competitions you manage</h2>
               </div>
-              <a routerLink="/tabs/competitions">All leagues</a>
+              <a routerLink="/tabs/competitions">Create competitions</a>
             </div>
 
             @if (leaguesLoading()) {
@@ -312,7 +312,7 @@ type DashTile = {
               </ul>
               @if (managed().length > managedPreview().length) {
                 <a class="text-btn" routerLink="/tabs/competitions">
-                  View all {{ managed().length }} managed leagues
+                  View all {{ managed().length }} managed competitions
                 </a>
               }
             }
@@ -542,10 +542,10 @@ export class ProfilePage implements OnInit {
       },
       {
         id: 'leagues',
-        label: 'My leagues',
+        label: 'Create competitions',
         hint: this.managedCount()
           ? `${this.managedCount()} you manage`
-          : 'Leagues you run or join',
+          : 'Competitions you run or join',
         icon: 'trophy-outline',
         link: '/tabs/competitions',
       },

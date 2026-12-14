@@ -29,7 +29,7 @@ import {
 
         <ion-tab-button tab="competitions" href="/tabs/competitions">
           <ion-icon name="trophy-outline" aria-hidden="true" />
-          <ion-label>{{ auth.isAuthenticated() ? 'My leagues' : 'Leagues' }}</ion-label>
+          <ion-label>Create competitions</ion-label>
         </ion-tab-button>
 
         @if (releases.isOpen('football')) {

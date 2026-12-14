@@ -484,7 +484,7 @@ function categoryKey(preset: Preset): string {
           </div>
         }
         @if (draft()) {
-          <p class="saved">Saved. You can leave and find it under My leagues.</p>
+          <p class="saved">Saved. You can leave and find it under Create competitions.</p>
         }
       </section>
 

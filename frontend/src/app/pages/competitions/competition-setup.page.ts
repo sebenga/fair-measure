@@ -991,18 +991,19 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   {{ groupedMeasures() ? 'Add measure' : 'Add' }}
                 </ion-button>
               </div>
-              @if (isCustom() && customScoringKind() !== 'voting') {
+              @if (showsOutOf()) {
                 <ion-input
                   [(ngModel)]="newCategoryMaxPoints"
                   name="categoryMaxPoints"
-                  label="Max points per award (optional rule)"
+                  [label]="outOfLabel()"
                   labelPlacement="stacked"
                   type="number"
                   inputmode="decimal"
                   min="0.01"
                   max="10000"
-                  placeholder="No limit — original scoring"
+                  [placeholder]="outOfPlaceholder()"
                 />
+                <p class="hint out-of-hint">{{ outOfHint() }}</p>
               }
             </form>
             }
@@ -1028,6 +1029,9 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                     </div>
                     @if (category.description) {
                       <p>{{ category.description }}</p>
+                    }
+                    @if (categoryMaxPointsValue(category)) {
+                      <p class="out-of-line">Out of {{ categoryMaxPointsValue(category) }}</p>
                     }
                   </div>
                 } @empty {
@@ -1115,15 +1119,15 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                             : 'Counts toward the score'
                         }}
                       </ion-checkbox>
-                      @if (isCustom() && customScoringKind() !== 'voting') {
+                      @if (showsOutOf()) {
                         <ion-input
-                          label="Max points per award (optional rule)"
+                          [label]="outOfLabel()"
                           labelPlacement="stacked"
                           type="number"
                           inputmode="decimal"
                           min="0.01"
                           max="10000"
-                          placeholder="No limit — original scoring"
+                          [placeholder]="outOfPlaceholder()"
                           [value]="
                             editValue(
                               category.id,
@@ -1227,7 +1231,7 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   Voting rounds award each criterion’s point weight.
                 }
                 @if (customScoringKind() !== 'voting') {
-                  Set an optional max points per award on each scoring criterion. Leave blank for original unlimited scoring.
+                  Set an optional “Out of” max on each criterion. Leave blank for unlimited scoring.
                 }
                 Private competitions always keep voting to members.
               </ion-note>
@@ -2521,7 +2525,29 @@ export class CompetitionSetupPage implements OnInit {
 
   readonly isKpi = computed(() => isKpiBoard(this.competition()));
 
+  /**
+   * Per-criterion “Out of” ceiling for any board with custom/editable scoring criteria
+   * (KPI, custom points, clean-up, kids, and other points boards — not vote-only).
+   */
+  readonly showsOutOf = computed(() => {
+    if (this.scoringLocked() || this.voteCountTable()) return false;
+    if (this.customScoringKind() === 'voting') return false;
+    return this.pointsTable() || this.isCustom();
+  });
+
   readonly newGroupValue = NEW_MEASURE_GROUP_VALUE;
+
+  outOfLabel(): string {
+    return 'Out of (optional)';
+  }
+
+  outOfPlaceholder(): string {
+    return 'e.g. 10 — no limit if blank';
+  }
+
+  outOfHint(): string {
+    return 'Caps how many points one award can add for this criterion. If Out of is 10 and each unit is 1, a score entry cannot be more than 10 for that criterion.';
+  }
 
   /** Any editable points board — including custom — can turn groups on. */
   readonly canManageMeasureGroups = computed(() => {
@@ -4906,7 +4932,7 @@ export class CompetitionSetupPage implements OnInit {
         ? '1'
         : String(this.newCategoryPoints || '0');
     const maxPoints =
-      this.isCustom() && this.customScoringKind() !== 'voting'
+      this.showsOutOf()
         ? this.parseOptionalMaxPoints(this.newCategoryMaxPoints)
         : undefined;
     this.api
