@@ -399,18 +399,37 @@ ion-content {
 
 .scoring-list {
   display: grid;
-  grid-template-columns: repeat(5, minmax(140px, 1fr));
+  grid-template-columns: 1fr;
   gap: 10px 12px;
   padding: 0 16px 8px;
-  overflow-x: auto;
   min-width: 0;
+}
+
+@media (min-width: 700px) {
+  .scoring-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .scoring-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1400px) {
+  .scoring-list {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
 }
 
 .score-row {
   display: grid;
   gap: 4px;
   min-width: 0;
+  max-width: 100%;
   align-content: start;
+  overflow: hidden;
 
   &.locked {
     gap: 2px;
