@@ -200,6 +200,28 @@ def test_csw_accepts_colour_on_submit(api):
     assert Decimal(saved.data["awarded"]) == Decimal(score_word(_word("COLOUR")))
 
 
+def test_preview_and_submit_accept_multiple_words(api):
+    competition, person = _board(api, dictionary="csw")
+    base = f"/api/v1/competitions/{competition.id}/scrabble-words"
+    words = [_word("CAT"), _word("DOG")]
+    preview = api.post(
+        f"{base}/preview",
+        {"type": "play", "participant": str(person.id), "words": words},
+        format="json",
+    )
+    assert preview.status_code == 200, preview.data
+    expected = score_word(_word("CAT")) + score_word(_word("DOG"))
+    assert preview.data["total"] == expected
+
+    saved = api.post(
+        base,
+        {"type": "play", "participant": str(person.id), "words": words},
+        format="json",
+    )
+    assert saved.status_code == 201, saved.data
+    assert Decimal(saved.data["awarded"]) == Decimal(expected)
+
+
 def test_letter_premiums_apply_and_bingo_is_excluded(api):
     competition, person = _board(api, dictionary="csw")
     url = f"/api/v1/competitions/{competition.id}/scrabble-words"
@@ -233,3 +255,141 @@ def test_letter_premiums_apply_and_bingo_is_excluded(api):
     assert again.status_code == 201, again.data
     assert Decimal(again.data["awarded"]) == Decimal(score_word(seven))
     assert again.data["preview"]["bingo"] is False
+
+
+def test_end_game_applies_leftover_penalty_and_going_out_bonus(api):
+    created = api.post(
+        "/api/v1/competitions",
+        {
+            "name": "Club Scrabble",
+            "preset": "scrabble",
+            "format": "league",
+            "settings_json": {"scrabble_dictionary": "csw"},
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    competition = Competition.objects.get(pk=created.data["id"])
+    ada = Participant.objects.create(competition=competition, name="Ada", kind="individual")
+    bo = Participant.objects.create(competition=competition, name="Bo", kind="individual")
+    play_url = f"/api/v1/competitions/{competition.id}/scrabble-words"
+    end_url = f"{play_url}/end"
+
+    for person, word in ((ada, "CAT"), (bo, "DOG")):
+        saved = api.post(
+            play_url,
+            {"type": "play", "participant": str(person.id), "words": [_word(word)]},
+            format="json",
+        )
+        assert saved.status_code == 201, saved.data
+
+    ended = api.post(
+        end_url,
+        {
+            "racks": [
+                {"participant": str(ada.id), "letters": "QST"},
+                {"participant": str(bo.id), "letters": ""},
+            ]
+        },
+        format="json",
+    )
+    assert ended.status_code == 200, ended.data
+    endgame = ended.data["endgame"]
+    assert endgame["went_out"] == str(bo.id)
+    assert endgame["stalemate"] is False
+    by_name = {row["name"]: row for row in endgame["racks"]}
+    assert by_name["Ada"]["unplayed"] == -12
+    assert by_name["Bo"]["tiles_out"] == 12
+
+    rows = refresh_standings(competition)
+    by_id = {str(row.participant_id): row for row in rows}
+    assert by_id[str(ada.id)].points == Decimal(score_word(_word("CAT"))) - 12
+    assert by_id[str(bo.id)].points == Decimal(score_word(_word("DOG"))) + 12
+
+    blocked = api.post(
+        play_url,
+        {"type": "play", "participant": str(ada.id), "words": [_word("CAT")]},
+        format="json",
+    )
+    assert blocked.status_code == 400
+
+    cleared = api.post(end_url, {"clear": True}, format="json")
+    assert cleared.status_code == 200, cleared.data
+    assert cleared.data["endgame"] is None
+    assert cleared.data["cleared"] is True
+
+
+def test_end_game_stalemate_no_bonus_and_tiebreak_prefers_pre_leftover(api):
+    created = api.post(
+        "/api/v1/competitions",
+        {
+            "name": "Stalemate night",
+            "preset": "scrabble",
+            "format": "league",
+            "settings_json": {"scrabble_dictionary": "csw"},
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    competition = Competition.objects.get(pk=created.data["id"])
+    ada = Participant.objects.create(competition=competition, name="Ada", kind="individual")
+    bo = Participant.objects.create(competition=competition, name="Bo", kind="individual")
+    play_url = f"/api/v1/competitions/{competition.id}/scrabble-words"
+    end_url = f"{play_url}/end"
+
+    # Ada 10, Bo 5 before leftovers. Ada leftover Q(10), Bo empty under stalemate →
+    # finals both 5. Empty rack must not award a going-out bonus when stalemate is set.
+    for body in (
+        {"type": "play", "participant": str(ada.id), "words": [_word("CAT")]},
+        {"type": "play", "participant": str(ada.id), "words": [_word("DOG")]},
+        {"type": "play", "participant": str(bo.id), "words": [_word("CAT")]},
+    ):
+        saved = api.post(play_url, body, format="json")
+        assert saved.status_code == 201, saved.data
+
+    ended = api.post(
+        end_url,
+        {
+            "stalemate": True,
+            "racks": [
+                {"participant": str(ada.id), "letters": "Q"},
+                {"participant": str(bo.id), "letters": ""},
+            ],
+        },
+        format="json",
+    )
+    assert ended.status_code == 200, ended.data
+    assert ended.data["endgame"]["stalemate"] is True
+    assert ended.data["endgame"]["went_out"] is None
+    by_name = {row["name"]: row for row in ended.data["endgame"]["racks"]}
+    assert by_name["Ada"]["unplayed"] == -10
+    assert by_name["Ada"]["tiles_out"] == 0
+    assert by_name["Bo"]["unplayed"] == 0
+    assert by_name["Bo"]["tiles_out"] == 0
+
+    rows = refresh_standings(competition)
+    by_id = {str(row.participant_id): row for row in rows}
+    assert by_id[str(ada.id)].points == Decimal("0")
+    assert by_id[str(bo.id)].points == Decimal("5")
+    # Tied finals would use category:turn; here Bo leads on score_for after stalemate.
+    # Re-run with leftovers that leave equal finals to prove the pre-leftover tiebreak.
+    cleared = api.post(end_url, {"clear": True}, format="json")
+    assert cleared.status_code == 200, cleared.data
+    ended = api.post(
+        end_url,
+        {
+            "stalemate": True,
+            "racks": [
+                {"participant": str(ada.id), "letters": "K"},  # 5 → Ada 10-5=5
+                {"participant": str(bo.id), "letters": ""},  # Bo 5-0=5
+            ],
+        },
+        format="json",
+    )
+    assert ended.status_code == 200, ended.data
+    rows = refresh_standings(competition)
+    by_id = {str(row.participant_id): row for row in rows}
+    assert by_id[str(ada.id)].points == Decimal("5")
+    assert by_id[str(bo.id)].points == Decimal("5")
+    ordered = sorted(rows, key=lambda row: row.position)
+    assert str(ordered[0].participant_id) == str(ada.id)

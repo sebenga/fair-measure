@@ -25,7 +25,11 @@ from .views import (
     ScoreEventViewSet,
 )
 from .watch import WatchClaimView, WatchPairView, WatchStateView, WatchSyncView
-from apps.competitions.scrabble.word_play import ScrabbleWordsPlayView, ScrabbleWordsPreviewView
+from apps.competitions.scrabble.word_play import (
+    ScrabbleWordsEndView,
+    ScrabbleWordsPlayView,
+    ScrabbleWordsPreviewView,
+)
 
 fixture_list = FixtureViewSet.as_view({"get": "list", "post": "create"})
 fixture_detail = FixtureViewSet.as_view(
@@ -174,6 +178,11 @@ urlpatterns = [
         "competitions/<uuid:competition_pk>/scrabble-words/preview",
         ScrabbleWordsPreviewView.as_view(),
         name="scrabble-words-preview",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/scrabble-words/end",
+        ScrabbleWordsEndView.as_view(),
+        name="scrabble-words-end",
     ),
     path(
         "competitions/<uuid:competition_pk>/scrabble-words",

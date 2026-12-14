@@ -941,6 +941,24 @@ export interface ScrabbleBoard {
   endgame: { racks: Array<{ side: string; letters: string; value: number }>; went_out: string | null } | null;
 }
 
+export interface ScrabbleWordsEndgameRack {
+  participant: string;
+  name: string;
+  letters: string;
+  value: number;
+  unplayed: number;
+  tiles_out: number;
+}
+
+export interface ScrabbleWordsEndgame {
+  racks: ScrabbleWordsEndgameRack[];
+  went_out: string | null;
+  stalemate: boolean;
+  pre_scores: Record<string, string>;
+  applied_at: string;
+  applied_by?: string;
+}
+
 export interface PlayerLeagueProfile {
   profile: {
     id: string;

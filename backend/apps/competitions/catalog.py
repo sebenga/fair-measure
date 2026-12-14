@@ -719,8 +719,10 @@ CATALOG: dict[str, dict] = {
         description=(
             "League only. Players submit words anytime; each word’s Scrabble score "
             "(tile values, blanks, double/triple letter, double/triple word) is added "
-            "to that player’s points on the league table. Choose CSW or TWL. Highest "
-            "total ranks first."
+            "to that player’s points on the league table. At the end, leftover tiles "
+            "are subtracted; the player who goes out also gains everyone else’s leftover "
+            "values. Choose CSW or TWL. Highest total ranks first; if still tied after "
+            "end-game adjustments, the higher score before leftovers wins."
         ),
         win_condition="highest_total",
         accumulation_ranking="highest_first",
@@ -734,10 +736,25 @@ CATALOG: dict[str, dict] = {
                 "affects_score": True,
                 "description": "Points from a submitted word (quantity is the play total).",
             },
+            {
+                "key": "unplayed",
+                "label": "Unplayed tiles",
+                "value": -1,
+                "affects_score": True,
+                "description": "Leftover rack tiles at the end of the game (quantity is face value).",
+            },
+            {
+                "key": "tiles-out",
+                "label": "Going-out bonus",
+                "value": 1,
+                "affects_score": True,
+                "description": "Sum of opponents’ leftover tile values, awarded to the player who went out.",
+            },
         ],
         match_structure=[],
         league_points={"win": 0, "draw": 0, "loss": 0},
-        tiebreakers=["score_for", "recent"],
+        # category:turn is the total before leftover adjustments (tiebreaker after endgame).
+        tiebreakers=["score_for", "category:turn", "recent"],
         table_mode="points",
         search_aliases=[
             "scrabble words",

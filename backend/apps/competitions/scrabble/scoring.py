@@ -132,8 +132,18 @@ def rack_value(letters: str, tile_set: str = DEFAULT_SET) -> int:
     return total
 
 
-def apply_endgame(racks: list[dict], tile_set: str = DEFAULT_SET) -> list[dict]:
-    """Subtract each remaining rack. The player who went out also takes the others' tiles."""
+def apply_endgame(
+    racks: list[dict],
+    tile_set: str = DEFAULT_SET,
+    *,
+    stalemate: bool = False,
+) -> list[dict]:
+    """Subtract each remaining rack. The player who went out also takes the others' tiles.
+
+    Stalemate (bag empty with no legal play, or everyone passed): everyone still loses
+    their leftover tile values, and nobody gets the going-out bonus — even if a rack
+    was left empty by mistake.
+    """
 
     scored = []
     for row in racks:
@@ -145,7 +155,7 @@ def apply_endgame(racks: list[dict], tile_set: str = DEFAULT_SET) -> list[dict]:
                 "value": rack_value(letters, tile_set),
             }
         )
-    went_out = next((row for row in scored if not row["letters"]), None)
+    went_out = None if stalemate else next((row for row in scored if not row["letters"]), None)
     adjustments = [{**row, "unplayed": -row["value"], "tiles_out": 0} for row in scored]
     if went_out:
         bonus = sum(row["value"] for row in scored if row["side"] != went_out["side"])

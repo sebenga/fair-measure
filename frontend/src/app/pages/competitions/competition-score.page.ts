@@ -1,6 +1,17 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnDestroy,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { debounceTime } from 'rxjs';
 
 import { competitionTabCommands } from '../../core/competition-id.guard';
 import { AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonList, IonNote, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToolbar, ToastController, IonLabel, IonBackButton } from '@ionic/angular/standalone';
@@ -11,8 +22,10 @@ import type {
   CompetitionDetail,
   PointsMilestoneHit,
   ScoreAssistEntry,
+  StandingRow,
   VotingRound,
 } from '../../core/models';
+import { RealtimeService } from '../../core/realtime.service';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 import {
   CelebrateOverlayComponent,
@@ -69,6 +82,9 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                   : 'Score'
           }}
         </ion-title>
+        <ion-buttons slot="end">
+          <ion-button fill="clear" (click)="goToTable()">Back to table</ion-button>
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
 
@@ -78,6 +94,39 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
       @if (loading()) {
         <div class="centered"><ion-spinner name="crescent" /></div>
       } @else if (competition(); as comp) {
+        <div class="score-shell has-side">
+          <aside class="score-side" aria-label="League table">
+            <div class="side-head">
+              <h2>Table</h2>
+              @if (tableLoading()) {
+                <ion-spinner name="crescent" />
+              }
+            </div>
+            <button type="button" class="side-back" (click)="goToTable()">Back to table</button>
+            @if (standings().length === 0) {
+              <p class="side-empty">No scores on the table yet.</p>
+            } @else {
+              <table class="side-table">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Player</th>
+                    <th scope="col" class="num">Pts</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of standings(); track row.participant.id) {
+                    <tr>
+                      <td>{{ row.position }}</td>
+                      <td>{{ row.participant.name }}</td>
+                      <td class="num">{{ trim(row.points) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          </aside>
+          <div class="score-main">
         @if (votingOn()) {
           <h3 class="fm-section-title">{{ voteCountTable() ? 'Vote only' : 'Member voting' }}</h3>
           <p class="hint">
@@ -520,6 +569,8 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
           </ion-list>
         }
         }
+          </div>
+        </div>
       }
     </ion-content>
   `,
@@ -529,6 +580,109 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
         display: grid;
         place-items: center;
         padding: 64px 0;
+      }
+      .score-shell.has-side {
+        display: flex;
+        align-items: stretch;
+        gap: 0;
+        min-height: 100%;
+      }
+      .score-side {
+        flex: none;
+        width: 240px;
+        padding: 12px 12px 24px 16px;
+        border-right: 1px solid var(--ion-color-step-150, #e4e6ea);
+        position: sticky;
+        top: 0;
+        align-self: flex-start;
+        max-height: calc(100vh - 100px);
+        overflow: auto;
+        background: var(--ion-background-color, #fff);
+      }
+      .side-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .side-head h2 {
+        margin: 0;
+        font-size: 1rem;
+      }
+      .side-head ion-spinner {
+        width: 18px;
+        height: 18px;
+      }
+      .side-back {
+        display: block;
+        width: 100%;
+        margin: 0 0 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--ion-color-step-200, #d7d8da);
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--ion-color-primary) 10%, transparent);
+        color: var(--ion-color-primary);
+        font: inherit;
+        font-weight: 700;
+        font-size: 0.9rem;
+        text-align: center;
+        cursor: pointer;
+      }
+      .side-empty {
+        margin: 0;
+        color: var(--ion-color-medium);
+        font-size: 0.85rem;
+        line-height: 1.4;
+      }
+      .side-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.88rem;
+      }
+      .side-table th,
+      .side-table td {
+        padding: 6px 4px;
+        text-align: left;
+        border-bottom: 1px solid var(--ion-color-step-100, #eceef1);
+        vertical-align: top;
+      }
+      .side-table th {
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: var(--ion-color-medium);
+      }
+      .side-table .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .score-main {
+        flex: 1;
+        min-width: 0;
+      }
+      @media (max-width: 900px) {
+        .score-shell.has-side {
+          flex-direction: column;
+        }
+        .score-side {
+          width: 100%;
+          max-height: none;
+          position: sticky;
+          top: 0;
+          z-index: 3;
+          border-right: 0;
+          border-bottom: 1px solid var(--ion-color-step-150, #e4e6ea);
+          padding: 10px 16px 12px;
+        }
+        .side-table {
+          display: block;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+        }
       }
       .fm-section-title {
         margin-left: 32px;
@@ -607,6 +761,8 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastController);
   private readonly alerts = inject(AlertController);
+  private readonly realtime = inject(RealtimeService);
+  private readonly destroyRef = inject(DestroyRef);
 
   private competitionId = '';
   private celebrationTimer: ReturnType<typeof setTimeout> | null = null;
@@ -614,7 +770,9 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   readonly competition = signal<CompetitionDetail | null>(null);
   readonly entries = signal<ScoreAssistEntry[]>([]);
   readonly rounds = signal<VotingRound[]>([]);
+  readonly standings = signal<StandingRow[]>([]);
   readonly loading = signal(true);
+  readonly tableLoading = signal(false);
   readonly busy = signal(false);
   readonly voteBusy = signal(false);
   readonly error = signal<string | null>(null);
@@ -715,7 +873,8 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   }
 
   onWordRecorded(): void {
-    this.load();
+    this.loadEntries();
+    this.loadStandings(false);
   }
 
   selectedCategory() {
@@ -758,10 +917,18 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.competitionId = this.route.snapshot.paramMap.get('id') ?? '';
     this.load();
+    this.realtime
+      .onAny(['standings.updated', 'standings.stale'])
+      .pipe(debounceTime(400), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.loadStandings(false));
   }
 
   backHref(): string {
     return `/tabs/competitions/${this.competitionId}`;
+  }
+
+  goToTable(): void {
+    void this.router.navigate(competitionTabCommands(this.competitionId, 'standings'));
   }
 
   load(): void {
@@ -779,12 +946,28 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
           competition.participants.map((participant) => [participant.id, '']),
         );
         this.loading.set(false);
+        this.loadStandings(false);
         if (this.canScoreAdmin()) this.loadEntries();
         if (pointsByVoting(competition)) this.loadRounds();
       },
       error: (err: unknown) => {
         this.loading.set(false);
         this.error.set(extractErrorMessage(err));
+      },
+    });
+  }
+
+  loadStandings(showSpinner = true): void {
+    if (!this.competitionId) return;
+    if (showSpinner) this.tableLoading.set(true);
+    this.api.getStandings(this.competitionId, { stage: 'all', refresh: true }).subscribe({
+      next: (response) => {
+        this.standings.set(response.rows);
+        this.tableLoading.set(false);
+      },
+      error: () => {
+        this.standings.set([]);
+        this.tableLoading.set(false);
       },
     });
   }
@@ -973,6 +1156,7 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
         this.rounds.update((rows) => rows.map((row) => (row.id === round.id ? updated : row)));
         this.voteBusy.set(false);
         if (this.canScoreAdmin()) this.loadEntries();
+        this.loadStandings(false);
         const hits = updated.milestones ?? [];
         if (hits.length) {
           this.playMilestones(hits);
@@ -1095,14 +1279,14 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
           color: hits.length ? 'success' : undefined,
         });
         await toast.present();
-        if (criteria) {
+        this.loadEntries();
+        this.loadStandings(false);
+        if (!criteria) {
           const delay = hits.length ? 2200 : 0;
           setTimeout(() => {
             void this.router.navigate(competitionTabCommands(this.competitionId, 'standings'));
           }, delay);
-          return;
         }
-        this.loadEntries();
       },
       error: (err: unknown) => {
         this.busy.set(false);
@@ -1178,6 +1362,7 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
       next: () => {
         this.busy.set(false);
         this.entries.update((rows) => rows.filter((row) => row.id !== entry.id));
+        this.loadStandings(false);
         void this.notify('Score deleted. The table is updated.', 'success');
       },
       error: (err: unknown) => {

@@ -48,6 +48,7 @@ import type {
   ScoreAssistEntry,
   ScoringCategory,
   ScrabbleBoard,
+  ScrabbleWordsEndgame,
   StandingsResponse,
   UploadTarget,
   MarketingEnquiry,
@@ -824,6 +825,19 @@ export class ApiService {
       participant_id: string;
       preview: { total: number; bingo: boolean };
     }>(`${this.base}/competitions/${competitionId}/scrabble-words`, body);
+  }
+
+  getScrabbleWordsEndgame(competitionId: string) {
+    return this.http.get<{ endgame: ScrabbleWordsEndgame | null }>(
+      `${this.base}/competitions/${competitionId}/scrabble-words/end`,
+    );
+  }
+
+  endScrabbleWordsGame(competitionId: string, body: Record<string, unknown>) {
+    return this.http.post<{ endgame: ScrabbleWordsEndgame | null; cleared?: boolean }>(
+      `${this.base}/competitions/${competitionId}/scrabble-words/end`,
+      body,
+    );
   }
 
   recordScrabbleMove(competitionId: string, fixtureId: string, body: Record<string, unknown>) {

@@ -91,6 +91,21 @@ def test_end_game_rack_adjustment():
     assert by_side["bo"]["tiles_out"] == 12
 
 
+def test_end_game_stalemate_skips_going_out_bonus():
+    rows = apply_endgame(
+        [
+            {"side": "ada", "letters": "QST"},
+            {"side": "bo", "letters": ""},
+        ],
+        stalemate=True,
+    )
+    by_side = {row["side"]: row for row in rows}
+    assert by_side["ada"]["unplayed"] == -12
+    assert by_side["bo"]["unplayed"] == 0
+    assert by_side["ada"]["tiles_out"] == 0
+    assert by_side["bo"]["tiles_out"] == 0
+
+
 def _match(api, user):
     """Head-to-head fixture board for tile-move API tests (not the league preset)."""
 

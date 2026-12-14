@@ -1,15 +1,23 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import {
   IonButton,
-  IonSelect,
-  IonSelectOption,
   IonSpinner,
   ToastController,
 } from '@ionic/angular/standalone';
 
 import { ApiService } from '../../core/api.service';
 import { extractErrorMessage } from '../../core/error-message';
-import type { Participant } from '../../core/models';
+import type { Participant, ScrabbleWordsEndgame } from '../../core/models';
 
 /** Official English Scrabble face values (blank = 0). */
 const ENGLISH_VALUES: Record<string, number> = {
@@ -41,33 +49,39 @@ interface DraftWord {
 @Component({
   selector: 'fm-scrabble-words-scorer',
   standalone: true,
-  imports: [IonButton, IonSelect, IonSelectOption, IonSpinner],
+  imports: [IonButton, IonSpinner],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="solo">
       <p class="lede">
-        Type a word. On each letter choose DL or TL to double or triple that letter’s value, mark a
-        blank if needed, then choose DW or TW for the whole word. Words are checked against
-        {{ dictionary().toUpperCase() }} and an online English dictionary.
+        Type every word formed on this play (main word plus any cross words). On each letter choose
+        DL or TL, mark blanks if needed, then DW or TW for that word. The dictionary
+        ({{ dictionary().toUpperCase() }} and online English) checks automatically as you type.
       </p>
 
-      <label class="field">
-        Player
-        <ion-select
-          interface="popover"
-          [value]="participantId()"
-          (ionChange)="participantId.set($any($event.detail.value))"
-        >
+      <div class="field">
+        <span class="field-label">Player</span>
+        <div class="player-cards" role="radiogroup" aria-label="Player">
           @for (row of participants(); track row.id) {
-            <ion-select-option [value]="row.id">{{ row.name }}</ion-select-option>
+            <button
+              type="button"
+              class="player-card"
+              role="radio"
+              [class.on]="participantId() === row.id"
+              [attr.aria-checked]="participantId() === row.id"
+              (click)="participantId.set(row.id)"
+            >
+              <span class="player-initial" aria-hidden="true">{{ initial(row.name) }}</span>
+              <span class="player-name">{{ row.name }}</span>
+            </button>
           }
-        </ion-select>
-      </label>
+        </div>
+      </div>
 
-      @for (word of words(); track word.key) {
+      @for (word of words(); track word.key; let first = $first) {
         <div class="word">
           <label>
-            Word
+            {{ first ? 'Word' : 'Cross word' }}
             <input
               type="text"
               maxlength="15"
@@ -75,7 +89,8 @@ interface DraftWord {
               autocapitalize="characters"
               [value]="word.text"
               (input)="setText(word.key, value($event))"
-              placeholder="Type the word"
+              [placeholder]="first ? 'Type the word' : 'Type a cross word'"
+              [disabled]="ended()"
             />
           </label>
 
@@ -91,7 +106,7 @@ interface DraftWord {
                     <button
                       type="button"
                       [class.on]="!tile.blank && tile.letter_mult === 1"
-                      [disabled]="tile.blank"
+                      [disabled]="tile.blank || ended()"
                       (click)="setLetterMult(word.key, tile.id, 1)"
                     >
                       1×
@@ -100,7 +115,7 @@ interface DraftWord {
                       type="button"
                       class="dl"
                       [class.on]="!tile.blank && tile.letter_mult === 2"
-                      [disabled]="tile.blank"
+                      [disabled]="tile.blank || ended()"
                       (click)="setLetterMult(word.key, tile.id, 2)"
                     >
                       DL
@@ -109,7 +124,7 @@ interface DraftWord {
                       type="button"
                       class="tl"
                       [class.on]="!tile.blank && tile.letter_mult === 3"
-                      [disabled]="tile.blank"
+                      [disabled]="tile.blank || ended()"
                       (click)="setLetterMult(word.key, tile.id, 3)"
                     >
                       TL
@@ -118,6 +133,7 @@ interface DraftWord {
                       type="button"
                       class="blank-btn"
                       [class.on]="tile.blank"
+                      [disabled]="ended()"
                       (click)="toggleBlank(word.key, tile.id)"
                     >
                       Blank
@@ -129,42 +145,138 @@ interface DraftWord {
           }
 
           <div class="mults" role="group" aria-label="Word premium">
-            <button type="button" [class.on]="word.dw === 0 && word.tw === 0" (click)="clearWordMult(word.key)">
+            <button type="button" [class.on]="word.dw === 0 && word.tw === 0" [disabled]="ended()" (click)="clearWordMult(word.key)">
               None
             </button>
-            <button type="button" class="dw" [class.on]="word.dw > 0" (click)="cycleDw(word.key)">
+            <button type="button" class="dw" [class.on]="word.dw > 0" [disabled]="ended()" (click)="cycleDw(word.key)">
               DW{{ word.dw > 1 ? '×' + word.dw : '' }}
             </button>
-            <button type="button" class="tw" [class.on]="word.tw > 0" (click)="cycleTw(word.key)">
+            <button type="button" class="tw" [class.on]="word.tw > 0" [disabled]="ended()" (click)="cycleTw(word.key)">
               TW{{ word.tw > 1 ? '×' + word.tw : '' }}
             </button>
+            @if (!first) {
+              <button type="button" class="remove-word" [disabled]="ended()" (click)="removeWord(word.key)">
+                Remove
+              </button>
+            }
           </div>
         </div>
       }
 
+      @if (!ended()) {
+        <button type="button" class="add-word" (click)="addWord()" [disabled]="busy() !== null">
+          Add another word
+        </button>
+      }
+
       <p class="total" aria-live="polite">
-        Local total: <strong>{{ localPreview().total }}</strong>
+        Total: <strong>{{ displayTotal() }}</strong>
+        @if (dictStatus() === 'checking') {
+          <small class="dict-status">Checking dictionary…</small>
+        } @else if (dictStatus() === 'valid') {
+          <small class="dict-status ok">Dictionary OK</small>
+        }
       </p>
 
       @if (serverError()) {
         <p class="err" role="alert">{{ serverError() }}</p>
       }
 
-      <div class="actions">
-        <ion-button expand="block" (click)="check()" [disabled]="busy() || !mainWord()">
-          @if (busy() === 'preview') {
-            <ion-spinner name="crescent" />
-          } @else {
-            Check dictionary
+      @if (!ended()) {
+        <div class="actions">
+          <ion-button
+            expand="block"
+            color="primary"
+            (click)="submit()"
+            [disabled]="!canAdd()"
+          >
+            @if (busy() === 'submit') {
+              <ion-spinner name="crescent" />
+            } @else if (dictStatus() === 'checking') {
+              Checking…
+            } @else {
+              Add {{ displayTotal() }} to table
+            }
+          </ion-button>
+        </div>
+      } @else {
+        <p class="ended-note" role="status">
+          Game ended.
+          @if (endgame()?.stalemate) {
+            Stalemate — leftover tiles subtracted, no going-out bonus.
+          } @else if (wentOutName(); as name) {
+            {{ name }} went out and received the leftover bonus.
           }
-        </ion-button>
-        <ion-button expand="block" color="primary" (click)="submit()" [disabled]="busy() || !mainWord() || !participantId()">
-          @if (busy() === 'submit') {
-            <ion-spinner name="crescent" />
-          } @else {
-            Add {{ localPreview().total }} to table
+        </p>
+      }
+
+      <div class="endgame">
+        <h3>End game</h3>
+        <p class="lede">
+          Enter leftover tiles on each rack. Leave a rack empty if that player went out (used all
+          tiles). Everyone loses their leftover tile values; the player who went out also gains
+          everyone else’s leftover points. For a stalemate (no one can play / everyone passed),
+          tick that box so nobody gets the going-out bonus. If totals are still tied after that,
+          the higher score before leftovers ranks first.
+        </p>
+        @for (row of participants(); track row.id) {
+          <label class="field">
+            {{ row.name }} — leftover tiles
+            <input
+              type="text"
+              maxlength="15"
+              autocomplete="off"
+              autocapitalize="characters"
+              [value]="racks()[row.id] || ''"
+              (input)="setRack(row.id, value($event))"
+              placeholder="e.g. QST"
+              [disabled]="busy() !== null"
+            />
+          </label>
+        }
+        <label class="stalemate">
+          <input
+            type="checkbox"
+            [checked]="stalemate()"
+            (change)="stalemate.set($any($event.target).checked)"
+            [disabled]="busy() !== null"
+          />
+          Stalemate — nobody went out
+        </label>
+        <div class="actions">
+          <ion-button expand="block" color="primary" (click)="endGame()" [disabled]="busy() || !participants().length">
+            @if (busy() === 'end') {
+              <ion-spinner name="crescent" />
+            } @else {
+              {{ ended() ? 'Re-apply end game' : 'End game' }}
+            }
+          </ion-button>
+          @if (ended()) {
+            <ion-button expand="block" fill="outline" (click)="undoEndGame()" [disabled]="busy() !== null">
+              @if (busy() === 'clear') {
+                <ion-spinner name="crescent" />
+              } @else {
+                Undo end game
+              }
+            </ion-button>
           }
-        </ion-button>
+        </div>
+        @if (endgame(); as endedGame) {
+          <ul class="end-summary">
+            @for (row of endedGame.racks; track row.participant) {
+              <li>
+                <strong>{{ row.name }}</strong>
+                <span>
+                  {{ row.letters || 'went out' }}
+                  · {{ row.unplayed }} leftover
+                  @if (row.tiles_out) {
+                    · +{{ row.tiles_out }} going out
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+        }
       </div>
     </section>
   `,
@@ -172,8 +284,9 @@ interface DraftWord {
     .solo {
       display: grid;
       gap: 14px;
-      padding: 8px 0 24px;
+      padding: 8px 32px 24px;
       color: var(--ion-text-color, var(--fm-ink, #111));
+      box-sizing: border-box;
     }
     .lede {
       margin: 0;
@@ -186,6 +299,50 @@ interface DraftWord {
       gap: 6px;
       font-weight: 700;
       color: var(--ion-text-color, inherit);
+    }
+    .field-label {
+      font-weight: 700;
+    }
+    .player-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+      gap: 10px;
+    }
+    .player-card {
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      gap: 8px;
+      min-height: 96px;
+      padding: 14px 12px;
+      border: 2px solid var(--fm-line, var(--ion-color-step-200, #d7dde5));
+      border-radius: 14px;
+      background: var(--ion-item-background, var(--ion-background-color, #fff));
+      color: var(--ion-text-color, #111);
+      font: inherit;
+      text-align: center;
+      cursor: pointer;
+    }
+    .player-card.on {
+      border-color: var(--ion-color-primary);
+      background: color-mix(in srgb, var(--ion-color-primary) 14%, var(--ion-background-color, #fff));
+    }
+    .player-initial {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--ion-color-primary) 18%, transparent);
+      color: var(--ion-color-primary);
+      font-weight: 800;
+      font-size: 1rem;
+    }
+    .player-name {
+      font-size: 0.9rem;
+      font-weight: 700;
+      line-height: 1.3;
+      word-break: break-word;
     }
     input {
       min-height: 44px;
@@ -303,6 +460,18 @@ interface DraftWord {
       margin: 0;
       font-size: 1.05rem;
       color: var(--ion-text-color, inherit);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .dict-status {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--ion-color-medium);
+    }
+    .dict-status.ok {
+      color: var(--ion-color-success, #2dd36f);
     }
     .err {
       margin: 0;
@@ -311,11 +480,68 @@ interface DraftWord {
     .actions {
       display: grid;
     }
+    .add-word,
+    .remove-word {
+      min-height: 40px;
+      padding: 0 12px;
+      border: 1px dashed var(--fm-line, var(--ion-color-step-200, #d7dde5));
+      border-radius: 12px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      justify-self: start;
+    }
+    .remove-word {
+      border-style: solid;
+      border-radius: 999px;
+    }
+    .endgame {
+      display: grid;
+      gap: 12px;
+      margin-top: 8px;
+      padding-top: 16px;
+      border-top: 1px solid var(--fm-line, var(--ion-color-step-200, #d7dde5));
+    }
+    .endgame h3 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+    .stalemate {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+    .ended-note {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--ion-color-primary) 12%, transparent);
+      line-height: 1.4;
+    }
+    .end-summary {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 8px;
+    }
+    .end-summary li {
+      display: grid;
+      gap: 2px;
+      font-size: 0.92rem;
+    }
+    .end-summary span {
+      color: var(--ion-color-medium);
+    }
   `,
 })
-export class ScrabbleWordsScorerComponent implements OnInit {
+export class ScrabbleWordsScorerComponent {
   private readonly api = inject(ApiService);
   private readonly toasts = inject(ToastController);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly competitionId = input.required<string>();
   readonly participants = input<Participant[]>([]);
@@ -324,15 +550,76 @@ export class ScrabbleWordsScorerComponent implements OnInit {
 
   readonly words = signal<DraftWord[]>([emptyWord()]);
   readonly participantId = signal('');
-  readonly busy = signal<'preview' | 'submit' | null>(null);
+  readonly busy = signal<'submit' | 'end' | 'clear' | null>(null);
   readonly serverError = signal<string | null>(null);
+  readonly endgame = signal<ScrabbleWordsEndgame | null>(null);
+  readonly racks = signal<Record<string, string>>({});
+  readonly stalemate = signal(false);
+  readonly dictStatus = signal<'idle' | 'checking' | 'valid' | 'invalid'>('idle');
+  readonly serverTotal = signal<number | null>(null);
 
-  readonly mainWord = computed(() => (this.words()[0]?.text.trim().length ?? 0) > 0);
+  private checkTimer: ReturnType<typeof setTimeout> | null = null;
+  private checkSeq = 0;
+
+  readonly hasWords = computed(() => this.words().some((word) => word.text.trim().length > 0));
   readonly localPreview = computed(() => previewDraft(this.words(), ENGLISH_VALUES));
+  readonly displayTotal = computed(() => this.serverTotal() ?? this.localPreview().total);
+  readonly canAdd = computed(
+    () =>
+      this.dictStatus() === 'valid' &&
+      !!this.participantId() &&
+      this.hasWords() &&
+      !this.busy() &&
+      !this.ended(),
+  );
+  readonly ended = computed(() => !!this.endgame());
+  readonly wentOutName = computed(() => {
+    const ended = this.endgame();
+    if (!ended?.went_out) return null;
+    return ended.racks.find((row) => row.participant === ended.went_out)?.name ?? null;
+  });
 
-  ngOnInit(): void {
-    const first = this.participants()[0];
-    if (first) this.participantId.set(first.id);
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.checkTimer) clearTimeout(this.checkTimer);
+    });
+    effect(() => {
+      const rows = this.participants();
+      const current = this.participantId();
+      if (!rows.length) return;
+      if (!current || !rows.some((row) => row.id === current)) {
+        this.participantId.set(rows[0].id);
+      }
+      this.racks.update((currentRacks) => {
+        const next = { ...currentRacks };
+        for (const row of rows) {
+          if (!(row.id in next)) next[row.id] = '';
+        }
+        return next;
+      });
+    });
+    effect(() => {
+      const id = this.competitionId();
+      if (!id) return;
+      this.api.getScrabbleWordsEndgame(id).subscribe({
+        next: (res) => {
+          this.endgame.set(res.endgame);
+          this.hydrateRacks(res.endgame);
+        },
+      });
+    });
+  }
+
+  setRack(participantId: string, letters: string): void {
+    this.racks.update((racks) => ({
+      ...racks,
+      [participantId]: letters.toUpperCase().replace(/[^A-Z?]/g, ''),
+    }));
+  }
+
+  initial(name: string): string {
+    const trimmed = name.trim();
+    return trimmed ? trimmed.charAt(0).toUpperCase() : '?';
   }
 
   value(event: Event): string {
@@ -358,7 +645,7 @@ export class ScrabbleWordsScorerComponent implements OnInit {
         return { ...word, text: clean, tiles };
       }),
     );
-    this.serverError.set(null);
+    this.scheduleDictionaryCheck();
   }
 
   setLetterMult(wordKey: string, tileId: string, mult: number): void {
@@ -366,6 +653,7 @@ export class ScrabbleWordsScorerComponent implements OnInit {
       if (tile.blank) return tile;
       return { ...tile, letter_mult: mult };
     });
+    this.scheduleDictionaryCheck({ scoreOnly: true });
   }
 
   toggleBlank(wordKey: string, tileId: string): void {
@@ -374,53 +662,95 @@ export class ScrabbleWordsScorerComponent implements OnInit {
       blank: !tile.blank,
       letter_mult: tile.blank ? tile.letter_mult : 1,
     }));
+    this.scheduleDictionaryCheck({ scoreOnly: true });
   }
 
   cycleDw(key: string): void {
     this.words.update((words) =>
       words.map((word) => (word.key === key ? { ...word, dw: word.dw === 2 ? 0 : word.dw + 1, tw: 0 } : word)),
     );
+    this.scheduleDictionaryCheck({ scoreOnly: true });
   }
 
   cycleTw(key: string): void {
     this.words.update((words) =>
       words.map((word) => (word.key === key ? { ...word, tw: word.tw === 2 ? 0 : word.tw + 1, dw: 0 } : word)),
     );
+    this.scheduleDictionaryCheck({ scoreOnly: true });
   }
 
   clearWordMult(key: string): void {
     this.words.update((words) => words.map((word) => (word.key === key ? { ...word, dw: 0, tw: 0 } : word)));
+    this.scheduleDictionaryCheck({ scoreOnly: true });
   }
 
-  check(): void {
-    if (!this.mainWord() || this.busy()) return;
-    this.busy.set('preview');
+  addWord(): void {
+    if (this.ended()) return;
+    this.words.update((words) => [...words, emptyWord()]);
+  }
+
+  removeWord(key: string): void {
+    this.words.update((words) => {
+      const next = words.filter((word) => word.key !== key);
+      return next.length ? next : [emptyWord()];
+    });
+    this.scheduleDictionaryCheck();
+  }
+
+  private scheduleDictionaryCheck(options?: { scoreOnly?: boolean }): void {
+    if (this.ended()) return;
+    if (this.checkTimer) clearTimeout(this.checkTimer);
+    const filled = this.words().filter((word) => word.text.trim());
+    if (!filled.length) {
+      this.checkSeq += 1;
+      this.dictStatus.set('idle');
+      this.serverError.set(null);
+      this.serverTotal.set(null);
+      return;
+    }
+    // Premium-only edits keep a prior valid dictionary result and refresh the score.
+    if (options?.scoreOnly && this.dictStatus() === 'valid') {
+      this.serverTotal.set(this.localPreview().total);
+      this.checkTimer = setTimeout(() => this.runDictionaryCheck({ keepValid: true }), 350);
+      return;
+    }
+    this.dictStatus.set('checking');
     this.serverError.set(null);
+    this.serverTotal.set(null);
+    this.checkTimer = setTimeout(() => this.runDictionaryCheck(), 400);
+  }
+
+  private runDictionaryCheck(options?: { keepValid?: boolean }): void {
+    if (this.ended() || !this.hasWords()) return;
+    const seq = ++this.checkSeq;
+    if (!options?.keepValid) this.dictStatus.set('checking');
     this.api.previewScrabbleWords(this.competitionId(), this.payload()).subscribe({
-      next: async (preview) => {
-        this.busy.set(null);
-        const toast = await this.toasts.create({
-          message: `Valid · ${preview.total} points.`,
-          duration: 2200,
-          color: 'success',
-        });
-        await toast.present();
+      next: (preview) => {
+        if (seq !== this.checkSeq) return;
+        this.dictStatus.set('valid');
+        this.serverError.set(null);
+        this.serverTotal.set(preview.total);
       },
       error: (err: unknown) => {
-        this.busy.set(null);
+        if (seq !== this.checkSeq) return;
+        this.dictStatus.set('invalid');
+        this.serverTotal.set(null);
         this.serverError.set(extractErrorMessage(err, 'That word is not valid.'));
       },
     });
   }
 
   submit(): void {
-    if (!this.mainWord() || !this.participantId() || this.busy()) return;
+    if (!this.canAdd()) return;
     this.busy.set('submit');
     this.serverError.set(null);
     this.api.submitScrabbleWords(this.competitionId(), this.payload()).subscribe({
       next: async (result) => {
         this.busy.set(null);
         this.words.set([emptyWord()]);
+        this.dictStatus.set('idle');
+        this.serverTotal.set(null);
+        this.serverError.set(null);
         this.recorded.emit();
         const toast = await this.toasts.create({
           message: `Added ${result.awarded} points to the table.`,
@@ -431,9 +761,76 @@ export class ScrabbleWordsScorerComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.busy.set(null);
+        this.dictStatus.set('invalid');
         this.serverError.set(extractErrorMessage(err, 'Could not add that word.'));
       },
     });
+  }
+
+  endGame(): void {
+    if (this.busy() || !this.participants().length) return;
+    this.busy.set('end');
+    this.serverError.set(null);
+    const racks = this.participants().map((row) => ({
+      participant: row.id,
+      letters: this.racks()[row.id] ?? '',
+    }));
+    this.api
+      .endScrabbleWordsGame(this.competitionId(), {
+        racks,
+        stalemate: this.stalemate(),
+      })
+      .subscribe({
+        next: async (res) => {
+          this.busy.set(null);
+          this.endgame.set(res.endgame);
+          this.hydrateRacks(res.endgame);
+          this.recorded.emit();
+          const toast = await this.toasts.create({
+            message: 'End-game tile adjustments applied to the table.',
+            duration: 2600,
+            color: 'success',
+          });
+          await toast.present();
+        },
+        error: (err: unknown) => {
+          this.busy.set(null);
+          this.serverError.set(extractErrorMessage(err, 'Could not end the game.'));
+        },
+      });
+  }
+
+  undoEndGame(): void {
+    if (this.busy()) return;
+    this.busy.set('clear');
+    this.serverError.set(null);
+    this.api.endScrabbleWordsGame(this.competitionId(), { clear: true }).subscribe({
+      next: async () => {
+        this.busy.set(null);
+        this.endgame.set(null);
+        this.recorded.emit();
+        const toast = await this.toasts.create({
+          message: 'End game cleared. You can record words again.',
+          duration: 2400,
+          color: 'success',
+        });
+        await toast.present();
+      },
+      error: (err: unknown) => {
+        this.busy.set(null);
+        this.serverError.set(extractErrorMessage(err, 'Could not undo end game.'));
+      },
+    });
+  }
+
+  private hydrateRacks(endgame: ScrabbleWordsEndgame | null): void {
+    if (!endgame?.racks?.length) return;
+    const next: Record<string, string> = { ...this.racks() };
+    for (const row of endgame.racks) {
+      next[row.participant] = row.letters || '';
+    }
+    this.racks.set(next);
+    this.stalemate.set(!!endgame.stalemate);
   }
 
   private payload(): Record<string, unknown> {
