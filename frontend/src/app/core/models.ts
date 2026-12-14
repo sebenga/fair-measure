@@ -1179,6 +1179,7 @@ export interface Preset {
     affects_score: boolean;
     description?: string;
     measure_group?: string;
+    max_points_per_award?: string | number | null;
   }>;
   /** KPI boards: Attendance, Delivery, … for grouping measures. */
   measure_groups?: MeasureGroupOption[];

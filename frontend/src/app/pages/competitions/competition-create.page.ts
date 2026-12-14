@@ -501,8 +501,9 @@ function presetKind(preset: Preset): PresetKind {
                     Each row is a measure for the challenge. Change the name, the points,
                     or how it is scored. Add or remove rows the same way as a family board.
                   } @else if (selectedPreset() === 'kpi' || selectedPreset() === 'workplace_kpi') {
-                    Seeded staff measures are ready to use. Edit any name, points or
-                    description, remove what you do not need, or add your own below.
+                    Seeded staff measures start at 1 per unit with Out of 10. Edit any
+                    name, points, Out of, or description; remove what you do not need, or
+                    add your own below.
                   } @else if (pointsTable()) {
                     Each row is a scoring criterion. The table accumulates what people
                     achieve on it. Leave “per unit” at 1 to add the number they enter.
@@ -3213,12 +3214,15 @@ export class CompetitionCreatePage implements OnInit {
 
   private blankDraft(partial?: Partial<ScoringDraft>): ScoringDraft {
     const key = this.nextDraftKey++;
+    const kpi =
+      this.selectedPreset() === 'kpi' || this.selectedPreset() === 'workplace_kpi';
     return {
       key,
       name: partial?.name ?? '',
       description: partial?.description ?? '',
       points: partial?.points ?? '1',
-      max_points_per_award: partial?.max_points_per_award ?? '',
+      max_points_per_award:
+        partial?.max_points_per_award ?? (kpi ? '10' : ''),
       affects_score: partial?.affects_score ?? true,
       code: partial?.code ?? '',
       measure_group: partial?.measure_group ?? this.defaultMeasureGroup(),
@@ -3231,17 +3235,27 @@ export class CompetitionCreatePage implements OnInit {
       return;
     }
     const fallbackGroup = this.defaultMeasureGroup();
+    const kpi =
+      this.selectedPreset() === 'kpi' || this.selectedPreset() === 'workplace_kpi';
     this.scoringDrafts.set(
-      categories.map((category) =>
-        this.blankDraft({
+      categories.map((category) => {
+        const maxRaw = category.max_points_per_award;
+        const maxPoints =
+          maxRaw != null && String(maxRaw).trim() !== ''
+            ? String(maxRaw)
+            : kpi
+              ? '10'
+              : '';
+        return this.blankDraft({
           name: category.name,
           description: category.description ?? '',
-          points: category.points,
+          points: kpi ? category.points || '1' : category.points,
+          max_points_per_award: maxPoints,
           affects_score: category.affects_score,
           code: category.code,
           measure_group: category.measure_group || fallbackGroup,
-        }),
-      ),
+        });
+      }),
     );
   }
 

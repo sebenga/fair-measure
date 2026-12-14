@@ -67,7 +67,16 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
   template: `
     <ion-header translucent="true">
       <ion-toolbar>
-        <ion-title>Create competitions</ion-title>
+        <ion-title>
+          <a
+            class="title-link"
+            [routerLink]="auth.isAuthenticated() ? '/tabs/competitions/new' : '/login'"
+            [queryParams]="auth.isAuthenticated() ? { entry: 'my_leagues' } : null"
+            routerDirection="forward"
+          >
+            Create competitions
+          </a>
+        </ion-title>
         <ion-buttons slot="end">
           @if (auth.isAuthenticated()) {
             <fm-inbox-tray />
@@ -298,6 +307,12 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
   `,
   styles: [
     `
+      .title-link {
+        color: inherit;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
       .sample-pin {
         display: block;
         margin: 16px 16px 0;

@@ -708,7 +708,10 @@ class ScoreAssistSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"quantity": "Enter what was achieved."})
             _enforce_max_points_per_award(competition, category, attrs["quantity"])
         elif kind == "criterion_round":
-            if not (competition.settings_json or {}).get("score_all_on_criterion"):
+            settings = competition.settings_json or {}
+            preset = str(settings.get("preset") or "")
+            kpi_board = preset in {"kpi", "workplace_kpi"}
+            if not settings.get("score_all_on_criterion") and not kpi_board:
                 raise serializers.ValidationError(
                     {
                         "kind": (

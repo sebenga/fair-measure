@@ -27,7 +27,7 @@ import {
           <ion-label>Home</ion-label>
         </ion-tab-button>
 
-        <ion-tab-button tab="competitions" href="/tabs/competitions">
+        <ion-tab-button tab="competitions" href="/tabs/competitions/new?entry=my_leagues">
           <ion-icon name="trophy-outline" aria-hidden="true" />
           <ion-label>Create competitions</ion-label>
         </ion-tab-button>

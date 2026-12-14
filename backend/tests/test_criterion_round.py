@@ -89,3 +89,29 @@ def test_criterion_round_requires_the_setting(api):
         format="json",
     )
     assert refused.status_code == 400
+
+
+def test_kpi_board_can_score_selected_people_without_score_all(api):
+    competition, category, ada, ben = _board(api, score_all=False)
+    settings = dict(competition.settings_json or {})
+    settings["preset"] = "kpi"
+    settings.pop("score_all_on_criterion", None)
+    competition.settings_json = settings
+    competition.save(update_fields=["settings_json", "updated_at"])
+
+    awarded = api.post(
+        f"/api/v1/competitions/{competition.id}/score-assist",
+        {
+            "kind": "criterion_round",
+            "scoring_category": str(category.id),
+            "note": "Selected people this sprint.",
+            "entries": [
+                {"participant": str(ada.id), "quantity": "2"},
+                {"participant": str(ben.id), "quantity": "2"},
+            ],
+        },
+        format="json",
+    )
+    assert awarded.status_code == 201, awarded.data
+    assert awarded.data["count"] == 2
+    assert Decimal(awarded.data["awarded"]) == Decimal("8")

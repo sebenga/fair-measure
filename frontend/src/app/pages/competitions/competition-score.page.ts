@@ -11,10 +11,15 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { debounceTime } from 'rxjs';
+import { debounceTime, forkJoin } from 'rxjs';
 
 import { competitionTabCommands } from '../../core/competition-id.guard';
 import { AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonList, IonNote, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToolbar, ToastController, IonLabel, IonBackButton } from '@ionic/angular/standalone';
+import {
+  CompetitionNavComponent,
+  type CompetitionNavTab,
+} from './competition-nav.component';
+import type { CompetitionTab } from '../../core/competition-id.guard';
 
 import { ApiService } from '../../core/api.service';
 import { extractErrorMessage } from '../../core/error-message';
@@ -22,6 +27,7 @@ import type {
   CompetitionDetail,
   PointsMilestoneHit,
   ScoreAssistEntry,
+  ScoringCategory,
   StandingRow,
   VotingRound,
 } from '../../core/models';
@@ -34,10 +40,14 @@ import {
 } from '../../shared/celebrate-overlay.component';
 import {
   accumulatesAsVoteCount,
+  competitionMeasureGroups,
+  isKpiBoard,
   isPointsTable,
+  kpiGroupLabel,
   maxPointsPerAward,
   pointsByVoting,
   scoresAllOnCriterion,
+  usesMeasureGroups,
   votesPerMember,
   votingVisibility,
 } from '../../core/models';
@@ -63,7 +73,8 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
     IonButton,
     IonIcon,
     IonNote,
-    IonSpinner],
+    IonSpinner,
+    CompetitionNavComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-header>
@@ -86,6 +97,12 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
           <ion-button fill="clear" (click)="goToTable()">Back to table</ion-button>
         </ion-buttons>
       </ion-toolbar>
+      <fm-competition-nav
+        [competition]="competition()"
+        active="standings"
+        [canManage]="canManageNav()"
+        (selected)="onCompetitionNav($event)"
+      />
     </ion-header>
 
     <fm-celebrate-overlay [moment]="celebration()" />
@@ -371,11 +388,13 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
         <h3 class="fm-section-title">{{ votingOn() ? 'Admin award' : 'Record a score' }}</h3>
         <p class="hint">
           {{
-            criteriaLeague()
-              ? allOnCriterion()
-                ? 'Pick one criterion and enter what every entrant achieved in this round. Leave a blank for anyone with nothing to add.'
-                : 'Award a scoring criterion. The table adds what was achieved, and the note explains how those points were accumulated.'
-              : 'Record a finished fixture as a win, draw, or loss. Scoring criteria still describe what a point means.'
+            isKpi()
+              ? 'Tap staff to select them, raise units on each criterion card, then add the note and submit.'
+              : criteriaLeague()
+                ? allOnCriterion()
+                  ? 'Pick one criterion and enter what every entrant achieved in this round. Leave a blank for anyone with nothing to add.'
+                  : 'Award a scoring criterion. The table adds what was achieved, and the note explains how those points were accumulated.'
+                : 'Record a finished fixture as a win, draw, or loss. Scoring criteria still describe what a point means.'
           }}
         </p>
 
@@ -383,6 +402,118 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
           <ion-note class="footnote">Define scoring criteria in setup before recording scores.</ion-note>
         } @else if (criteriaLeague() && comp.participants.length === 0) {
           <ion-note class="footnote">Add entrants in setup, then award their points here.</ion-note>
+        } @else if (criteriaLeague() && isKpi()) {
+          <div class="kpi-who">
+            <span class="kpi-who-label">Who</span>
+            <div class="player-cards" role="group" aria-label="Who">
+              @for (participant of comp.participants; track participant.id) {
+                <button
+                  type="button"
+                  class="player-card"
+                  [class.on]="isKpiSelected(participant.id)"
+                  [attr.aria-pressed]="isKpiSelected(participant.id)"
+                  (click)="toggleKpiParticipant(participant.id)"
+                >
+                  <span class="player-initial" aria-hidden="true">{{ initial(participant.name) }}</span>
+                  <span class="player-name">{{ participant.name }}</span>
+                </button>
+              }
+            </div>
+            @if (kpiSelectedCount() === 0) {
+              <ion-note class="footnote">Select at least one person.</ion-note>
+            } @else {
+              <ion-note class="footnote">
+                {{ kpiSelectedCount() === 1 ? '1 person selected' : kpiSelectedCount() + ' people selected' }}
+              </ion-note>
+            }
+          </div>
+          <div class="kpi-who">
+            <span class="kpi-who-label">Criterion</span>
+            @for (group of kpiCriterionGroups(); track group.key) {
+              <div class="kpi-criterion-group">
+                @if (group.label) {
+                  <h4 class="kpi-group-title">{{ group.label }}</h4>
+                }
+                <div class="player-cards" role="group" [attr.aria-label]="group.label || 'Criterion'">
+                  @for (category of group.categories; track category.id) {
+                    <div class="player-card" [class.on]="isKpiCriterionSelected(category.id)">
+                      <button
+                        type="button"
+                        class="player-pick"
+                        [attr.aria-pressed]="isKpiCriterionSelected(category.id)"
+                        (click)="toggleKpiCriterion(category.id)"
+                      >
+                        <span class="player-initial" aria-hidden="true">{{ initial(category.name) }}</span>
+                        <span class="player-name">{{ category.name }}</span>
+                        <span class="player-meta">
+                          {{ trim(category.points) }} per unit
+                          @if (awardCeilingFor(category); as ceiling) {
+                            · out of {{ ceiling }}
+                          }
+                        </span>
+                      </button>
+                      <div
+                        class="unit-stepper"
+                        role="group"
+                        [attr.aria-label]="'Units for ' + category.name"
+                      >
+                        <button
+                          type="button"
+                          class="unit-btn"
+                          [disabled]="busy() || kpiCriterionQuantity(category.id) <= 0"
+                          (click)="nudgeKpiCriterionQuantity(category, -1)"
+                          aria-label="Decrease units"
+                        >
+                          −
+                        </button>
+                        <strong class="unit-value">{{ kpiCriterionQuantity(category.id) }}</strong>
+                        <button
+                          type="button"
+                          class="unit-btn"
+                          [disabled]="busy() || kpiCriterionQuantity(category.id) >= kpiMaxUnitsFor(category)"
+                          (click)="nudgeKpiCriterionQuantity(category, 1)"
+                          aria-label="Increase units"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+            @if (kpiSelectedCategoryCount() === 0) {
+              <ion-note class="footnote">Select at least one criterion and set its units.</ion-note>
+            } @else {
+              <ion-note class="footnote">
+                {{
+                  kpiSelectedCategoryCount() === 1
+                    ? '1 criterion selected'
+                    : kpiSelectedCategoryCount() + ' criteria selected'
+                }}
+                · units apply to everyone selected
+              </ion-note>
+            }
+          </div>
+          <ion-list inset="true">
+            <ion-item>
+              <ion-textarea
+                label="How these points were accumulated (required)"
+                labelPlacement="stacked"
+                [(ngModel)]="note"
+                name="note"
+                autoGrow="true"
+                rows="3"
+                maxlength="280"
+                placeholder="e.g. Three enterprise deals closed this week."
+              />
+            </ion-item>
+          </ion-list>
+          @if (kpiSelectedCategoryCount() === 1) {
+            @if (selectedCategory(); as category) {
+              <ion-note class="footnote">{{ category.description || 'This criterion has no description yet.' }}</ion-note>
+            }
+          }
         } @else if (criteriaLeague()) {
           @if (allOnCriterion()) {
             <ion-list inset="true">
@@ -759,6 +890,118 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
         gap: 12px;
         font-size: 0.9rem;
       }
+      .kpi-who {
+        display: grid;
+        gap: 8px;
+        margin: 0 16px 14px;
+      }
+      .kpi-who-label {
+        font-weight: 700;
+        color: var(--ion-text-color, inherit);
+      }
+      .player-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+        gap: 10px;
+      }
+      .player-card {
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        gap: 8px;
+        min-height: 96px;
+        padding: 14px 12px;
+        border: 2px solid var(--fm-line, var(--ion-color-step-200, #d7dde5));
+        border-radius: 14px;
+        background: var(--ion-item-background, var(--ion-background-color, #fff));
+        color: var(--ion-text-color, #111);
+        font: inherit;
+        text-align: center;
+        cursor: pointer;
+      }
+      .player-card.on {
+        border-color: var(--ion-color-primary);
+        background: color-mix(in srgb, var(--ion-color-primary) 14%, var(--ion-background-color, #fff));
+      }
+      .player-pick {
+        display: grid;
+        justify-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: center;
+        cursor: pointer;
+      }
+      .player-initial {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--ion-color-primary) 18%, transparent);
+        color: var(--ion-color-primary);
+        font-weight: 800;
+        font-size: 1rem;
+      }
+      .player-name {
+        font-size: 0.9rem;
+        font-weight: 700;
+        line-height: 1.3;
+        word-break: break-word;
+      }
+      .player-meta {
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.3;
+        color: var(--ion-color-medium);
+      }
+      .unit-stepper {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 2px;
+      }
+      .unit-btn {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border: 1px solid var(--fm-line, var(--ion-color-step-200, #d7dde5));
+        border-radius: 10px;
+        background: var(--ion-background-color, #fff);
+        color: var(--ion-text-color, #111);
+        font: inherit;
+        font-size: 1.1rem;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .unit-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .unit-value {
+        min-width: 1.5rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .kpi-criterion-group {
+        display: grid;
+        gap: 8px;
+      }
+      .kpi-group-title {
+        margin: 4px 0 0;
+        font-size: 0.82rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        color: var(--ion-color-medium);
+      }
     `],
 })
 export class CompetitionScorePage implements OnInit, OnDestroy {
@@ -803,10 +1046,140 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
     return competition ? isPointsTable(competition) : false;
   });
 
+  readonly isKpi = computed(() => isKpiBoard(this.competition()));
+
+  /** KPI multi-select: people whose icons are currently selected for scoring. */
+  readonly kpiSelectedIds = signal<ReadonlySet<string>>(new Set());
+
+  readonly kpiSelectedCount = computed(() => this.kpiSelectedIds().size);
+
+  /** Per-criterion units on KPI criterion cards. */
+  readonly kpiCriterionQuantities = signal<Record<string, number>>({});
+
+  /** KPI multi-select: criteria currently selected for scoring. */
+  readonly kpiSelectedCategoryIds = signal<ReadonlySet<string>>(new Set());
+
+  readonly kpiSelectedCategoryCount = computed(() => this.kpiSelectedCategoryIds().size);
+
+  readonly kpiSelectedCategories = computed(() => {
+    const ids = this.kpiSelectedCategoryIds();
+    return (this.competition()?.scoring_categories ?? []).filter((row) => ids.has(row.id));
+  });
+
+  /** Criteria under their measure-group headings (or a single flat list). */
+  readonly kpiCriterionGroups = computed(() => {
+    const competition = this.competition();
+    const categories = competition?.scoring_categories ?? [];
+    if (!categories.length) return [] as Array<{ key: string; label: string; categories: ScoringCategory[] }>;
+    if (!usesMeasureGroups(competition)) {
+      return [{ key: '', label: '', categories }];
+    }
+    const known = new Map(
+      competitionMeasureGroups(competition).map((row) => [row.key, row]),
+    );
+    const byKey = new Map<string, ScoringCategory[]>();
+    for (const category of categories) {
+      const key = (category.measure_group || '').trim() || 'other';
+      if (key !== 'other' && !known.has(key)) {
+        known.set(key, { key, label: kpiGroupLabel(key) });
+      }
+      byKey.set(key, [...(byKey.get(key) ?? []), category]);
+    }
+    const ordered: Array<{ key: string; label: string; categories: ScoringCategory[] }> = [];
+    for (const group of known.values()) {
+      const rows = byKey.get(group.key);
+      if (rows?.length) {
+        ordered.push({ key: group.key, label: group.label, categories: rows });
+        byKey.delete(group.key);
+      }
+    }
+    for (const [key, rows] of byKey) {
+      ordered.push({
+        key,
+        label: kpiGroupLabel(key === 'other' ? '' : key),
+        categories: rows,
+      });
+    }
+    return ordered;
+  });
+
   readonly allOnCriterion = computed(() => {
     const competition = this.competition();
     return competition ? scoresAllOnCriterion(competition) : false;
   });
+
+  isKpiSelected(id: string): boolean {
+    return this.kpiSelectedIds().has(id);
+  }
+
+  toggleKpiParticipant(id: string): void {
+    const next = new Set(this.kpiSelectedIds());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.kpiSelectedIds.set(next);
+  }
+
+  isKpiCriterionSelected(id: string): boolean {
+    return this.kpiSelectedCategoryIds().has(id);
+  }
+
+  kpiCriterionQuantity(id: string): number {
+    return this.kpiCriterionQuantities()[id] ?? 0;
+  }
+
+  kpiMaxUnitsFor(
+    category: {
+      points: string | number;
+      affects_score?: boolean;
+      max_points_per_award?: string | number | null;
+    } | null,
+  ): number {
+    if (!category) return 10;
+    const limit = this.maxQuantityForCategory(category);
+    if (limit != null && limit > 0) return Math.max(1, Math.floor(limit));
+    return 10;
+  }
+
+  toggleKpiCriterion(id: string): void {
+    const next = new Set(this.kpiSelectedCategoryIds());
+    const quantities = { ...this.kpiCriterionQuantities() };
+    if (next.has(id)) {
+      next.delete(id);
+      delete quantities[id];
+    } else {
+      next.add(id);
+      quantities[id] = Math.max(1, quantities[id] ?? 1);
+    }
+    this.kpiSelectedCategoryIds.set(next);
+    this.kpiCriterionQuantities.set(quantities);
+    this.categoryId = [...next][0] ?? '';
+  }
+
+  nudgeKpiCriterionQuantity(
+    category: ScoringCategory,
+    delta: number,
+  ): void {
+    const max = this.kpiMaxUnitsFor(category);
+    const current = this.kpiCriterionQuantity(category.id);
+    const nextQty = Math.max(0, Math.min(max, current + delta));
+    const quantities = { ...this.kpiCriterionQuantities() };
+    const selected = new Set(this.kpiSelectedCategoryIds());
+    if (nextQty <= 0) {
+      delete quantities[category.id];
+      selected.delete(category.id);
+    } else {
+      quantities[category.id] = nextQty;
+      selected.add(category.id);
+    }
+    this.kpiCriterionQuantities.set(quantities);
+    this.kpiSelectedCategoryIds.set(selected);
+    this.categoryId = [...selected][0] ?? '';
+  }
+
+  initial(name: string): string {
+    const trimmed = name.trim();
+    return trimmed ? trimmed.charAt(0).toUpperCase() : '?';
+  }
 
   readonly votingOn = computed(() => {
     const competition = this.competition();
@@ -937,13 +1310,33 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
     void this.router.navigate(competitionTabCommands(this.competitionId, 'standings'));
   }
 
+  canManageNav(): boolean {
+    const role = this.competition()?.my_role;
+    return role === 'owner' || role === 'admin';
+  }
+
+  onCompetitionNav(tab: CompetitionNavTab): void {
+    if (tab === 'setup') {
+      void this.router.navigate(['/tabs/competitions', this.competitionId, 'setup']);
+      return;
+    }
+    void this.router.navigate(competitionTabCommands(this.competitionId, tab as CompetitionTab));
+  }
+
   load(): void {
     this.loading.set(true);
     this.api.getCompetition(this.competitionId).subscribe({
       next: (competition) => {
         this.competition.set(competition);
         this.participantId = competition.participants[0]?.id ?? '';
-        this.categoryId = competition.scoring_categories[0]?.id ?? '';
+        if (isKpiBoard(competition)) {
+          this.categoryId = '';
+          this.kpiSelectedCategoryIds.set(new Set());
+          this.kpiSelectedIds.set(new Set());
+          this.kpiCriterionQuantities.set({});
+        } else {
+          this.categoryId = competition.scoring_categories[0]?.id ?? '';
+        }
         this.voteCategoryId = competition.scoring_categories[0]?.id ?? '';
         this.voteRoundVisibility = votingVisibility(competition);
         this.homeId = competition.participants[0]?.id ?? '';
@@ -1183,6 +1576,16 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   }
 
   canSubmit(): boolean {
+    if (this.isKpi()) {
+      const people = [...this.kpiSelectedIds()];
+      const categories = this.kpiSelectedCategories().filter(
+        (row) => this.kpiCriterionQuantity(row.id) > 0,
+      );
+      if (!(people.length && categories.length && this.note.trim())) return false;
+      return categories.every((category) =>
+        this.awardWithinCeiling(this.kpiCriterionQuantity(category.id), category),
+      );
+    }
     if (this.roundMode()) {
       const category = this.selectedCategory();
       const scored = Object.entries(this.roundQuantities).some(([, value]) => Number(value));
@@ -1209,8 +1612,21 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   submit(): void {
     if (!this.canSubmit() || this.busy()) return;
     const category = this.selectedCategory();
-    if (this.criteriaLeague() && category) {
-      if (this.roundMode()) {
+    const kpiMulti = this.isKpi();
+    if (this.criteriaLeague()) {
+      if (kpiMulti) {
+        const over = this.kpiSelectedCategories().find((row) => {
+          const quantity = this.kpiCriterionQuantity(row.id);
+          return quantity && !this.awardWithinCeiling(quantity, row);
+        });
+        if (over) {
+          const ceiling = this.awardCeilingFor(over);
+          this.error.set(
+            `An entry is above the Out of ${ceiling} limit for ${over.name}.`,
+          );
+          return;
+        }
+      } else if (category && this.roundMode()) {
         const over = Object.entries(this.roundQuantities).find(([, value]) => {
           const quantity = Number(value);
           return quantity && !this.awardWithinCeiling(quantity, category);
@@ -1222,7 +1638,7 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
           );
           return;
         }
-      } else if (!this.awardWithinCeiling(Number(this.quantity), category)) {
+      } else if (category && !this.awardWithinCeiling(Number(this.quantity), category)) {
         const ceiling = this.awardCeilingFor(category);
         this.error.set(
           `This award is above the Out of ${ceiling} limit for ${category.name}.`,
@@ -1232,6 +1648,62 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
     }
     this.busy.set(true);
     this.error.set(null);
+    const selectedPeople = [...this.kpiSelectedIds()];
+    const selectedCriteria = [...this.kpiSelectedCategoryIds()];
+
+    if (kpiMulti) {
+      const note = this.note.trim();
+      const criteriaWithUnits = selectedCriteria.filter(
+        (id) => this.kpiCriterionQuantity(id) > 0,
+      );
+      const requests = criteriaWithUnits.map((scoring_category) =>
+        this.api.recordScoreAssist(this.competitionId, {
+          kind: 'criterion_round',
+          scoring_category,
+          note,
+          entries: selectedPeople.map((participant) => ({
+            participant,
+            quantity: this.kpiCriterionQuantity(scoring_category),
+          })),
+        }),
+      );
+      forkJoin(requests).subscribe({
+        next: async (results) => {
+          this.busy.set(false);
+          this.note = '';
+          this.quantity = '1';
+          this.kpiSelectedIds.set(new Set());
+          this.kpiSelectedCategoryIds.set(new Set());
+          this.kpiCriterionQuantities.set({});
+          this.categoryId = '';
+          const hits = results.flatMap((result) => result.milestones ?? []);
+          if (hits.length) this.playMilestones(hits);
+          const peopleLabel =
+            selectedPeople.length === 1 ? '1 person' : `${selectedPeople.length} people`;
+          const criteriaLabel =
+            criteriaWithUnits.length === 1
+              ? '1 criterion'
+              : `${criteriaWithUnits.length} criteria`;
+          const toast = await this.toasts.create({
+            message: hits.length
+              ? this.milestoneMessage(hits)
+              : `Points added for ${peopleLabel} · ${criteriaLabel}.`,
+            duration: hits.length ? 2800 : 1800,
+            position: 'bottom',
+            color: hits.length ? 'success' : undefined,
+          });
+          await toast.present();
+          this.loadEntries();
+          this.loadStandings(false);
+        },
+        error: (err: unknown) => {
+          this.busy.set(false);
+          this.error.set(extractErrorMessage(err, 'Could not record that score.'));
+        },
+      });
+      return;
+    }
+
     const body = this.roundMode()
       ? {
           kind: 'criterion_round',

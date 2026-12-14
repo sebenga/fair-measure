@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { competitionTabCommands, type CompetitionTab } from '../../core/competition-id.guard';
-import { AlertController, IonBackButton, IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToggle, IonToolbar, ToastController } from '@ionic/angular/standalone';
+import { AlertController, IonBackButton, IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToggle, IonToolbar, ToastController } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
   briefcaseOutline,
@@ -79,6 +79,10 @@ import { ReleasesService } from '../../core/releases.service';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
 import { ImageUploadFieldComponent } from '../../shared/image-upload-field.component';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
+import {
+  CompetitionNavComponent,
+  type CompetitionNavTab,
+} from './competition-nav.component';
 
 type Section = 'menu' | 'look' | 'entrants' | 'scoring' | 'schedule' | 'officials' | 'scouting' | 'messages' | 'danger';
 
@@ -92,6 +96,48 @@ interface SetupCheck {
   icon: string;
 }
 type ScheduleMode = 'generate' | 'add' | 'randomise';
+
+type KpiPeriod = 'quarter' | 'semester' | 'year';
+type KpiScoringCadence = 'daily' | 'weekly' | 'monthly' | 'quarter' | 'semester' | 'year';
+
+const KPI_SCORING_CADENCES: Array<{ value: KpiScoringCadence; label: string }> = [
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Per week' },
+  { value: 'monthly', label: 'Per month' },
+  { value: 'quarter', label: 'Per quarter' },
+  { value: 'semester', label: 'Per semester' },
+  { value: 'year', label: 'Per year' },
+];
+
+function parseKpiScoringCadence(raw: unknown): KpiScoringCadence {
+  const value = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  if (value === 'daily' || value === 'monthly' || value === 'quarter' || value === 'semester' || value === 'year') {
+    return value;
+  }
+  // Legacy: checkbox stored weekly / none — default to weekly scoring.
+  if (value === 'none') return 'weekly';
+  return 'weekly';
+}
+
+function kpiScoringCadenceLabel(cadence: KpiScoringCadence): string {
+  return KPI_SCORING_CADENCES.find((row) => row.value === cadence)?.label ?? 'Per week';
+}
+
+/** Inclusive end date for a KPI period that starts on `iso` (YYYY-MM-DD). */
+function addKpiPeriod(iso: string, period: KpiPeriod): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  if (!year || !month || !day) return iso;
+  const start = new Date(year, month - 1, day);
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  if (period === 'quarter') end.setMonth(end.getMonth() + 3);
+  else if (period === 'semester') end.setMonth(end.getMonth() + 6);
+  else end.setFullYear(end.getFullYear() + 1);
+  end.setDate(end.getDate() - 1);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`;
+}
 
 @Component({
   selector: 'fm-competition-setup',
@@ -118,12 +164,11 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
     IonIcon,
     IonNote,
     IonSearchbar,
-    IonSegment,
-    IonSegmentButton,
     IonSpinner,
     IonToggle,
     CommercialNoteComponent,
     ImageUploadFieldComponent,
+    CompetitionNavComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -134,38 +179,12 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
         </ion-buttons>
         <ion-title>Setup</ion-title>
       </ion-toolbar>
-      @if (canManage()) {
-        <ion-toolbar>
-          <ion-segment value="setup" [scrollable]="true">
-            <ion-segment-button value="feed" (click)="openCompetitionTab('feed')">
-              <ion-label>Feed</ion-label>
-            </ion-segment-button>
-            @if (showsFixtures()) {
-              <ion-segment-button value="fixtures" (click)="openCompetitionTab('fixtures')">
-                <ion-label>Fixtures</ion-label>
-              </ion-segment-button>
-            }
-            @if (showsCup()) {
-              <ion-segment-button value="cup" (click)="openCompetitionTab('cup')">
-                <ion-label>Cup</ion-label>
-              </ion-segment-button>
-            }
-            @if (competition()?.format !== 'knockout') {
-              <ion-segment-button value="standings" (click)="openCompetitionTab('standings')">
-                <ion-label>{{ growthBoard() ? 'Growth' : 'Table' }}</ion-label>
-              </ion-segment-button>
-            }
-            @if (showsFantasyTab()) {
-              <ion-segment-button value="fantasy" (click)="openCompetitionTab('fantasy')">
-                <ion-label>Fantasy</ion-label>
-              </ion-segment-button>
-            }
-            <ion-segment-button value="setup" (click)="showChecklist()">
-              <ion-label>Setup</ion-label>
-            </ion-segment-button>
-          </ion-segment>
-        </ion-toolbar>
-      }
+      <fm-competition-nav
+        [competition]="competition()"
+        active="setup"
+        [canManage]="canManage()"
+        (selected)="onCompetitionNav($event)"
+      />
     </ion-header>
 
     <ion-content>
@@ -1855,6 +1874,62 @@ type ScheduleMode = 'generate' | 'add' | 'randomise';
                   Add at least two entrants first.
                 </ion-note>
               }
+            } @else if (isKpi()) {
+              <h3 class="fm-section-title">KPI schedule</h3>
+              <p class="hint">
+                Set how long the board runs, then choose how often scoring happens — daily, weekly,
+                monthly, or by quarter, semester or year. There is no match list.
+              </p>
+              <ion-list inset="true">
+                <ion-item>
+                  <ion-select
+                    label="Board period"
+                    labelPlacement="stacked"
+                    interface="popover"
+                    [value]="kpiPeriod()"
+                    [disabled]="busy() || !canManage()"
+                    (ionChange)="setKpiPeriod($any($event).detail.value)"
+                  >
+                    <ion-select-option value="quarter">Quarterly</ion-select-option>
+                    <ion-select-option value="semester">Per semester</ion-select-option>
+                    <ion-select-option value="year">Per year</ion-select-option>
+                  </ion-select>
+                </ion-item>
+                <ion-item>
+                  <ion-input
+                    label="Starts"
+                    labelPlacement="stacked"
+                    type="date"
+                    [value]="kpiStartsOn()"
+                    [disabled]="busy() || !canManage()"
+                    (ionInput)="setKpiStartsOn(fieldValue($event))"
+                  />
+                </ion-item>
+                <ion-item>
+                  <ion-input
+                    label="Ends"
+                    labelPlacement="stacked"
+                    type="date"
+                    [value]="kpiEndsOn()"
+                    [readonly]="true"
+                  />
+                </ion-item>
+                <ion-item>
+                  <ion-select
+                    label="Scoring happens"
+                    labelPlacement="stacked"
+                    interface="popover"
+                    [value]="kpiScoringCadence()"
+                    [disabled]="busy() || !canManage()"
+                    (ionChange)="setKpiScoringCadence($any($event).detail.value)"
+                  >
+                    @for (option of kpiScoringCadenceOptions; track option.value) {
+                      <ion-select-option [value]="option.value">{{ option.label }}</ion-select-option>
+                    }
+                  </ion-select>
+                </ion-item>
+              </ion-list>
+              <p class="hint">{{ kpiScheduleSummary() }}</p>
             } @else {
               <h3 class="fm-section-title">When it runs</h3>
               <p class="hint">
@@ -2525,6 +2600,110 @@ export class CompetitionSetupPage implements OnInit {
 
   readonly isKpi = computed(() => isKpiBoard(this.competition()));
 
+  readonly kpiScoringCadenceOptions = KPI_SCORING_CADENCES;
+
+  readonly kpiPeriod = computed<'quarter' | 'semester' | 'year'>(() => {
+    const raw = String(this.competition()?.settings_json?.['kpi_period'] ?? 'quarter')
+      .trim()
+      .toLowerCase();
+    if (raw === 'semester' || raw === 'year') return raw;
+    return 'quarter';
+  });
+
+  readonly kpiScoringCadence = computed<KpiScoringCadence>(() =>
+    parseKpiScoringCadence(this.competition()?.settings_json?.['kpi_sprint']),
+  );
+
+  readonly kpiStartsOn = computed(() => this.competition()?.starts_on || '');
+
+  readonly kpiEndsOn = computed(() => {
+    const starts = this.kpiStartsOn();
+    if (!starts) return '';
+    return addKpiPeriod(starts, this.kpiPeriod());
+  });
+
+  kpiScheduleSummary(): string {
+    const starts = this.kpiStartsOn();
+    const ends = this.kpiEndsOn();
+    const period =
+      this.kpiPeriod() === 'semester'
+        ? 'semester'
+        : this.kpiPeriod() === 'year'
+          ? 'year'
+          : 'quarter';
+    const scoring = `${kpiScoringCadenceLabel(this.kpiScoringCadence())} scoring.`;
+    if (!starts) return `Pick a start date for this ${period}. ${scoring}`;
+    return `Runs for one ${period}: ${this.shortDate(starts)} – ${this.shortDate(ends)}. ${scoring}`;
+  }
+
+  setKpiPeriod(value: string): void {
+    const period = value === 'semester' || value === 'year' ? value : 'quarter';
+    if (period === this.kpiPeriod() && this.competition()?.settings_json?.['kpi_period']) return;
+    this.saveKpiSchedule({ period });
+  }
+
+  setKpiStartsOn(value: string): void {
+    const starts = (value || '').trim();
+    if (!starts || starts === this.kpiStartsOn()) return;
+    this.saveKpiSchedule({ starts_on: starts });
+  }
+
+  setKpiScoringCadence(value: string): void {
+    const cadence = parseKpiScoringCadence(value);
+    if (cadence === this.kpiScoringCadence() && this.competition()?.settings_json?.['kpi_sprint'] !== undefined) {
+      return;
+    }
+    this.saveKpiSchedule({ sprint: cadence });
+  }
+
+  private saveKpiSchedule(options: {
+    period?: 'quarter' | 'semester' | 'year';
+    starts_on?: string;
+    sprint?: KpiScoringCadence;
+  }): void {
+    const competition = this.competition();
+    if (!competition || this.busy() || !this.canManage()) return;
+    const period = options.period ?? this.kpiPeriod();
+    const starts = options.starts_on ?? this.kpiStartsOn();
+    const sprint = options.sprint ?? this.kpiScoringCadence();
+    const ends = starts ? addKpiPeriod(starts, period) : null;
+    this.busy.set(true);
+    this.api
+      .updateCompetition(this.competitionId, {
+        starts_on: starts || null,
+        ends_on: ends,
+        settings_json: {
+          ...(competition.settings_json ?? {}),
+          kpi_period: period,
+          kpi_sprint: sprint,
+        },
+      })
+      .subscribe({
+        next: (updated) => {
+          this.busy.set(false);
+          const scoringCategories = Array.isArray(updated.scoring_categories)
+            ? updated.scoring_categories
+            : this.categories();
+          this.competition.set({
+            ...competition,
+            ...updated,
+            scoring_categories: scoringCategories,
+            settings_json: updated.settings_json ?? {
+              ...(competition.settings_json ?? {}),
+              kpi_period: period,
+              kpi_sprint: sprint,
+            },
+          });
+          this.categories.set(scoringCategories);
+          void this.toast('KPI schedule saved.', 'success');
+        },
+        error: async (err: unknown) => {
+          this.busy.set(false);
+          await this.toast(extractErrorMessage(err, 'Could not save the KPI schedule.'), 'danger');
+        },
+      });
+  }
+
   /**
    * Per-criterion “Out of” ceiling for any board with custom/editable scoring criteria
    * (KPI, custom points, clean-up, kids, and other points boards — not vote-only).
@@ -2538,14 +2717,17 @@ export class CompetitionSetupPage implements OnInit {
   readonly newGroupValue = NEW_MEASURE_GROUP_VALUE;
 
   outOfLabel(): string {
-    return 'Out of (optional)';
+    return this.isKpi() ? 'Out of' : 'Out of (optional)';
   }
 
   outOfPlaceholder(): string {
-    return 'e.g. 10 — no limit if blank';
+    return this.isKpi() ? '10' : 'e.g. 10 — no limit if blank';
   }
 
   outOfHint(): string {
+    if (this.isKpi()) {
+      return 'KPI measures default to 1 per unit and Out of 10. Both stay editable. With those defaults a score entry cannot be more than 10 for that measure.';
+    }
     return 'Caps how many points one award can add for this criterion. If Out of is 10 and each unit is 1, a score entry cannot be more than 10 for that criterion.';
   }
 
@@ -3136,6 +3318,7 @@ export class CompetitionSetupPage implements OnInit {
   newCategoryName = '';
   newCategoryDescription = '';
   newCategoryPoints = '1';
+  /** KPI standard Out of 10; blank elsewhere means unlimited. */
   newCategoryMaxPoints = '';
   newCategoryAffectsScore = true;
   newCategoryGroup = 'attendance';
@@ -3263,6 +3446,7 @@ export class CompetitionSetupPage implements OnInit {
         this.policy.set(competition.points_policy);
         this.newCategoryGroup =
           competitionMeasureGroups(competition)[0]?.key || this.defaultMeasureGroup();
+        this.resetNewCategoryDefaults();
         this.readBonus(competition);
         if (this.isCombination() && this.section() === 'entrants') this.loadHorses();
         if (this.requestedSection === 'danger') {
@@ -3357,6 +3541,14 @@ export class CompetitionSetupPage implements OnInit {
 
   openCompetitionTab(tab: CompetitionTab): void {
     void this.router.navigate(competitionTabCommands(this.competitionId, tab));
+  }
+
+  onCompetitionNav(tab: CompetitionNavTab): void {
+    if (tab === 'setup') {
+      this.showChecklist();
+      return;
+    }
+    this.openCompetitionTab(tab);
   }
 
   openErrorFix(fix: ErrorFix): void {
@@ -3486,6 +3678,22 @@ export class CompetitionSetupPage implements OnInit {
       done: false,
       icon: 'calendar-outline',
     };
+    if (this.isKpi()) {
+      const starts = this.kpiStartsOn();
+      if (!starts) return row;
+      const period =
+        this.kpiPeriod() === 'semester'
+          ? 'Semester'
+          : this.kpiPeriod() === 'year'
+            ? 'Year'
+            : 'Quarter';
+      const scoring = kpiScoringCadenceLabel(this.kpiScoringCadence()).toLowerCase();
+      return {
+        ...row,
+        status: `${period} · ${this.shortDate(starts)}–${this.shortDate(this.kpiEndsOn())} · ${scoring}`,
+        done: true,
+      };
+    }
     if (this.pointsTable()) {
       const starts = this.competition()?.starts_on;
       return starts ? { ...row, status: `Starts ${this.shortDate(starts)}`, done: true } : row;
@@ -3562,6 +3770,9 @@ export class CompetitionSetupPage implements OnInit {
     if (id === 'entrants') return 'Add the people or teams who take part and can be scored.';
     if (id === 'scoring') return 'Set how points are earned so every result can build the table.';
     if (id === 'schedule') {
+      if (this.isKpi()) {
+        return 'Set a quarterly, semester or yearly board period, and choose scoring daily, weekly, monthly, or by quarter, semester or year.';
+      }
       return this.pointsTable()
         ? 'Choose when this board starts so the season has a clear beginning.'
         : 'Build fixtures or set match days so there is a season to play.';
@@ -4921,6 +5132,12 @@ export class CompetitionSetupPage implements OnInit {
     return `${Math.min(10000, value)}`;
   }
 
+  /** KPI standard: 1 per unit and Out of 10; other boards leave Out of blank. */
+  private resetNewCategoryDefaults(): void {
+    this.newCategoryPoints = '1';
+    this.newCategoryMaxPoints = this.isKpi() ? '10' : '';
+  }
+
   addCategory(event: Event): void {
     event.preventDefault();
     const name = this.newCategoryName.trim();
@@ -4951,9 +5168,8 @@ export class CompetitionSetupPage implements OnInit {
           this.categories.update((current) => [...current, category]);
           this.newCategoryName = '';
           this.newCategoryDescription = '';
-          this.newCategoryPoints = '1';
-          this.newCategoryMaxPoints = '';
           this.newCategoryAffectsScore = true;
+          this.resetNewCategoryDefaults();
           this.busy.set(false);
           void this.toast(
             this.isKpi() ? `Added “${category.name}”.` : `${category.name} added.`,

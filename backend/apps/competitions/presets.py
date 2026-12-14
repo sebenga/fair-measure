@@ -92,16 +92,17 @@ def format_allowed(settings: dict | None, model_format: str | None) -> bool:
 def _categories(score_types: list[dict]) -> list[dict]:
     rows = []
     for item in score_types:
-        rows.append(
-            {
-                "name": item["label"],
-                "code": item["key"],
-                "points": item["value"],
-                "affects_score": item.get("affects_score", True),
-                "description": item.get("description", ""),
-                "measure_group": item.get("category") or item.get("measure_group") or "",
-            }
-        )
+        row = {
+            "name": item["label"],
+            "code": item["key"],
+            "points": item["value"],
+            "affects_score": item.get("affects_score", True),
+            "description": item.get("description", ""),
+            "measure_group": item.get("category") or item.get("measure_group") or "",
+        }
+        if item.get("max_points_per_award") is not None:
+            row["max_points_per_award"] = item["max_points_per_award"]
+        rows.append(row)
     return rows
 
 
@@ -448,7 +449,11 @@ def cleanup_measure_groups() -> list[dict]:
 
 
 def workplace_measures() -> list[dict]:
-    """Attendance → conduct criteria for KPI / Workplace KPI competitions."""
+    """Attendance → conduct criteria for KPI / Workplace KPI competitions.
+
+    Competition scoring uses a standard 1 point per unit and an Out of 10
+    ceiling per measure. Both stay editable after the board is created.
+    """
 
     from apps.workplace.defaults import DEFAULT_TEMPLATE
 
@@ -468,7 +473,9 @@ def workplace_measures() -> list[dict]:
                 {
                     "key": item["key"],
                     "label": item["name"],
-                    "value": float(item.get("points") or 0),
+                    # KPI boards score 1 per unit with a standard Out of 10.
+                    "value": 1,
+                    "max_points_per_award": 10,
                     "affects_score": True,
                     "description": item.get("description") or " · ".join(bits),
                     "category": cat_key,
@@ -554,6 +561,11 @@ def public_preset(key: str, preset: Preset) -> dict:
                 "affects_score": item.get("affects_score", True),
                 "description": item.get("description", ""),
                 "measure_group": item.get("measure_group") or "",
+                **(
+                    {"max_points_per_award": str(item["max_points_per_award"])}
+                    if item.get("max_points_per_award") is not None
+                    else {}
+                ),
             }
             for item in categories
         ],
@@ -668,6 +680,8 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
             "display_order": index,
             "measure_group": item.get("measure_group") or "",
         }
+        if item.get("max_points_per_award") is not None:
+            values["max_points_per_award"] = item["max_points_per_award"]
         current = competition.scoring_categories.filter(code=item["code"]).first()
         if current is None:
             ScoringCategory.objects.create(competition=competition, code=item["code"], **values)
@@ -675,6 +689,13 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
             for field, value in values.items():
                 # Keep organiser edits to group when re-applying a preset later.
                 if field == "measure_group" and current.measure_group and not value:
+                    continue
+                # Keep organiser edits to points / Out of on editable KPI boards.
+                if (
+                    preset_key in {"kpi", "workplace_kpi"}
+                    and field in {"points", "max_points_per_award"}
+                    and current.pk
+                ):
                     continue
                 setattr(current, field, value)
             current.save()

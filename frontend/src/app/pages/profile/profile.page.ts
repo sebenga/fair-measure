@@ -142,15 +142,15 @@ type DashTile = {
               <ion-icon name="grid-outline" aria-hidden="true" />
               <span>Manage</span>
             </button>
-            <button
-              type="button"
+            <a
               class="side-link"
-              [class.on]="activeSection() === 'leagues'"
-              (click)="goSection('leagues')"
+              routerLink="/tabs/competitions/new"
+              [queryParams]="{ entry: 'profile' }"
+              [class.on]="false"
             >
               <ion-icon name="trophy-outline" aria-hidden="true" />
               <span>Create competitions</span>
-            </button>
+            </a>
             <button
               type="button"
               class="side-link"
@@ -269,7 +269,7 @@ type DashTile = {
                 <p class="eyebrow">Competitions</p>
                 <h2 id="leagues-heading">Competitions you manage</h2>
               </div>
-              <a routerLink="/tabs/competitions">Create competitions</a>
+              <a routerLink="/tabs/competitions/new" [queryParams]="{ entry: 'profile' }">Create competitions</a>
             </div>
 
             @if (leaguesLoading()) {
@@ -547,7 +547,7 @@ export class ProfilePage implements OnInit {
           ? `${this.managedCount()} you manage`
           : 'Competitions you run or join',
         icon: 'trophy-outline',
-        link: '/tabs/competitions',
+        link: '/tabs/competitions/new?entry=profile',
       },
       {
         id: 'commercial',

@@ -12,7 +12,7 @@ import {
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ActionSheetController, AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSegment, IonSegmentButton, IonLabel, IonModal, IonSpinner, IonTitle, IonToolbar, ToastController, IonBackButton } from '@ionic/angular/standalone';
+import { ActionSheetController, AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonLabel, IonModal, IonSpinner, IonTitle, IonToolbar, ToastController, IonBackButton } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { ellipsisHorizontal, shareSocialOutline } from 'ionicons/icons';
 
@@ -49,6 +49,10 @@ import { CompetitionFeedComponent } from './tabs/competition-feed.component';
 import { CompetitionFixturesComponent } from './tabs/competition-fixtures.component';
 import { CompetitionPartnersComponent } from './tabs/competition-partners.component';
 import { CompetitionStandingsComponent } from './tabs/competition-standings.component';
+import {
+  CompetitionNavComponent,
+  type CompetitionNavTab,
+} from './competition-nav.component';
 import { AdBreakComponent } from '../../shared/ad-break.component';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
 import { LiveStripComponent } from '../../shared/live-strip.component';
@@ -89,13 +93,12 @@ function tabFromSection(section: string | null): Tab | null {
     IonButton,
     IonIcon,
     IonContent,
-    IonSegment,
-    IonSegmentButton,
     IonLabel,
   IonSpinner,
   IonModal,
   IonTitle,
   InviteSheetComponent,
+    CompetitionNavComponent,
     CompetitionFeedComponent,
     CompetitionFixturesComponent,
     CompetitionCupComponent,
@@ -123,44 +126,12 @@ function tabFromSection(section: string | null): Tab | null {
           }
         </div>
       </ion-toolbar>
-
-      <ion-toolbar>
-        <ion-segment [value]="tab()" [scrollable]="true">
-          <ion-segment-button value="feed" (click)="selectTab('feed')">
-            <ion-label>Feed</ion-label>
-          </ion-segment-button>
-          @if (showsFixtures()) {
-            <ion-segment-button value="fixtures" (click)="selectTab('fixtures')">
-              <ion-label>Fixtures</ion-label>
-            </ion-segment-button>
-          }
-          @if (showsCup()) {
-            <ion-segment-button value="cup" (click)="selectTab('cup')">
-              <ion-label>Cup</ion-label>
-            </ion-segment-button>
-          }
-          @if (competition()?.format !== 'knockout') {
-            <ion-segment-button value="standings" (click)="selectTab('standings')">
-              <ion-label>{{ growthBoard() ? 'Growth' : 'Table' }}</ion-label>
-            </ion-segment-button>
-          }
-          @if (showsFantasyTab()) {
-            <ion-segment-button value="fantasy" (click)="selectTab('fantasy')">
-              <ion-label>Fantasy</ion-label>
-            </ion-segment-button>
-          }
-          @if (showsPartners()) {
-            <ion-segment-button value="partners" (click)="selectTab('partners')">
-              <ion-label>Inbox</ion-label>
-            </ion-segment-button>
-          }
-          @if (canManage()) {
-            <ion-segment-button value="setup" (click)="selectTab('setup')">
-              <ion-label>Setup</ion-label>
-            </ion-segment-button>
-          }
-        </ion-segment>
-      </ion-toolbar>
+      <fm-competition-nav
+        [competition]="competition()"
+        [active]="tab()"
+        [canManage]="canManage()"
+        (selected)="selectTab($event)"
+      />
       @if (competition(); as comp) {
         @if (!pointsLeague()) {
           <fm-live-strip class="live-strip" [competition]="comp" />
@@ -168,7 +139,7 @@ function tabFromSection(section: string | null): Tab | null {
       }
     </ion-header>
 
-    <ion-content fullscreen="true" [attr.inert]="adOpenings().length ? '' : null">
+    <ion-content [attr.inert]="adOpenings().length ? '' : null">
       @if (loading()) {
         <div class="centered"><ion-spinner name="crescent" /></div>
       } @else if (error()) {
@@ -432,6 +403,7 @@ function tabFromSection(section: string | null): Tab | null {
         }
       }
     </ion-content>
+
     @if (competition(); as invited) {
       <fm-invite-sheet
         [open]="inviteOpen()"
@@ -1107,7 +1079,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     return !!this.competition();
   }
 
-  selectTab(value: string | undefined): void {
+  selectTab(value: string | CompetitionNavTab | undefined): void {
     if (value === 'setup') {
       if (!this.canManage()) return;
       this.openSetup();

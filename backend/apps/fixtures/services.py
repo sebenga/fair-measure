@@ -525,7 +525,10 @@ def award_criterion_round(*, competition, category, entries, note, user):
 
     from .models import FixtureSide, ScoreEvent
 
-    if not (competition.settings_json or {}).get("score_all_on_criterion"):
+    settings = competition.settings_json or {}
+    preset = str(settings.get("preset") or "")
+    kpi_board = preset in {"kpi", "workplace_kpi"}
+    if not settings.get("score_all_on_criterion") and not kpi_board:
         raise ValueError(
             "Turn on “score everyone on one criterion” in this competition's scoring options first."
         )
