@@ -7,6 +7,7 @@ import { competitionTabCommands, type CompetitionTab } from '../../core/competit
 import { AlertController, IonBackButton, IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToggle, IonToolbar, ToastController } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
+  alertCircle,
   briefcaseOutline,
   businessOutline,
   calendarOutline,
@@ -91,9 +92,12 @@ interface SetupCheck {
   label: string;
   /** Short blurb shown on every checklist card. */
   description: string;
+  /** Current state, or what is still missing when incomplete. */
   status: string;
   done: boolean;
   icon: string;
+  /** Greyed out until another required section is ready (e.g. fixtures waiting on entrants). */
+  locked?: boolean;
 }
 type ScheduleMode = 'generate' | 'add' | 'randomise';
 
@@ -210,12 +214,20 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                   class="side-link"
                   [class.on]="section() === row.id"
                   [class.done]="row.done"
+                  [class.locked]="!!row.locked"
+                  [class.incomplete]="!row.done"
                   (click)="setSection(row.id)"
                 >
                   <ion-icon [name]="row.icon" aria-hidden="true" />
                   <span>{{ row.label }}</span>
                   @if (row.done) {
                     <ion-icon class="side-tick" name="checkmark-circle" aria-label="Done" />
+                  } @else {
+                    <ion-icon
+                      class="side-gap"
+                      name="alert-circle"
+                      [attr.aria-label]="row.status"
+                    />
                   }
                 </button>
               }
@@ -253,17 +265,27 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
           <div class="checklist">
             <p class="group-label">Required</p>
             @for (row of requiredRows(); track row.id) {
-              <button type="button" class="check-row" (click)="setSection(row.id)">
+              <button
+                type="button"
+                class="check-row"
+                [class.locked]="!!row.locked"
+                [class.incomplete]="!row.done"
+                (click)="setSection(row.id)"
+              >
                 <ion-icon [name]="row.icon" aria-hidden="true" />
                 <span class="copy">
                   <strong>{{ row.label }}</strong>
                   <small class="description">{{ row.description }}</small>
-                  <small class="status">{{ row.status }}</small>
+                  <small class="status" [class.gap]="!row.done">{{ row.status }}</small>
                 </span>
                 @if (row.done) {
                   <ion-icon class="tick" name="checkmark-circle" aria-label="Done" />
                 } @else {
-                  <ion-icon class="open-mark" name="ellipse-outline" aria-hidden="true" />
+                  <ion-icon
+                    class="gap-mark"
+                    name="alert-circle"
+                    [attr.aria-label]="row.status"
+                  />
                 }
                 <ion-icon class="chevron" name="chevron-forward-outline" aria-hidden="true" />
               </button>
@@ -436,6 +458,12 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
           }
           @case ('entrants') {
             <h3 class="fm-section-title">Entrants ({{ participants().length }})</h3>
+            @if (requiredGap('entrants'); as gap) {
+              <p class="setup-gap" role="status">
+                <ion-icon name="alert-circle" aria-hidden="true" />
+                <span>{{ gap }}</span>
+              </p>
+            }
 
             @if (canManage() && showDemoTools()) {
               <div class="add-row demo-league">
@@ -841,6 +869,12 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
 
           @case ('scoring') {
             <h3 class="fm-section-title">{{ pointsTable() ? 'How points are earned' : 'Scoring types' }}</h3>
+            @if (requiredGap('scoring'); as gap) {
+              <p class="setup-gap" role="status">
+                <ion-icon name="alert-circle" aria-hidden="true" />
+                <span>{{ gap }}</span>
+              </p>
+            }
             <p class="hint">
               @if (scoringLocked()) {
                 This competition uses an official preset. Scoring categories and
@@ -1521,13 +1555,35 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
               </ion-button>
             } @else if (!pointsTable()) {
               <h3 class="fm-section-title">Fixtures</h3>
+              @if (!entrantsReadyForFixtures()) {
+                <div class="fixtures-locked" role="status">
+                  <ion-icon name="alert-circle" aria-hidden="true" />
+                  <div>
+                    <strong>Fixtures are locked</strong>
+                    <p>
+                      Add at least two entrants first. Schedule tools stay hidden until the
+                      entrant list is ready.
+                    </p>
+                    <ion-button size="small" fill="outline" (click)="setSection('entrants')">
+                      Go to Entrants
+                    </ion-button>
+                  </div>
+                </div>
+              } @else {
+              @if (requiredGap('schedule'); as gap) {
+                <p class="setup-gap" role="status">
+                  <ion-icon name="alert-circle" aria-hidden="true" />
+                  <span>{{ gap }}</span>
+                </p>
+              }
               <p class="hint">
                 @if (competition()?.season_finished) {
                   This season is finished. Build a new season or knockout here, or use the buttons
                   on the competition page. Completed fixtures stay in the record.
                 } @else {
                   Create fixtures one by one, generate a full schedule with set dates and times, or
-                  randomise match days and kick-offs inside a window.
+                  randomise match days and kick-offs inside a window. Every fixture needs a start
+                  date; an end date is optional.
                 }
               </p>
 
@@ -1636,7 +1692,7 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                 <ion-button
                   expand="block"
                   class="submit"
-                  [disabled]="participants().length < 2 || busy()"
+                  [disabled]="!entrantsReadyForFixtures() || busy()"
                   (click)="addManualFixture()"
                 >
                   @if (busy()) {
@@ -1727,25 +1783,26 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                   <ion-item>
                     <ion-input
                       id="fixture-starts-on"
-                      [label]="scheduleMode() === 'randomise' ? 'From date' : 'First match day'"
+                      [label]="scheduleMode() === 'randomise' ? 'From date' : 'Start date'"
                       labelPlacement="stacked"
                       type="date"
                       [(ngModel)]="generate.starts_on"
                       name="startsOn"
+                      required
+                    />
+                  </ion-item>
+                  <ion-item>
+                    <ion-input
+                      id="fixture-ends-on"
+                      [label]="scheduleMode() === 'randomise' ? 'To date' : 'End date (optional)'"
+                      labelPlacement="stacked"
+                      type="date"
+                      [(ngModel)]="generate.ends_on"
+                      name="endsOn"
                     />
                   </ion-item>
 
                   @if (scheduleMode() === 'randomise') {
-                    <ion-item>
-                      <ion-input
-                        id="fixture-ends-on"
-                        label="To date"
-                        labelPlacement="stacked"
-                        type="date"
-                        [(ngModel)]="generate.ends_on"
-                        name="endsOn"
-                      />
-                    </ion-item>
                     <ion-item>
                       <ion-input
                         id="fixture-kickoff"
@@ -1856,7 +1913,7 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                 <ion-button
                   expand="block"
                   class="submit"
-                  [disabled]="participants().length < 2 || busy()"
+                  [disabled]="!entrantsReadyForFixtures() || busy()"
                   (click)="generateFixtures()"
                 >
                   @if (busy()) {
@@ -1868,14 +1925,15 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                   }
                 </ion-button>
               }
-
-              @if (participants().length < 2) {
-                <ion-note class="footnote">
-                  Add at least two entrants first.
-                </ion-note>
               }
             } @else if (isKpi()) {
               <h3 class="fm-section-title">KPI schedule</h3>
+              @if (requiredGap('schedule'); as gap) {
+                <p class="setup-gap" role="status">
+                  <ion-icon name="alert-circle" aria-hidden="true" />
+                  <span>{{ gap }}</span>
+                </p>
+              }
               <p class="hint">
                 Set how long the board runs, then choose how often scoring happens — daily, weekly,
                 monthly, or by quarter, semester or year. There is no match list.
@@ -1932,6 +1990,12 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
               <p class="hint">{{ kpiScheduleSummary() }}</p>
             } @else {
               <h3 class="fm-section-title">When it runs</h3>
+              @if (requiredGap('schedule'); as gap) {
+                <p class="setup-gap" role="status">
+                  <ion-icon name="alert-circle" aria-hidden="true" />
+                  <span>{{ gap }}</span>
+                </p>
+              }
               <p class="hint">
                 This board keeps a running total, so there is no match list.
                 @if (comp.starts_on) {
@@ -2477,6 +2541,7 @@ export class CompetitionSetupPage implements OnInit {
 
   constructor() {
     addIcons({
+      alertCircle,
       briefcaseOutline,
       businessOutline,
       peopleOutline,
@@ -2562,11 +2627,20 @@ export class CompetitionSetupPage implements OnInit {
     return this.participants().length;
   });
 
+  /** Match fixtures need two sides; hide/grey schedule tools until then. */
+  readonly entrantsReadyForFixtures = computed(() => this.participants().length >= 2);
+
   readonly requiredRows = computed((): SetupCheck[] => [
     this.entrantCheck(),
     this.scoringCheck(),
     this.scheduleCheck(),
   ]);
+
+  requiredGap(id: SetupCheck['id']): string | null {
+    const row = this.requiredRows().find((item) => item.id === id);
+    if (!row || row.done) return null;
+    return row.status;
+  }
 
   readonly optionalRows = computed((): SetupCheck[] => [
     this.lookCheck(),
@@ -3634,7 +3708,12 @@ export class CompetitionSetupPage implements OnInit {
 
   private entrantCheck(): SetupCheck {
     const count = this.entrantCount();
-    const status = count === 0 ? 'No entrants yet' : count === 1 ? '1 entrant' : `${count} entrants`;
+    const status =
+      count === 0
+        ? 'Add at least one entrant'
+        : count === 1
+          ? '1 entrant'
+          : `${count} entrants`;
     return {
       id: 'entrants',
       label: 'Entrants',
@@ -3650,7 +3729,9 @@ export class CompetitionSetupPage implements OnInit {
       id: 'scoring',
       label: 'Scoring',
       description: this.sectionDescription('scoring'),
-      status: 'No scoring yet',
+      status: this.pointsTable()
+        ? 'Add at least one measure'
+        : 'Set win points or add a scoring type',
       done: false,
       icon: 'podium-outline',
     };
@@ -3672,15 +3753,17 @@ export class CompetitionSetupPage implements OnInit {
   private scheduleCheck(): SetupCheck {
     const row: SetupCheck = {
       id: 'schedule',
-      label: 'Schedule',
+      label: this.pointsTable() ? 'Schedule' : 'Fixtures',
       description: this.sectionDescription('schedule'),
-      status: 'Not scheduled',
+      status: this.pointsTable() ? 'Set a start date' : 'Add fixtures with a start date',
       done: false,
       icon: 'calendar-outline',
     };
     if (this.isKpi()) {
       const starts = this.kpiStartsOn();
-      if (!starts) return row;
+      if (!starts) {
+        return { ...row, status: 'Set the board start date' };
+      }
       const period =
         this.kpiPeriod() === 'semester'
           ? 'Semester'
@@ -3696,10 +3779,21 @@ export class CompetitionSetupPage implements OnInit {
     }
     if (this.pointsTable()) {
       const starts = this.competition()?.starts_on;
-      return starts ? { ...row, status: `Starts ${this.shortDate(starts)}`, done: true } : row;
+      return starts
+        ? { ...row, status: `Starts ${this.shortDate(starts)}`, done: true }
+        : { ...row, status: 'Set a start date' };
+    }
+    if (!this.entrantsReadyForFixtures()) {
+      return {
+        ...row,
+        status: 'Add at least two entrants before fixtures unlock',
+        locked: true,
+      };
     }
     const count = this.fixtureCount() ?? 0;
-    if (!count) return row;
+    if (!count) {
+      return { ...row, status: 'Add fixtures — start date required, end date optional' };
+    }
     return { ...row, status: count === 1 ? '1 fixture' : `${count} fixtures`, done: true };
   }
 
@@ -5424,6 +5518,10 @@ export class CompetitionSetupPage implements OnInit {
 
   addManualFixture(): void {
     if (this.busy()) return;
+    if (!this.entrantsReadyForFixtures()) {
+      this.fail('Add at least two entrants before adding fixtures.');
+      return;
+    }
     const homeId = this.manual.homeId;
     const awayId = this.manual.awayId;
     if (!homeId || !awayId) {
@@ -5471,17 +5569,27 @@ export class CompetitionSetupPage implements OnInit {
 
   generateFixtures(): void {
     if (this.busy()) return;
+    if (!this.entrantsReadyForFixtures()) {
+      this.fail('Add at least two entrants before generating fixtures.');
+      return;
+    }
 
     const randomise = this.scheduleMode() === 'randomise';
-    if (randomise) {
-      if (!this.generate.ends_on) {
-        this.fail('Set a to date for the random window.');
-        return;
-      }
-      if (this.generate.starts_on && this.generate.ends_on < this.generate.starts_on) {
-        this.fail('The to date must be on or after the from date.');
-        return;
-      }
+    if (!this.generate.starts_on) {
+      this.fail(randomise ? 'Set a from date.' : 'Set a start date.');
+      return;
+    }
+    if (randomise && !this.generate.ends_on) {
+      this.fail('Set a to date for the random window.');
+      return;
+    }
+    if (this.generate.ends_on && this.generate.ends_on < this.generate.starts_on) {
+      this.fail(
+        randomise
+          ? 'The to date must be on or after the from date.'
+          : 'The end date must be on or after the start date.',
+      );
+      return;
     }
 
     this.busy.set(true);
@@ -5501,11 +5609,11 @@ export class CompetitionSetupPage implements OnInit {
       minutes_between_fixtures: Number(this.generate.minutes_between_fixtures) || 0,
       double_round: this.generate.double_round,
       replace_existing: this.generate.replace_existing,
-      ...(this.generate.starts_on ? { starts_on: this.generate.starts_on } : {}),
+      starts_on: this.generate.starts_on,
+      ...(this.generate.ends_on ? { ends_on: this.generate.ends_on } : {}),
       ...(randomise
         ? {
             randomise_times: true,
-            ends_on: this.generate.ends_on,
             kickoff_latest: kickoffLatest,
           }
         : {}),

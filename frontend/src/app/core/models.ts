@@ -1710,9 +1710,9 @@ export interface GenerateFixturesRequest {
   method: 'round_robin' | 'knockout' | 'league_knockout';
   participant_ids?: string[];
   stage_id?: string | null;
-  /** Omitted when the competition already has a start date. */
+  /** Required when generating fixtures; omitted when the competition already has a start date. */
   starts_on?: string;
-  /** Random timing: last date a match day may fall on. */
+  /** Optional season/window end; required when randomising match days. */
   ends_on?: string;
   weekdays?: number[];
   kickoff?: string;

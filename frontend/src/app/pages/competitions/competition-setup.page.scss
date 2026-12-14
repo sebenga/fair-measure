@@ -82,6 +82,10 @@ ion-content {
     color: var(--ion-color-success, #2dd36f);
   }
 
+  .side-gap {
+    color: var(--ion-color-danger);
+  }
+
   &.on {
     background: color-mix(in srgb, var(--ion-color-primary) 12%, transparent);
     color: var(--ion-color-primary);
@@ -89,6 +93,18 @@ ion-content {
     ion-icon {
       color: var(--ion-color-primary);
     }
+
+    &.incomplete .side-gap {
+      color: var(--ion-color-danger);
+    }
+  }
+
+  &.locked {
+    opacity: 0.55;
+  }
+
+  &.incomplete:not(.done) span {
+    color: inherit;
   }
 
   &.danger {
@@ -155,6 +171,20 @@ ion-content {
 
     .side-tick {
       display: none;
+    }
+
+    .side-gap {
+      display: inline-flex;
+      margin-left: 2px;
+      font-size: 14px;
+    }
+
+    &.locked {
+      opacity: 0.5;
+    }
+
+    &.incomplete {
+      border-color: color-mix(in srgb, var(--ion-color-danger) 35%, var(--ion-color-step-200, #d7d8da));
     }
   }
 
@@ -226,15 +256,90 @@ ion-content {
     text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: 650;
+
+    &.gap {
+      color: var(--ion-color-danger);
+      white-space: normal;
+    }
   }
 
   .tick {
     color: var(--ion-color-success, #2dd36f);
   }
 
+  .gap-mark {
+    color: var(--ion-color-danger);
+  }
+
   .open-mark,
   .chevron {
     color: var(--ion-color-medium);
+  }
+
+  &.locked {
+    opacity: 0.62;
+    background: var(--ion-color-step-50, #f5f6f8);
+  }
+
+  &.incomplete {
+    border-color: color-mix(in srgb, var(--ion-color-danger) 28%, var(--ion-color-step-200, #d7d8da));
+  }
+}
+
+.setup-gap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 16px 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ion-color-danger) 28%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ion-color-danger) 8%, transparent);
+  color: var(--ion-color-danger-shade, #c5000f);
+  font-size: 0.88rem;
+  line-height: 1.35;
+
+  ion-icon {
+    flex: none;
+    margin-top: 1px;
+    font-size: 18px;
+  }
+}
+
+.fixtures-locked {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 16px 16px;
+  padding: 14px 14px;
+  border: 1px solid var(--ion-color-step-200, #d7d8da);
+  border-radius: 14px;
+  background: var(--ion-color-step-50, #f5f6f8);
+  color: var(--ion-color-medium-shade, #5b616e);
+  opacity: 0.92;
+
+  ion-icon {
+    flex: none;
+    margin-top: 2px;
+    font-size: 22px;
+    color: var(--ion-color-danger);
+  }
+
+  strong {
+    display: block;
+    margin: 0 0 4px;
+    color: var(--ion-color-dark, #1a1a1a);
+    font-size: 0.95rem;
+  }
+
+  p {
+    margin: 0 0 10px;
+    font-size: 0.86rem;
+    line-height: 1.4;
+  }
+
+  ion-button {
+    margin: 0;
   }
 }
 
