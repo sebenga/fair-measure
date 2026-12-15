@@ -1657,8 +1657,12 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                   <div>
                     <strong>Fixtures are locked</strong>
                     <p>
-                      Add at least two entrants first. Schedule tools stay hidden until the
-                      entrant list is ready.
+                      @if (teamsShortForSchedule().length) {
+                        {{ squadsBeforeFixturesMessage(teamsShortForSchedule()) }}
+                      } @else {
+                        Add at least two entrants first. Schedule tools stay hidden until the
+                        entrant list is ready.
+                      }
                     </p>
                     <ion-button size="small" fill="outline" (click)="setSection('entrants')">
                       Go to Entrants
@@ -2733,8 +2737,15 @@ export class CompetitionSetupPage implements OnInit {
     return this.participants().length;
   });
 
-  /** Match fixtures need two sides; hide/grey schedule tools until then. */
-  readonly entrantsReadyForFixtures = computed(() => this.participants().length >= 2);
+  /**
+   * Match fixtures need two sides, and (for team leagues) every squad must meet
+   * the accepted/drafted minimum before schedule tools unlock.
+   */
+  readonly entrantsReadyForFixtures = computed(() => {
+    if (this.participants().length < 2) return false;
+    if (this.needsSquadMinimum() && this.teamsShortForSchedule().length > 0) return false;
+    return true;
+  });
 
   readonly requiredRows = computed((): SetupCheck[] => [
     this.entrantCheck(),
@@ -3738,6 +3749,10 @@ export class CompetitionSetupPage implements OnInit {
 
   setSection(value: string | undefined): void {
     if (value === 'danger' && !this.isOwner()) return;
+    if (value === 'schedule' && this.needsSquadMinimum() && this.teamsShortForSchedule().length > 0) {
+      void this.promptSquadsBeforeFixtures();
+      return;
+    }
     if (
       value === 'look' ||
       value === 'entrants' ||
@@ -3905,6 +3920,14 @@ export class CompetitionSetupPage implements OnInit {
         : { ...row, status: 'Set a start date' };
     }
     if (!this.entrantsReadyForFixtures()) {
+      const short = this.teamsShortForSchedule();
+      if (short.length) {
+        return {
+          ...row,
+          status: this.squadsBeforeFixturesMessage(short),
+          locked: true,
+        };
+      }
       return {
         ...row,
         status: 'Add at least two entrants before fixtures unlock',
@@ -5331,6 +5354,41 @@ export class CompetitionSetupPage implements OnInit {
     );
   }
 
+  /** Teams under the squad minimum for schedule gating (counts even before entry opens). */
+  teamsShortForSchedule(): Participant[] {
+    if (!this.needsSquadMinimum()) return [];
+    const need = this.squadSize();
+    return this.participants().filter(
+      (participant) =>
+        participant.kind === 'team' && this.acceptedRosterCount(participant) < need,
+    );
+  }
+
+  squadsBeforeFixturesMessage(short: Participant[]): string {
+    const need = this.squadSize();
+    const verb = this.teamEntry() === 'draft' ? 'drafted' : 'accepted';
+    const names = short.map((team) => team.name).join(', ');
+    return `Each team needs ${need} ${verb} players before a schedule. Still short: ${names}`;
+  }
+
+  private async promptSquadsBeforeFixtures(): Promise<void> {
+    const short = this.teamsShortForSchedule();
+    if (!short.length) return;
+    const alert = await this.alerts.create({
+      header: 'Fixtures locked',
+      message: this.squadsBeforeFixturesMessage(short),
+      buttons: [
+        {
+          text: 'Go to Entrants',
+          handler: () => {
+            this.setSection('entrants');
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
   entrantCardMeta(participant: Participant): string {
     if (this.teamEntry() === 'draft' && participant.kind === 'team') {
       const count = participant.roster.length;
@@ -5782,6 +5840,11 @@ export class CompetitionSetupPage implements OnInit {
   addManualFixture(): void {
     if (this.busy()) return;
     if (!this.entrantsReadyForFixtures()) {
+      const short = this.teamsShortForSchedule();
+      if (short.length) {
+        void this.promptSquadsBeforeFixtures();
+        return;
+      }
       this.fail('Add at least two entrants before adding fixtures.');
       return;
     }
@@ -5833,6 +5896,11 @@ export class CompetitionSetupPage implements OnInit {
   generateFixtures(): void {
     if (this.busy()) return;
     if (!this.entrantsReadyForFixtures()) {
+      const short = this.teamsShortForSchedule();
+      if (short.length) {
+        void this.promptSquadsBeforeFixtures();
+        return;
+      }
       this.fail('Add at least two entrants before generating fixtures.');
       return;
     }
