@@ -224,16 +224,80 @@ def _split_name(name: str) -> tuple[str, str]:
     return given, family
 
 
-def create_guest(name: str):
+def create_guest(
+    name: str,
+    *,
+    given_name: str = "",
+    family_name: str = "",
+    date_of_birth=None,
+    id_number: str = "",
+    phone: str = "",
+    email: str = "",
+    password: str = "",
+):
+    """Create a player profile — guest by default, or login-ready when email/password set.
+
+    No email → synthetic guest address (cannot sign in until they claim later).
+    Email only → real address with an unusable password until one is set.
+    Email + password → can sign in immediately when they get a phone/computer.
+    """
     from django.contrib.auth import get_user_model
+    from django.contrib.auth.password_validation import validate_password
+    from rest_framework import serializers
 
     User = get_user_model()
-    given, family = _split_name(name)
-    email = f"{uuid.uuid4()}@{GUEST_EMAIL_DOMAIN}"
-    user = User.objects.create_user(email, password=None, display_name=name.strip()[:120])
+    display = name.strip()[:120]
+    split_given, split_family = _split_name(display)
+    given = (given_name or split_given).strip()[:80]
+    family = (family_name or split_family).strip()[:80]
+    normalized = User.objects.normalize_email((email or "").strip()).lower()
+    secret = (password or "").strip()
+
+    if secret and not normalized:
+        raise serializers.ValidationError(
+            {"password": "Add an email if you want this player to sign in later."}
+        )
+    if normalized:
+        if normalized.endswith(f"@{GUEST_EMAIL_DOMAIN}") or normalized.endswith(
+            "@fairmeasure.demo"
+        ):
+            raise serializers.ValidationError(
+                {"email": "Use an email address the player can sign in with."}
+            )
+        if User.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError(
+                {"email": "That email is already registered. Pick the existing profile instead."}
+            )
+        if secret:
+            validate_password(secret)
+            user = User.objects.create_user(
+                normalized, password=secret, display_name=display
+            )
+        else:
+            user = User.objects.create_user(
+                normalized, password=None, display_name=display
+            )
+            user.set_unusable_password()
+    else:
+        guest_email = f"{uuid.uuid4()}@{GUEST_EMAIL_DOMAIN}"
+        user = User.objects.create_user(guest_email, password=None, display_name=display)
+
     user.given_name = given
     user.family_name = family
-    user.save(update_fields=["given_name", "family_name", "updated_at"])
+    user.date_of_birth = date_of_birth
+    user.id_number = (id_number or "").strip()[:40]
+    user.phone = (phone or "").strip()[:40]
+    user.save(
+        update_fields=[
+            "given_name",
+            "family_name",
+            "date_of_birth",
+            "id_number",
+            "phone",
+            "password",
+            "updated_at",
+        ]
+    )
     return user
 
 

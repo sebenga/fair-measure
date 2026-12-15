@@ -348,7 +348,9 @@ class IdentityDocumentListView(APIView):
 
         kind = request.data.get("kind")
         if kind not in IdentityDocument.Kind.values:
-            raise ValidationError({"kind": "Choose passport or ID document."})
+            raise ValidationError(
+                {"kind": "Choose passport, ID document, or birth certificate."}
+            )
         upload = request.FILES.get("file")
         if upload is None:
             raise ValidationError({"file": "Choose a file to upload."})

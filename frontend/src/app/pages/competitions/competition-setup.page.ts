@@ -19,7 +19,9 @@ import {
   flagOutline,
   imageOutline,
   listOutline,
+  openOutline,
   peopleOutline,
+  personAddOutline,
   podiumOutline,
   ribbonOutline,
   trashOutline,
@@ -632,7 +634,7 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                     }
                     then regenerate unplayed fixtures so the league catches up.
                   } @else if (teamEntry() === 'pick') {
-                    Add another team any time. Open it to pick
+                    Add another team any time, or import a CSV of team names. Open a team to pick
                     @if (squadSize() > 0) {
                       at least {{ squadSize() }} players,
                     } @else {
@@ -641,6 +643,11 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                     then regenerate unplayed fixtures so the league catches up.
                   }
                 </p>
+                @if (teamEntry() === 'pick') {
+                  <p class="hint csv-callout">
+                    Import a club spreadsheet of team names below — CSV works for pick teams.
+                  </p>
+                }
                 @if (profileEntrants()) {
                   <ion-searchbar
                     placeholder="Search profiles"
@@ -808,62 +815,151 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                 </p>
               </div>
             } @else {
-              <ion-list inset="true">
+              <div class="entrant-grid" role="list">
                 @for (participant of participants(); track participant.id) {
-                  <ion-item>
-                    <ion-label>
-                      <h2>
-                        {{ participant.name }}
-                        @if (isDemo(participant)) {
-                          <small>Demo</small>
-                        }
-                      </h2>
-                      <p>
-                        @if (teamEntry() === 'draft' && participant.kind === 'team') {
-                          @if (participant.roster.length >= squadSize()) {
-                            {{ participant.roster.length }} drafted
-                          } @else {
-                            {{ participant.roster.length }} of {{ squadSize() }} drafted
-                          }
-                        } @else if (teamEntry() && participant.kind === 'team') {
-                          @if (participant.roster.length >= squadSize()) {
-                            {{ participant.roster.length }} accepted
-                          } @else {
-                            {{ participant.roster.length }} of {{ squadSize() }} accepted
-                          }
-                          @if (participant.pending_count) {
-                            · {{ participant.pending_count }} waiting
-                          }
-                        } @else if (profileEntrants()) {
-                          {{ participant.roster[0]?.user ? 'Player profile' : 'No profile linked' }}
-                        } @else {
-                          {{ participant.roster.length }}
-                          {{ participant.roster.length === 1 ? 'member' : 'members' }}
-                        }
-                      </p>
-                    </ion-label>
-                    <ion-button
-                      slot="end"
-                      fill="clear"
-                      size="small"
-                      (click)="openTeam(participant)"
+                  <div
+                    class="entrant-tile"
+                    role="listitem"
+                    [class.selected]="adminPickerFor() === participant.id"
+                    [class.team]="participant.kind === 'team'"
+                    [class.below-min]="belowSquadMinimum(participant)"
+                  >
+                    <button
+                      type="button"
+                      class="entrant-avatar"
+                      [class.team]="participant.kind === 'team'"
+                      [class.below-min]="belowSquadMinimum(participant)"
+                      [attr.aria-label]="'Open ' + participant.name"
+                      (click)="openTeam(participant, $event)"
                     >
-                      Profile
-                    </ion-button>
-                    @if (canManage() || isDemo(participant)) {
-                      <ion-button
-                        slot="end"
-                        fill="clear"
-                        color="danger"
-                        size="small"
-                        (click)="removeParticipant(participant)"
+                      @if (participant.logo_url) {
+                        <img [src]="participant.logo_url" [alt]="" />
+                      } @else {
+                        <ion-icon name="people-outline" aria-hidden="true" />
+                      }
+                    </button>
+                    <button
+                      type="button"
+                      class="entrant-name"
+                      [class.below-min]="belowSquadMinimum(participant)"
+                      (click)="openTeam(participant, $event)"
+                    >
+                      {{ participant.name }}
+                      @if (isDemo(participant)) {
+                        <small>Demo</small>
+                      }
+                    </button>
+                    <p class="entrant-meta" [class.below-min]="belowSquadMinimum(participant)">
+                      {{ entrantCardMeta(participant) }}
+                    </p>
+                    <div class="entrant-tile-actions">
+                      @if (participant.kind === 'team' && canAssignTeamAdmins()) {
+                        <button
+                          type="button"
+                          class="tile-action"
+                          [disabled]="busy()"
+                          [attr.aria-label]="'Add admin for ' + participant.name"
+                          (click)="toggleAdminPicker(participant, $event)"
+                        >
+                          <ion-icon name="person-add-outline" aria-hidden="true" />
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="tile-action"
+                        [attr.aria-label]="'Profile for ' + participant.name"
+                        (click)="openTeam(participant, $event)"
                       >
-                        <ion-icon slot="icon-only" name="trash-outline" aria-label="Remove" />
-                      </ion-button>
-                    }
-                  </ion-item>
+                        <ion-icon name="open-outline" aria-hidden="true" />
+                      </button>
+                      @if (canManage() || isDemo(participant)) {
+                        <button
+                          type="button"
+                          class="tile-action danger"
+                          [attr.aria-label]="'Remove ' + participant.name"
+                          (click)="removeParticipant(participant, $event)"
+                        >
+                          <ion-icon name="trash-outline" aria-hidden="true" />
+                        </button>
+                      }
+                    </div>
+                  </div>
                 }
-              </ion-list>
+              </div>
+              @if (adminPickerTeam(); as participant) {
+                <div class="admin-picker" (click)="$event.stopPropagation()">
+                  <div class="admin-picker-head">
+                    <strong>{{ participant.name }}</strong>
+                    <button type="button" class="tile-action" (click)="closeAdminPicker($event)">
+                      Close
+                    </button>
+                  </div>
+                  <p class="hint">
+                    Search competition members and assign as many team admins as you need.
+                    Admins open this team to pick any number of players.
+                  </p>
+                  <ion-searchbar
+                    [debounce]="200"
+                    [value]="adminSearch()"
+                    placeholder="Search members"
+                    (ionInput)="adminSearch.set(fieldValue($event))"
+                    (click)="$event.stopPropagation()"
+                  />
+                  <ion-list lines="none">
+                    @for (member of adminCandidatesFor(participant); track member.user.id) {
+                      <ion-item>
+                        <ion-label>
+                          <h2>{{ member.user.display_name }}</h2>
+                          <p>{{ member.member_email || member.role }}</p>
+                        </ion-label>
+                        <ion-button
+                          slot="end"
+                          size="small"
+                          fill="outline"
+                          [disabled]="busy()"
+                          (click)="addTeamAdmin(participant, member.user.id, $event)"
+                        >
+                          Add
+                        </ion-button>
+                      </ion-item>
+                    } @empty {
+                      <ion-item>
+                        <ion-label>
+                          <p>
+                            @if (adminSearch().trim()) {
+                              No matching members.
+                            } @else {
+                              Every member who can be a team admin is already assigned.
+                            }
+                          </p>
+                        </ion-label>
+                      </ion-item>
+                    }
+                  </ion-list>
+                  @if ((participant.admins ?? []).length) {
+                    <p class="admin-current-label">Current admins</p>
+                    <ion-list lines="none">
+                      @for (admin of participant.admins ?? []; track admin.id) {
+                        <ion-item>
+                          <ion-label>
+                            <h2>{{ admin.display_name }}</h2>
+                          </ion-label>
+                          <ion-button
+                            slot="end"
+                            size="small"
+                            fill="clear"
+                            color="danger"
+                            [disabled]="busy()"
+                            (click)="removeTeamAdmin(participant, admin.id, $event)"
+                          >
+                            Remove
+                          </ion-button>
+                        </ion-item>
+                      }
+                    </ion-list>
+                  }
+                </div>
+              }
             }
           }
 
@@ -2545,6 +2641,8 @@ export class CompetitionSetupPage implements OnInit {
       briefcaseOutline,
       businessOutline,
       peopleOutline,
+      personAddOutline,
+      openOutline,
       podiumOutline,
       calendarOutline,
       flagOutline,
@@ -2616,6 +2714,14 @@ export class CompetitionSetupPage implements OnInit {
   readonly leagueScouts = signal<LeagueScout[]>([]);
   scoutEmail = '';
   readonly selectedWeekdays = signal<number[]>([5]);
+  /** Which team tile has the inline admin search open. */
+  readonly adminPickerFor = signal<string | null>(null);
+  readonly adminSearch = signal('');
+  readonly adminPickerTeam = computed(() => {
+    const id = this.adminPickerFor();
+    if (!id) return null;
+    return this.participants().find((row) => row.id === id) ?? null;
+  });
 
   readonly pointsTable = computed(() => {
     const competition = this.competition();
@@ -3708,18 +3814,33 @@ export class CompetitionSetupPage implements OnInit {
 
   private entrantCheck(): SetupCheck {
     const count = this.entrantCount();
-    const status =
+    const shortTeams = this.teamsBelowSquadMinimum();
+    let status =
       count === 0
         ? 'Add at least one entrant'
         : count === 1
           ? '1 entrant'
           : `${count} entrants`;
+    let done = count > 0;
+    if (this.needsSquadMinimum() && count > 0) {
+      if (shortTeams.length) {
+        const need = this.squadSize();
+        status =
+          shortTeams.length === 1
+            ? `${shortTeams[0].name} needs at least ${need} players`
+            : `${shortTeams.length} teams below the ${need}-player minimum`;
+        done = false;
+      } else if (this.teamEntry() && !this.entryOpen()) {
+        status = `${count} teams named · start picking to fill squads`;
+        done = false;
+      }
+    }
     return {
       id: 'entrants',
       label: 'Entrants',
       description: this.sectionDescription('entrants'),
       status,
-      done: count > 0,
+      done,
       icon: 'people-outline',
     };
   }
@@ -5166,7 +5287,8 @@ export class CompetitionSetupPage implements OnInit {
     });
   }
 
-  openTeam(participant: Participant): void {
+  openTeam(participant: Participant, event?: Event): void {
+    event?.stopPropagation();
     const profileId = this.profileEntrants() ? participant.roster[0]?.user : null;
     if (profileId) {
       void this.router.navigate(['/tabs/competitions', this.competitionId, 'players', profileId]);
@@ -5175,7 +5297,146 @@ export class CompetitionSetupPage implements OnInit {
     void this.router.navigate(['/tabs/competitions', this.competitionId, 'teams', participant.id]);
   }
 
-  async removeParticipant(participant: Participant): Promise<void> {
+  canAssignTeamAdmins(): boolean {
+    const role = this.competition()?.my_role;
+    return role === 'owner' || role === 'admin';
+  }
+
+  needsSquadMinimum(): boolean {
+    return !!this.teamEntry() && this.squadSize() > 0 && !this.pointsTable();
+  }
+
+  acceptedRosterCount(participant: Participant): number {
+    if (this.teamEntry() === 'draft') return participant.roster.length;
+    // Pick mode: pending invites are on the roster but do not count toward the minimum.
+    const pending = new Set(participant.pending_user_ids ?? []);
+    return participant.roster.filter((member) => {
+      if (member.awaiting_acceptance) return false;
+      if (member.user && pending.has(member.user)) return false;
+      return true;
+    }).length;
+  }
+
+  belowSquadMinimum(participant: Participant): boolean {
+    if (!this.needsSquadMinimum() || participant.kind !== 'team') return false;
+    // Before picking/draft starts, squads are empty by design — mark red once filling begins.
+    if (!this.entryOpen()) return false;
+    return this.acceptedRosterCount(participant) < this.squadSize();
+  }
+
+  teamsBelowSquadMinimum(): Participant[] {
+    if (!this.needsSquadMinimum()) return [];
+    return this.participants().filter(
+      (participant) => participant.kind === 'team' && this.belowSquadMinimum(participant),
+    );
+  }
+
+  entrantCardMeta(participant: Participant): string {
+    if (this.teamEntry() === 'draft' && participant.kind === 'team') {
+      const count = participant.roster.length;
+      const need = this.squadSize();
+      if (need > 0 && count < need) {
+        return `${count} of ${need} drafted · below minimum`;
+      }
+      if (count >= need && need > 0) {
+        return `${count} drafted · no player cap`;
+      }
+      return `${count} drafted`;
+    }
+    if (this.teamEntry() && participant.kind === 'team') {
+      const accepted = this.acceptedRosterCount(participant);
+      const need = this.squadSize();
+      let base =
+        need > 0 && accepted < need
+          ? `${accepted} of ${need} accepted · below minimum`
+          : need > 0
+            ? `${accepted} accepted · no player cap`
+            : `${accepted} accepted`;
+      if (participant.pending_count) {
+        base = `${base} · ${participant.pending_count} waiting`;
+      }
+      return base;
+    }
+    if (this.profileEntrants()) {
+      return participant.roster[0]?.user ? 'Player profile' : 'No profile linked';
+    }
+    return `${participant.roster.length} ${participant.roster.length === 1 ? 'member' : 'members'}`;
+  }
+
+  adminNames(participant: Participant): string {
+    return (participant.admins ?? []).map((admin) => admin.display_name).join(', ');
+  }
+
+  toggleAdminPicker(participant: Participant, event?: Event): void {
+    event?.stopPropagation();
+    if (!this.canAssignTeamAdmins() || participant.kind !== 'team') return;
+    this.adminPickerFor.update((current) => (current === participant.id ? null : participant.id));
+    this.adminSearch.set('');
+    if (this.memberships().length === 0) {
+      this.api.listMembers(this.competitionId).subscribe({
+        next: (page) => this.memberships.set(page.results),
+      });
+    }
+  }
+
+  closeAdminPicker(event?: Event): void {
+    event?.stopPropagation();
+    this.adminPickerFor.set(null);
+    this.adminSearch.set('');
+  }
+
+  adminCandidatesFor(participant: Participant): Membership[] {
+    const taken = new Set((participant.admins ?? []).map((admin) => admin.id));
+    const query = this.adminSearch().trim().toLowerCase();
+    return this.memberships().filter((member) => {
+      if (taken.has(member.user.id)) return false;
+      if (!query) return true;
+      const haystack = [
+        member.user.display_name,
+        member.member_email ?? '',
+        member.role,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }
+
+  addTeamAdmin(participant: Participant, userId: string, event?: Event): void {
+    event?.stopPropagation();
+    if (!this.canAssignTeamAdmins() || this.busy()) return;
+    const adminIds = [...(participant.admins ?? []).map((admin) => admin.id), userId];
+    this.saveTeamAdmins(participant, adminIds, 'Team admin added.');
+  }
+
+  removeTeamAdmin(participant: Participant, userId: string, event?: Event): void {
+    event?.stopPropagation();
+    if (!this.canAssignTeamAdmins() || this.busy()) return;
+    const adminIds = (participant.admins ?? [])
+      .map((admin) => admin.id)
+      .filter((id) => id !== userId);
+    this.saveTeamAdmins(participant, adminIds, 'Team admin removed.');
+  }
+
+  private saveTeamAdmins(participant: Participant, adminIds: string[], success: string): void {
+    this.busy.set(true);
+    this.api.updateParticipant(this.competitionId, participant.id, { admin_ids: adminIds }).subscribe({
+      next: (updated) => {
+        this.participants.update((rows) =>
+          rows.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)),
+        );
+        this.busy.set(false);
+        void this.toast(success, 'success');
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        await this.toast(extractErrorMessage(err, 'Could not update team admins.'), 'danger');
+      },
+    });
+  }
+
+  async removeParticipant(participant: Participant, event?: Event): Promise<void> {
+    event?.stopPropagation();
     const alert = await this.alerts.create({
       header: `Remove ${participant.name}?`,
       message: 'Their fixtures and results are removed too.',
@@ -5186,10 +5447,12 @@ export class CompetitionSetupPage implements OnInit {
           role: 'destructive',
           handler: () => {
             this.api.deleteParticipant(this.competitionId, participant.id).subscribe({
-              next: () =>
+              next: () => {
                 this.participants.update((current) =>
                   current.filter((candidate) => candidate.id !== participant.id),
-                ),
+                );
+                if (this.adminPickerFor() === participant.id) this.adminPickerFor.set(null);
+              },
             });
           },
         }],

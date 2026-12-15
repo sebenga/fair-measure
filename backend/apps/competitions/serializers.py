@@ -770,6 +770,105 @@ def _pick_auto_accepts(competition, user, actor) -> bool:
     return team_entry_mode(competition) == "draft"
 
 
+def create_manual_team_player(
+    participant: Participant,
+    actor,
+    *,
+    display_name: str,
+    given_name: str = "",
+    family_name: str = "",
+    date_of_birth=None,
+    id_number: str = "",
+    phone: str = "",
+    email: str = "",
+    password: str = "",
+    document_file=None,
+    document_kind: str | None = None,
+) -> tuple[TeamPick, object]:
+    """Owner/league admin/team admin creates a player and auto-joins them.
+
+    No invite accept. Optional email/password so they can sign in later.
+    Optional ID or birth-certificate scan is stored on that profile.
+    """
+    from django.conf import settings
+
+    from apps.accounts.models import IdentityDocument
+    from apps.competitions.invites import create_guest
+
+    def sniff(head: bytes) -> str | None:
+        if head.startswith(b"%PDF"):
+            return "application/pdf"
+        if head.startswith(b"\xff\xd8\xff"):
+            return "image/jpeg"
+        if head.startswith(b"\x89PNG\r\n\x1a\n"):
+            return "image/png"
+        if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+            return "image/webp"
+        if head[4:8] == b"ftyp" and head[8:12] in {b"heic", b"heix", b"mif1", b"msf1"}:
+            return "image/heic"
+        return None
+
+    if participant.kind != Participant.Kind.TEAM:
+        raise serializers.ValidationError({"participant": "Only teams can add manual players."})
+    if not team_entry_is_open(participant.competition):
+        raise serializers.ValidationError(
+            {"team_entry": "Add every team first, then start picking or drafting."}
+        )
+
+    name = " ".join(str(display_name or "").split()).strip()
+    if not name:
+        raise serializers.ValidationError({"display_name": "Enter the player's name."})
+
+    kind = (document_kind or "").strip() or None
+    if document_file is not None:
+        if kind not in IdentityDocument.Kind.values:
+            raise serializers.ValidationError(
+                {"document_kind": "Choose ID document, birth certificate, or passport."}
+            )
+        if document_file.size > settings.MAX_DOCUMENT_BYTES:
+            limit = settings.MAX_DOCUMENT_BYTES // (1024 * 1024)
+            raise serializers.ValidationError(
+                {"document": f"Documents must be {limit} MB or smaller."}
+            )
+        head = document_file.read(16)
+        document_file.seek(0)
+        if sniff(head) is None:
+            raise serializers.ValidationError(
+                {"document": "Upload a PDF or a photo (JPEG, PNG, WebP or HEIC)."}
+            )
+    elif kind:
+        raise serializers.ValidationError({"document": "Choose a file to scan."})
+
+    user = create_guest(
+        name,
+        given_name=given_name,
+        family_name=family_name,
+        date_of_birth=date_of_birth,
+        id_number=id_number,
+        phone=phone,
+        email=email,
+        password=password,
+    )
+    pick = offer_team_pick(participant, user, actor)
+    # Manual players never wait on an invite — they are already with the team.
+    if pick.status != TeamPick.Status.ACCEPTED:
+        pick = confirm_team_pick(pick, actor)
+
+    if document_file is not None and kind:
+        content_type = sniff(document_file.read(16)) or "application/octet-stream"
+        document_file.seek(0)
+        IdentityDocument.objects.create(
+            user=user,
+            kind=kind,
+            file=document_file,
+            original_name=(getattr(document_file, "name", "") or "")[:255],
+            content_type=content_type,
+            size_bytes=document_file.size,
+        )
+
+    return pick, user
+
+
 def offer_team_pick(participant: Participant, user, actor) -> TeamPick:
     """Put a profile on a team straight away.
 

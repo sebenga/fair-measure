@@ -132,18 +132,19 @@ def _document_path(instance: IdentityDocument, filename: str) -> str:
 
 
 class IdentityDocument(UUIDModel):
-    """An optional passport or ID scan. Only its owner can ever download it.
+    """An optional passport, ID or birth-certificate scan.
 
-    Scouts, other players and competition admins never see these, nor that one
-    exists. A new upload of the same kind replaces the old file.
+    Only its owner can download it. A new upload of the same kind replaces the
+    old file. Team admins may attach a scan when creating a guest player.
     """
 
     class Kind(models.TextChoices):
         PASSPORT = "passport", _("Passport")
         NATIONAL_ID = "national_id", _("ID document")
+        BIRTH_CERTIFICATE = "birth_certificate", _("Birth certificate")
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="identity_documents")
-    kind = models.CharField(max_length=16, choices=Kind.choices)
+    kind = models.CharField(max_length=20, choices=Kind.choices)
     file = models.FileField(upload_to=_document_path, storage=private_storage, max_length=255)
     original_name = models.CharField(max_length=255, blank=True)
     content_type = models.CharField(max_length=80)

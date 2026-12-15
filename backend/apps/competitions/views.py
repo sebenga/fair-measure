@@ -67,6 +67,7 @@ from .serializers import (
     ParticipantSerializer,
     TeamPickSerializer,
     accept_team_pick,
+    create_manual_team_player,
     decline_team_pick,
     draft_payload,
     next_draft_team,
@@ -1477,6 +1478,67 @@ class TeamPickListCreateView(APIView):
             raise ValidationError({"user": "Choose a profile."})
         pick = offer_team_pick(participant, user, request.user)
         return Response(TeamPickSerializer(pick).data, status=status.HTTP_201_CREATED)
+
+
+class TeamManualPlayerCreateView(APIView):
+    """Create a player profile with no phone/account and auto-join them to the team."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Participants"],
+        summary="Create a player without a Fair Measure account and add them to the team",
+        description=(
+            "For owners, league admins and team admins. Creates a guest profile, "
+            "joins the team immediately (no invite accept), and optionally stores an "
+            "ID or birth-certificate scan on that profile."
+        ),
+        request={"multipart/form-data": dict},
+        responses={201: TeamPickSerializer},
+    )
+    def post(self, request: Request, competition_pk, participant_pk):
+        competition = _visible_competition(request, competition_pk)
+        participant = get_object_or_404(Participant, pk=participant_pk, competition=competition)
+        if not _can_manage_team(request, participant):
+            raise PermissionDenied("You cannot add players for this team.")
+
+        dob_raw = str(request.data.get("date_of_birth") or "").strip()
+        date_of_birth = None
+        if dob_raw:
+            from datetime import date
+
+            try:
+                date_of_birth = date.fromisoformat(dob_raw)
+            except ValueError as exc:
+                raise ValidationError({"date_of_birth": "Use YYYY-MM-DD."}) from exc
+
+        from apps.competitions.invites import is_guest_account
+
+        pick, user = create_manual_team_player(
+            participant,
+            request.user,
+            display_name=str(request.data.get("display_name") or ""),
+            given_name=str(request.data.get("given_name") or ""),
+            family_name=str(request.data.get("family_name") or ""),
+            date_of_birth=date_of_birth,
+            id_number=str(request.data.get("id_number") or ""),
+            phone=str(request.data.get("phone") or ""),
+            email=str(request.data.get("email") or ""),
+            password=str(request.data.get("password") or ""),
+            document_file=request.FILES.get("document"),
+            document_kind=str(request.data.get("document_kind") or "").strip() or None,
+        )
+        payload = TeamPickSerializer(pick).data
+        payload["created_user"] = {
+            "id": str(user.id),
+            "display_name": user.get_full_name(),
+            "email": user.email,
+            "date_of_birth": user.date_of_birth.isoformat() if user.date_of_birth else None,
+            "id_number": user.id_number,
+            "is_guest": is_guest_account(user),
+            "can_login": bool(user.has_usable_password()),
+        }
+        return Response(payload, status=status.HTTP_201_CREATED)
 
 
 def _pending_picks_for(user, competition=None):

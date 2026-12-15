@@ -1094,3 +1094,234 @@ ion-label h2 small {
 .programme:disabled {
   opacity: 0.7;
 }
+
+.entrant-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px 10px;
+  margin: 0 10px 16px;
+}
+
+.entrant-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px;
+  border-radius: 16px;
+
+  &.selected {
+    background: color-mix(in srgb, var(--ion-color-primary) 10%, transparent);
+  }
+
+  &.below-min {
+    .entrant-tile-actions .tile-action:not(.danger) {
+      color: var(--ion-color-danger);
+    }
+  }
+}
+
+.entrant-avatar {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--ion-color-step-150, #e4e6ea);
+  border-radius: 20px;
+  background: var(--ion-color-step-50, #f5f6f8);
+  overflow: hidden;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  &.team {
+    border-radius: 22px;
+  }
+
+  &.below-min {
+    border-color: var(--ion-color-danger);
+    background: color-mix(in srgb, var(--ion-color-danger) 10%, var(--ion-background-color, #fff));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ion-color-danger) 35%, transparent);
+
+    ion-icon {
+      color: var(--ion-color-danger);
+    }
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  ion-icon {
+    font-size: clamp(28px, 7vw, 48px);
+    color: var(--ion-color-primary);
+    pointer-events: none;
+  }
+}
+
+.entrant-name {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.below-min {
+    color: var(--ion-color-danger);
+  }
+
+  small {
+    display: block;
+    font-weight: 600;
+    color: var(--ion-color-medium);
+  }
+
+  &.below-min small {
+    color: color-mix(in srgb, var(--ion-color-danger) 75%, var(--ion-color-medium));
+  }
+}
+
+.entrant-meta {
+  display: none;
+  margin: 0;
+  padding: 0 2px;
+  color: var(--ion-color-medium);
+  font-size: 0.62rem;
+  line-height: 1.25;
+  text-align: center;
+
+  &.below-min {
+    display: block;
+    color: var(--ion-color-danger);
+    font-weight: 650;
+  }
+}
+
+.csv-callout {
+  margin: 0 16px 8px;
+  font-weight: 650;
+}
+
+.entrant-tile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+}
+
+.tile-action {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ion-color-primary);
+  cursor: pointer;
+
+  ion-icon {
+    font-size: 16px;
+    pointer-events: none;
+  }
+
+  &.danger {
+    color: var(--ion-color-danger);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+.admin-picker {
+  margin: 0 16px 24px;
+  padding: 12px;
+  border: 1px solid var(--ion-color-step-150, #e4e6ea);
+  border-radius: 14px;
+  background: var(--ion-color-step-50, #f5f6f8);
+
+  .admin-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+
+    strong {
+      font-size: 0.95rem;
+    }
+
+    .tile-action {
+      width: auto;
+      padding: 0 8px;
+      font-size: 0.8rem;
+      font-weight: 650;
+    }
+  }
+
+  .hint {
+    margin: 10px 0 6px;
+    font-size: 0.82rem;
+    line-height: 1.35;
+    color: var(--ion-color-medium-shade, #5b616e);
+  }
+
+  ion-searchbar {
+    padding: 0;
+    --background: var(--ion-background-color, #fff);
+  }
+
+  ion-list {
+    background: transparent;
+    margin: 0;
+    padding: 0;
+  }
+
+  ion-item {
+    --background: transparent;
+    --padding-start: 0;
+    --inner-padding-end: 0;
+    --min-height: 44px;
+  }
+
+  .admin-current-label {
+    margin: 10px 0 4px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ion-color-medium);
+  }
+}
+
+@media (min-width: 700px) {
+  .entrant-meta {
+    display: block;
+  }
+
+  .entrant-name {
+    font-size: 0.8rem;
+  }
+}

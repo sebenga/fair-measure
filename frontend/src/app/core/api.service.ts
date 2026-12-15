@@ -449,6 +449,45 @@ export class ApiService {
     );
   }
 
+  /**
+   * Owner / league admin / team admin: create a player with no account and
+   * auto-join them (no invite accept). Optional ID or birth-certificate scan.
+   */
+  createManualTeamPlayer(
+    competitionId: string,
+    participantId: string,
+    body: {
+      display_name: string;
+      given_name?: string;
+      family_name?: string;
+      date_of_birth?: string;
+      id_number?: string;
+      phone?: string;
+      email?: string;
+      password?: string;
+      document?: File | null;
+      document_kind?: 'passport' | 'national_id' | 'birth_certificate' | '';
+    },
+  ) {
+    const form = new FormData();
+    form.append('display_name', body.display_name);
+    if (body.given_name) form.append('given_name', body.given_name);
+    if (body.family_name) form.append('family_name', body.family_name);
+    if (body.date_of_birth) form.append('date_of_birth', body.date_of_birth);
+    if (body.id_number) form.append('id_number', body.id_number);
+    if (body.phone) form.append('phone', body.phone);
+    if (body.email) form.append('email', body.email);
+    if (body.password) form.append('password', body.password);
+    if (body.document && body.document_kind) {
+      form.append('document', body.document);
+      form.append('document_kind', body.document_kind);
+    }
+    return this.http.post<TeamPick & { created_user?: Record<string, unknown> }>(
+      `${this.base}/competitions/${competitionId}/participants/${participantId}/manual-players`,
+      form,
+    );
+  }
+
   myPendingTeamPicks(): Observable<TeamPick[]> {
     return this.http.get<TeamPick[]>(`${this.base}/me/team-picks`);
   }

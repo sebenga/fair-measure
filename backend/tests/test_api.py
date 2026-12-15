@@ -562,6 +562,80 @@ def test_teams_are_picked_or_drafted_with_fourteen_players(api, other_user):
     assert "one method" in str(switched.data).lower() or "draft" in str(switched.data).lower()
 
 
+def test_manual_player_joins_without_accepting(api):
+    """Owner can create a no-phone player who auto-joins the team."""
+    from apps.accounts.models import IdentityDocument, User
+    from apps.competitions.invites import is_guest_account
+
+    created = api.post("/api/v1/competitions", {"name": "Paper league"}, format="json")
+    assert created.status_code == 201
+    competition_id = created.data["id"]
+    settings = {"participant_type": "team", "team_entry": "pick"}
+    chosen = api.patch(
+        f"/api/v1/competitions/{competition_id}",
+        {"settings_json": settings},
+        format="json",
+    )
+    assert chosen.status_code == 200
+    participants_url = f"/api/v1/competitions/{competition_id}/participants"
+    team = api.post(participants_url, {"name": "Amaheineken", "kind": "team"}, format="json")
+    other = api.post(participants_url, {"name": "Reserve FC", "kind": "team"}, format="json")
+    assert team.status_code == 201
+    assert other.status_code == 201
+    open_team_entry(api, competition_id, settings)
+
+    response = api.post(
+        f"{participants_url}/{team.data['id']}/manual-players",
+        {
+            "display_name": "Sipho Dlamini",
+            "given_name": "Sipho",
+            "family_name": "Dlamini",
+            "date_of_birth": "2008-03-14",
+            "id_number": "0803145009087",
+        },
+        format="multipart",
+    )
+    assert response.status_code == 201, response.data
+    assert response.data["status"] == "accepted"
+    assert response.data["created_user"]["display_name"] == "Sipho Dlamini"
+    assert response.data["created_user"]["is_guest"] is True
+
+    guest = User.objects.get(pk=response.data["created_user"]["id"])
+    assert is_guest_account(guest)
+    assert guest.date_of_birth.isoformat() == "2008-03-14"
+    assert guest.id_number == "0803145009087"
+
+    detail = api.get(f"{participants_url}/{team.data['id']}")
+    assert detail.status_code == 200
+    assert detail.data["pending_count"] in (0, None) or detail.data.get("pending_count") == 0
+    names = [member["name"] for member in detail.data["roster"]]
+    assert "Sipho Dlamini" in names
+    pending = [member for member in detail.data["roster"] if member.get("awaiting_acceptance")]
+    assert pending == []
+    assert IdentityDocument.objects.filter(user=guest).count() == 0
+
+    login_ready = api.post(
+        f"{participants_url}/{other.data['id']}/manual-players",
+        {
+            "display_name": "Thandi Nkosi",
+            "email": "thandi.nkosi@example.com",
+            "password": "s3cret-password",
+        },
+        format="multipart",
+    )
+    assert login_ready.status_code == 201, login_ready.data
+    assert login_ready.data["status"] == "accepted"
+    assert login_ready.data["created_user"]["is_guest"] is False
+    assert login_ready.data["created_user"]["can_login"] is True
+    signed_in = api.post(
+        "/api/v1/auth/login",
+        {"email": "thandi.nkosi@example.com", "password": "s3cret-password"},
+        format="json",
+    )
+    assert signed_in.status_code == 200, signed_in.data
+    assert signed_in.data.get("access")
+
+
 def test_drafted_players_join_without_accepting(api):
     from apps.accounts.models import User
 

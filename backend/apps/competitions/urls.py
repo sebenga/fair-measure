@@ -36,6 +36,7 @@ from .views import (
     TeamPickAcceptView,
     TeamPickDeclineView,
     TeamPickListCreateView,
+    TeamManualPlayerCreateView,
     TeamDraftView,
     SampleLeagueView,
     TryDemoView,
@@ -148,6 +149,11 @@ urlpatterns = [
         "competitions/<uuid:competition_pk>/participants/<uuid:participant_pk>/picks",
         TeamPickListCreateView.as_view(),
         name="team-picks",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/participants/<uuid:participant_pk>/manual-players",
+        TeamManualPlayerCreateView.as_view(),
+        name="team-manual-players",
     ),
     path(
         "competitions/<uuid:competition_pk>/voting-rounds",

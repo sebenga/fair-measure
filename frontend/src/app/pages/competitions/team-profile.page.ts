@@ -2,10 +2,12 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonSpinner, IonTextarea, IonTitle, IonToolbar, ToastController, IonBackButton } from '@ionic/angular/standalone';
-import { forkJoin } from 'rxjs';
+import { concatMap, forkJoin, from, of } from 'rxjs';
+import { catchError, toArray } from 'rxjs/operators';
 
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { inspectEntrantCsv } from '../../core/entrant-names';
 import { extractErrorMessage } from '../../core/error-message';
 import type {
   Availability,
@@ -20,6 +22,7 @@ import { AVAILABILITY_LABELS, availabilityText, isUnavailable } from '../../core
 import { squadSizeOf } from '../../core/models';
 
 
+import { dobFromZaId, scanIdentityDocument } from '../../core/document-scan';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
 
 @Component({
@@ -57,10 +60,15 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
       @if (loading()) {
         <div class="centered"><ion-spinner name="crescent" /></div>
       } @else if (team(); as current) {
-        <div class="identity">
+        <div class="identity" [class.below-min]="belowSquadMinimum()">
           <div class="mark" aria-hidden="true">{{ initials(current.name) }}</div>
           <h2>{{ current.name }}</h2>
-          <p>Team</p>
+          <p>
+            Team
+            @if (belowSquadMinimum()) {
+              · below {{ squadSize() }}-player minimum
+            }
+          </p>
         </div>
 
         @if (current.kind !== 'team') {
@@ -120,6 +128,15 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
             </ion-list>
           }
           @if (canAssignAdmins()) {
+            <p class="hint">
+              Search members and add as many team admins as you need. There is no admin cap.
+            </p>
+            <ion-searchbar
+              placeholder="Search members to add as admin"
+              [debounce]="150"
+              [value]="adminQuery()"
+              (ionInput)="adminQuery.set($any($event.detail.value) ?? '')"
+            />
             <ion-list inset="true">
               @for (member of adminCandidates(); track member.id) {
                 <ion-item>
@@ -134,13 +151,19 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
                     [disabled]="busy()"
                     (click)="addAdmin(member.user.id)"
                   >
-                    Make admin
+                    Add admin
                   </ion-button>
                 </ion-item>
               } @empty {
                 <ion-item>
                   <ion-label>
-                    <p>Every competition member who can be a team admin is already assigned.</p>
+                    <p>
+                      @if (adminQuery().trim()) {
+                        No matching members.
+                      } @else {
+                        Every competition member who can be a team admin is already assigned.
+                      }
+                    </p>
                   </ion-label>
                 </ion-item>
               }
@@ -297,8 +320,11 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
 
           @if (canManage() && entryOpen()) {
             <h3 class="fm-section-title">{{ teamEntry() === 'draft' ? 'Add a player' : 'Pick a profile' }}</h3>
-            <p class="hint">
+            <p class="hint" [class.below-min]="belowSquadMinimum()">
               A team needs at least {{ squadSize() }} to start. You can add more than that at any time.
+              @if (belowSquadMinimum()) {
+                This team is still below the minimum.
+              }
             </p>
             <ion-searchbar
               placeholder="Search profiles"
@@ -337,14 +363,132 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
               <ion-button type="submit" size="small" [disabled]="busy() || !inviteEmail.trim()">
                 {{ teamEntry() === 'draft' ? 'Add by email' : 'Pick by email' }}
               </ion-button>
+              <label class="csv-import">
+                Import CSV
+                <input
+                  type="file"
+                  accept=".csv,text/csv,text/plain"
+                  aria-label="Import a CSV of players"
+                  (change)="importPlayerCsv($event)"
+                />
+              </label>
             </form>
             <ion-note class="footnote">
               @if (teamEntry() === 'draft') {
-                They join as soon as you add them.
+                They join as soon as you add them. CSV can list emails or profile names.
               } @else {
                 They join the team straight away. Accepting unlocks the team sheet; declining removes them.
+                Import a CSV of emails or names when picking a full squad.
               }
             </ion-note>
+
+            <h3 class="fm-section-title">Create a player (no phone)</h3>
+            <p class="hint">
+              Owners, league admins and team admins can create a profile for someone with no Fair Measure
+              account. They join this team automatically — no invite to accept. Scan an ID or birth
+              certificate with the phone camera to prefill fields. Email and password are optional so
+              they can sign in later if they get a device.
+            </p>
+            <form class="manual-player" (submit)="createManualPlayer($event)">
+              <label class="scan-field">
+                <span>Scan ID or birth certificate with phone (optional)</span>
+                <select [(ngModel)]="manualDocKind" name="manualDocKind">
+                  <option value="">No document</option>
+                  <option value="national_id">ID document</option>
+                  <option value="birth_certificate">Birth certificate</option>
+                  <option value="passport">Passport</option>
+                </select>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  aria-label="Scan ID or birth certificate with camera"
+                  (change)="onManualScan($event)"
+                />
+              </label>
+              @if (scanBusy()) {
+                <p class="scan-status" role="status">Reading document…</p>
+              } @else if (scanNote()) {
+                <p class="scan-status" role="status">{{ scanNote() }}</p>
+              }
+              @if (manualScanPreview()) {
+                <div class="scan-preview">
+                  <img [src]="manualScanPreview()!" alt="Document preview" />
+                  <button type="button" (click)="clearManualScan()">Remove scan</button>
+                </div>
+              }
+              <ion-input
+                label="Full name"
+                labelPlacement="stacked"
+                [(ngModel)]="manualName"
+                name="manualName"
+                required
+              />
+              <div class="manual-row">
+                <ion-input
+                  label="Given name"
+                  labelPlacement="stacked"
+                  [(ngModel)]="manualGiven"
+                  name="manualGiven"
+                />
+                <ion-input
+                  label="Surname"
+                  labelPlacement="stacked"
+                  [(ngModel)]="manualFamily"
+                  name="manualFamily"
+                />
+              </div>
+              <div class="manual-row">
+                <ion-input
+                  label="Date of birth"
+                  labelPlacement="stacked"
+                  type="date"
+                  [(ngModel)]="manualDob"
+                  name="manualDob"
+                />
+                <ion-input
+                  label="ID number"
+                  labelPlacement="stacked"
+                  [(ngModel)]="manualIdNumber"
+                  name="manualIdNumber"
+                  (ionInput)="onManualIdInput($any($event).detail.value ?? '')"
+                />
+              </div>
+              <ion-input
+                label="Phone (optional)"
+                labelPlacement="stacked"
+                type="tel"
+                [(ngModel)]="manualPhone"
+                name="manualPhone"
+              />
+              <ion-input
+                label="Email (optional — for future login)"
+                labelPlacement="stacked"
+                type="email"
+                [(ngModel)]="manualEmail"
+                name="manualEmail"
+                autocomplete="off"
+              />
+              <ion-input
+                label="Password (optional — only if email is set)"
+                labelPlacement="stacked"
+                type="password"
+                [(ngModel)]="manualPassword"
+                name="manualPassword"
+                autocomplete="new-password"
+              />
+              <p class="hint tight">
+                Leave email and password blank for a paper-only player. Add both when they should be
+                able to sign in later.
+              </p>
+              <ion-button
+                type="submit"
+                expand="block"
+                [disabled]="busy() || scanBusy() || !manualName.trim()"
+              >
+                Create player and join team
+              </ion-button>
+            </form>
           }
         }
       }
@@ -393,6 +537,19 @@ export class TeamProfilePage implements OnInit {
 
   description = '';
   inviteEmail = '';
+  manualName = '';
+  manualGiven = '';
+  manualFamily = '';
+  manualDob = '';
+  manualIdNumber = '';
+  manualPhone = '';
+  manualEmail = '';
+  manualPassword = '';
+  manualDocKind: '' | 'passport' | 'national_id' | 'birth_certificate' = '';
+  manualScanFile: File | null = null;
+  readonly manualScanPreview = signal<string | null>(null);
+  readonly scanBusy = signal(false);
+  readonly scanNote = signal<string | null>(null);
 
   meId(): string | undefined {
     return this.auth.user()?.id;
@@ -411,6 +568,24 @@ export class TeamProfilePage implements OnInit {
   entryOpen(): boolean {
     if (!this.teamEntry()) return true;
     return this.competition()?.settings_json?.['team_entry_open'] === true;
+  }
+
+  acceptedRosterCount(): number {
+    const team = this.team();
+    if (!team) return 0;
+    if (this.teamEntry() === 'draft') return team.roster.length;
+    const pending = new Set(team.pending_user_ids ?? []);
+    return team.roster.filter((member) => {
+      if (member.awaiting_acceptance) return false;
+      if (member.user && pending.has(member.user)) return false;
+      return true;
+    }).length;
+  }
+
+  belowSquadMinimum(): boolean {
+    const need = this.squadSize();
+    if (!need || !this.teamEntry()) return false;
+    return this.acceptedRosterCount() < need;
   }
 
   playingNumbers(): number[] {
@@ -548,9 +723,23 @@ export class TeamProfilePage implements OnInit {
     return !!team?.managed_by && team.managed_by === me;
   });
 
+  readonly adminQuery = signal('');
+
   readonly adminCandidates = computed(() => {
     const taken = new Set((this.team()?.admins ?? []).map((admin) => admin.id));
-    return this.memberships().filter((member) => !taken.has(member.user.id));
+    const query = this.adminQuery().trim().toLowerCase();
+    return this.memberships().filter((member) => {
+      if (taken.has(member.user.id)) return false;
+      if (!query) return true;
+      const haystack = [
+        member.user.display_name,
+        member.member_email ?? '',
+        member.role,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(query);
+    });
   });
 
   readonly reservedIds = computed(() => {
@@ -710,6 +899,203 @@ export class TeamProfilePage implements OnInit {
         void this.toast(extractErrorMessage(err, 'Could not invite that person.'), 'danger');
       },
     });
+  }
+
+  onManualIdInput(value: string): void {
+    this.manualIdNumber = value;
+    const dob = dobFromZaId(value);
+    if (dob && !this.manualDob) this.manualDob = dob;
+  }
+
+  onManualScan(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (this.manualScanPreview()) URL.revokeObjectURL(this.manualScanPreview()!);
+    this.manualScanFile = file;
+    this.manualScanPreview.set(file && file.type.startsWith('image/') ? URL.createObjectURL(file) : null);
+    this.scanNote.set(null);
+    if (!file) return;
+    if (!this.manualDocKind) this.manualDocKind = 'national_id';
+    void this.prefillFromScan(file);
+  }
+
+  clearManualScan(): void {
+    if (this.manualScanPreview()) URL.revokeObjectURL(this.manualScanPreview()!);
+    this.manualScanFile = null;
+    this.manualScanPreview.set(null);
+    this.manualDocKind = '';
+    this.scanBusy.set(false);
+    this.scanNote.set(null);
+  }
+
+  private async prefillFromScan(file: File): Promise<void> {
+    this.scanBusy.set(true);
+    this.scanNote.set('Reading document on this device…');
+    try {
+      const scanned = await scanIdentityDocument(file);
+      let filled = 0;
+      if (scanned.display_name && !this.manualName.trim()) {
+        this.manualName = scanned.display_name;
+        filled += 1;
+      }
+      if (scanned.given_name && !this.manualGiven.trim()) {
+        this.manualGiven = scanned.given_name;
+        filled += 1;
+      }
+      if (scanned.family_name && !this.manualFamily.trim()) {
+        this.manualFamily = scanned.family_name;
+        filled += 1;
+      }
+      if (scanned.date_of_birth && !this.manualDob) {
+        this.manualDob = scanned.date_of_birth;
+        filled += 1;
+      }
+      if (scanned.id_number && !this.manualIdNumber.trim()) {
+        this.manualIdNumber = scanned.id_number;
+        filled += 1;
+      }
+      if (scanned.email && !this.manualEmail.trim()) {
+        this.manualEmail = scanned.email;
+        filled += 1;
+      }
+      if (scanned.phone && !this.manualPhone.trim()) {
+        this.manualPhone = scanned.phone;
+        filled += 1;
+      }
+      this.scanNote.set(
+        filled
+          ? `Prefilling ${filled} field${filled === 1 ? '' : 's'} from the scan — check and edit before saving.`
+          : 'Document saved. Could not read fields automatically — type them in below.',
+      );
+    } catch {
+      this.scanNote.set('Could not read that scan automatically — type the details below.');
+    } finally {
+      this.scanBusy.set(false);
+    }
+  }
+
+  private resetManualPlayerForm(): void {
+    this.manualName = '';
+    this.manualGiven = '';
+    this.manualFamily = '';
+    this.manualDob = '';
+    this.manualIdNumber = '';
+    this.manualPhone = '';
+    this.manualEmail = '';
+    this.manualPassword = '';
+    this.clearManualScan();
+  }
+
+  createManualPlayer(event: Event): void {
+    event.preventDefault();
+    const name = this.manualName.trim();
+    if (!name || this.busy() || this.scanBusy() || !this.entryOpen()) return;
+    if (this.manualScanFile && !this.manualDocKind) {
+      void this.toast('Choose whether that scan is an ID, birth certificate or passport.', 'danger');
+      return;
+    }
+    const email = this.manualEmail.trim();
+    const password = this.manualPassword;
+    if (password && !email) {
+      void this.toast('Add an email if you set a password for future login.', 'danger');
+      return;
+    }
+    if (password && password.length < 8) {
+      void this.toast('Password must be at least 8 characters.', 'danger');
+      return;
+    }
+    this.busy.set(true);
+    this.api
+      .createManualTeamPlayer(this.competitionId, this.participantId, {
+        display_name: name,
+        given_name: this.manualGiven.trim(),
+        family_name: this.manualFamily.trim(),
+        date_of_birth: this.manualDob || undefined,
+        id_number: this.manualIdNumber.trim() || undefined,
+        phone: this.manualPhone.trim() || undefined,
+        email: email || undefined,
+        password: password || undefined,
+        document: this.manualScanFile,
+        document_kind: this.manualDocKind,
+      })
+      .subscribe({
+        next: (created) => {
+          this.busy.set(false);
+          this.resetManualPlayerForm();
+          this.refreshTeam();
+          const canLogin = !!(created as { created_user?: { can_login?: boolean } }).created_user
+            ?.can_login;
+          void this.toast(
+            canLogin
+              ? `${name} joined the team and can sign in with the email and password you set.`
+              : `${name} joined the team — no invite needed.`,
+            'success',
+          );
+        },
+        error: (err: unknown) => {
+          this.busy.set(false);
+          void this.toast(extractErrorMessage(err, 'Could not create that player.'), 'danger');
+        },
+      });
+  }
+
+  importPlayerCsv(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.busy() || !this.entryOpen()) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const report = inspectEntrantCsv(String(reader.result ?? ''));
+      if (!report.names.length) {
+        void this.toast('No players in that file.', 'danger');
+        return;
+      }
+      const jobs = report.names.map((raw) => {
+        const value = raw.trim();
+        const email = value.includes('@') ? value : '';
+        if (email) {
+          return this.api.offerTeamPickByEmail(this.competitionId, this.participantId, email).pipe(
+            catchError(() => of(null)),
+          );
+        }
+        const key = value.toLowerCase();
+        const profile = this.profiles().find((row) => {
+          const name = (row.display_name || '').trim().toLowerCase();
+          const mail = (row.email || '').trim().toLowerCase();
+          return name === key || mail === key;
+        });
+        if (!profile || this.profileBlocked(profile.id)) return of(null);
+        return this.api.offerTeamPick(this.competitionId, this.participantId, profile.id).pipe(
+          catchError(() => of(null)),
+        );
+      });
+      this.busy.set(true);
+      from(jobs)
+        .pipe(
+          concatMap((job) => job),
+          toArray(),
+        )
+        .subscribe({
+          next: (results) => {
+            this.busy.set(false);
+            this.refreshTeam();
+            const added = results.filter(Boolean).length;
+            void this.toast(
+              added
+                ? `Added ${added} from CSV${added < report.names.length ? ` · ${report.names.length - added} skipped` : ''}.`
+                : 'No matching players from that CSV.',
+              added ? 'success' : 'danger',
+            );
+          },
+          error: () => {
+            this.busy.set(false);
+            void this.toast('Could not import that CSV.', 'danger');
+          },
+        });
+    };
+    reader.readAsText(file);
   }
 
   async removeMember(memberId: string, name: string): Promise<void> {
