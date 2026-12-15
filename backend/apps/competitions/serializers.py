@@ -1575,6 +1575,8 @@ class CompetitionListSerializer(serializers.ModelSerializer):
 class CompetitionSponsorSerializer(serializers.ModelSerializer):
     contact = UserSummarySerializer(source="contact_user", read_only=True)
     contact_user_id = serializers.UUIDField(required=False, allow_null=True, write_only=True)
+    # CharField so bare domains reach validate_href before URL checks run.
+    href = serializers.CharField(required=False, allow_blank=True, max_length=200)
 
     class Meta:
         model = CompetitionSponsor
@@ -1595,6 +1597,23 @@ class CompetitionSponsorSerializer(serializers.ModelSerializer):
         if not name:
             raise serializers.ValidationError("Give the sponsor a name.")
         return name
+
+    def validate_href(self, value: str) -> str:
+        href = (value or "").strip()
+        if not href:
+            return ""
+        if "://" not in href:
+            href = f"https://{href}"
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from django.core.validators import URLValidator
+
+        try:
+            URLValidator()(href)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(
+                "Enter a website such as example.com or https://example.com."
+            ) from exc
+        return href
 
     def validate_contact_user_id(self, value):
         if value is None:

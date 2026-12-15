@@ -184,7 +184,7 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
         <ion-buttons slot="start">
           <ion-back-button [defaultHref]="(backHref()) | backHref" />
         </ion-buttons>
-        <ion-title>Setup</ion-title>
+        <ion-title>{{ sectionTitle() }}</ion-title>
       </ion-toolbar>
       <fm-competition-nav
         [competition]="competition()"
@@ -317,6 +317,7 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
           } @else {
             <button type="button" class="back-to-list mobile-only" (click)="showChecklist()">Overview</button>
           }
+          <h2 class="section-heading">{{ sectionTitle() }}</h2>
         @if (canManage() && (section() === 'look' || section() === 'entrants')) {
           <section class="branding">
             <h3 class="fm-section-title">Competition photos</h3>
@@ -584,7 +585,8 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                 <ion-searchbar
                   placeholder="Search the horse registry"
                   [debounce]="250"
-                  (ionInput)="searchHorses($any($event.detail.value) ?? '')"
+                  (ionInput)="searchHorses($any($event).detail?.value ?? '')"
+                  (ionClear)="searchHorses('')"
                 />
                 <label class="combo-field">
                   Rider (or jockey)
@@ -653,7 +655,8 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                   <ion-searchbar
                     placeholder="Search profiles"
                     [debounce]="150"
-                    (ionInput)="profileQuery.set($any($event.detail.value) ?? '')"
+                    (ionInput)="profileQuery.set($any($event).detail?.value ?? '')"
+                    (ionClear)="profileQuery.set('')"
                   />
                   <ion-list class="profiles" lines="none">
                     @for (profile of visibleProfiles(); track profile.id) {
@@ -681,7 +684,8 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                       [placeholder]="entrantKind() === 'individual' ? 'Player name, or paste a list' : 'Team name, or paste a list'"
                       [autoGrow]="true"
                       rows="3"
-                      (ionInput)="onEntrantInput($any($event.detail.value) ?? '')"
+                      (ionInput)="onEntrantInput($any($event).detail?.value ?? '')"
+                      (ionClear)="onEntrantInput('')"
                     />
                     <p class="hint">One name per line, or separated by commas. Blank lines and repeats are left out.</p>
                     @if (listPreview()) {
@@ -779,7 +783,8 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                 <ion-searchbar
                   placeholder="Search profiles"
                   [debounce]="150"
-                  (ionInput)="profileQuery.set($any($event.detail.value) ?? '')"
+                  (ionInput)="profileQuery.set($any($event).detail?.value ?? '')"
+                  (ionClear)="profileQuery.set('')"
                 />
                 <ion-list class="profiles" lines="none">
                   @for (profile of visibleProfiles(); track profile.id) {
@@ -2144,13 +2149,43 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                 </p>
               }
               <p class="hint">
-                This board keeps a running total, so there is no match list.
-                @if (comp.starts_on) {
-                  It starts {{ comp.starts_on }}.
-                } @else {
-                  Set a start date and it counts as scheduled.
-                }
+                This board keeps a running total, so there is no match list. Set the dates and a short
+                description people will see on the board.
               </p>
+              <ion-list inset="true">
+                <ion-item>
+                  <ion-textarea
+                    label="Description"
+                    labelPlacement="stacked"
+                    rows="3"
+                    autoGrow="true"
+                    maxlength="2000"
+                    [value]="comp.description || ''"
+                    [disabled]="busy() || !canManage()"
+                    (ionBlur)="saveBoardDescription($any($event.target).value)"
+                  />
+                </ion-item>
+                <ion-item>
+                  <ion-input
+                    type="date"
+                    label="Starts"
+                    labelPlacement="stacked"
+                    [value]="comp.starts_on || ''"
+                    [disabled]="busy() || !canManage()"
+                    (ionBlur)="saveBoardDates({ starts_on: $any($event.target).value })"
+                  />
+                </ion-item>
+                <ion-item>
+                  <ion-input
+                    type="date"
+                    label="Ends (optional)"
+                    labelPlacement="stacked"
+                    [value]="comp.ends_on || ''"
+                    [disabled]="busy() || !canManage()"
+                    (ionBlur)="saveBoardDates({ ends_on: $any($event.target).value })"
+                  />
+                </ion-item>
+              </ion-list>
             }
           }
           @case ('officials') {
@@ -2346,7 +2381,8 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                 <ion-searchbar
                   placeholder="Search profiles to appoint"
                   [debounce]="150"
-                  (ionInput)="stewardQuery.set($any($event.detail.value) ?? '')"
+                  (ionInput)="stewardQuery.set($any($event).detail?.value ?? '')"
+                  (ionClear)="stewardQuery.set('')"
                 />
                 <ion-list class="profiles" lines="none">
                   @for (profile of stewardChoices(); track profile.id) {
@@ -2404,7 +2440,8 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
               <ion-searchbar
                 placeholder="Search profiles"
                 [debounce]="150"
-                (ionInput)="officialQuery.set($any($event.detail.value) ?? '')"
+                (ionInput)="officialQuery.set($any($event).detail?.value ?? '')"
+                (ionClear)="officialQuery.set('')"
               />
               <ion-list class="profiles" lines="none">
                 @for (profile of officialChoices(); track profile.id) {
@@ -2882,6 +2919,54 @@ export class CompetitionSetupPage implements OnInit {
     const scoring = `${kpiScoringCadenceLabel(this.kpiScoringCadence())} scoring.`;
     if (!starts) return `Pick a start date for this ${period}. ${scoring}`;
     return `Runs for one ${period}: ${this.shortDate(starts)} – ${this.shortDate(ends)}. ${scoring}`;
+  }
+
+  saveBoardDescription(raw: string): void {
+    const competition = this.competition();
+    if (!competition || this.busy() || !this.canManage()) return;
+    const description = String(raw ?? '').trim();
+    if (description === (competition.description || '').trim()) return;
+    this.busy.set(true);
+    this.api.updateCompetition(this.competitionId, { description }).subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.applyCompetition(updated);
+        void this.toast('Description saved.', 'success');
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        await this.toast(extractErrorMessage(err, 'Could not save the description.'), 'danger');
+      },
+    });
+  }
+
+  saveBoardDates(patch: { starts_on?: string; ends_on?: string }): void {
+    const competition = this.competition();
+    if (!competition || this.busy() || !this.canManage()) return;
+    const body: { starts_on?: string | null; ends_on?: string | null } = {};
+    if (patch.starts_on !== undefined) {
+      const starts = String(patch.starts_on ?? '').trim() || null;
+      if (starts === (competition.starts_on || null)) return;
+      body.starts_on = starts;
+    }
+    if (patch.ends_on !== undefined) {
+      const ends = String(patch.ends_on ?? '').trim() || null;
+      if (ends === (competition.ends_on || null)) return;
+      body.ends_on = ends;
+    }
+    if (!Object.keys(body).length) return;
+    this.busy.set(true);
+    this.api.updateCompetition(this.competitionId, body).subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.applyCompetition(updated);
+        void this.toast('Dates saved.', 'success');
+      },
+      error: async (err: unknown) => {
+        this.busy.set(false);
+        await this.toast(extractErrorMessage(err, 'Could not save those dates.'), 'danger');
+      },
+    });
   }
 
   setKpiPeriod(value: string): void {
@@ -3881,6 +3966,14 @@ export class CompetitionSetupPage implements OnInit {
   openErrorFix(fix: ErrorFix): void {
     this.setSection(fix.section);
     this.focusAnchor(fix.anchor);
+  }
+
+  sectionTitle(): string {
+    const current = this.section();
+    if (current === 'menu') return 'Overview';
+    if (current === 'danger') return 'Delete';
+    const row = [...this.requiredRows(), ...this.optionalRows()].find((item) => item.id === current);
+    return row?.label ?? 'Setup';
   }
 
   setSection(value: string | undefined): void {
@@ -5671,9 +5764,11 @@ export class CompetitionSetupPage implements OnInit {
   // --- Scoring --------------------------------------------------------------
 
   fieldValue(event: Event): string {
-    const detail = (event as CustomEvent<{ value?: string | null }>).detail;
-    if (detail && 'value' in detail) return String(detail.value ?? '');
-    const target = event.target as { value?: string } | null;
+    const detail = (event as CustomEvent<{ value?: string | null }> | null)?.detail;
+    if (detail && typeof detail === 'object' && 'value' in detail) {
+      return String(detail.value ?? '');
+    }
+    const target = event?.target as { value?: string } | null;
     return String(target?.value ?? '');
   }
 

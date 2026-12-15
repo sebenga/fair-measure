@@ -1812,9 +1812,17 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
           this.loadEntries();
           this.loadStandings(false);
         },
-        error: (err: unknown) => {
+        error: async (err: unknown) => {
           this.busy.set(false);
-          this.error.set(extractErrorMessage(err, 'Could not record that score.'));
+          const message = extractErrorMessage(err, 'Could not record that score.');
+          this.error.set(message);
+          const toast = await this.toasts.create({
+            message,
+            duration: 3200,
+            position: 'bottom',
+            color: 'danger',
+          });
+          await toast.present();
         },
       });
       return;
@@ -1864,6 +1872,24 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
         const criteria = this.criteriaLeague();
         const hits = result.milestones ?? [];
         if (hits.length) this.playMilestones(hits);
+        const awarded = Number(result.awarded ?? result.count ?? 0);
+        if (criteria && !result.pending && !hits.length && !Number.isFinite(awarded)) {
+          // Keep going — older responses may omit awarded.
+        } else if (criteria && !result.pending && !hits.length && awarded === 0) {
+          this.error.set(
+            'Nothing was added to the table. Check that the criterion counts toward the table.',
+          );
+          const warn = await this.toasts.create({
+            message: 'Nothing was added to the table.',
+            duration: 2800,
+            position: 'bottom',
+            color: 'warning',
+          });
+          await warn.present();
+          this.loadEntries();
+          this.loadStandings(false);
+          return;
+        }
         const toast = await this.toasts.create({
           message: hits.length
             ? this.milestoneMessage(hits)
@@ -1872,7 +1898,9 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
               : criteria
                 ? this.roundMode()
                   ? 'Round added to the table.'
-                  : 'Points added to the table.'
+                  : Number.isFinite(awarded) && awarded > 0
+                    ? `Added ${awarded} points to the table.`
+                    : 'Points added to the table.'
                 : 'Score recorded.',
           duration: hits.length ? 2800 : 1800,
           position: 'bottom',
@@ -1888,9 +1916,17 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
           }, delay);
         }
       },
-      error: (err: unknown) => {
+      error: async (err: unknown) => {
         this.busy.set(false);
-        this.error.set(extractErrorMessage(err, 'Could not record that score.'));
+        const message = extractErrorMessage(err, 'Could not record that score.');
+        this.error.set(message);
+        const toast = await this.toasts.create({
+          message,
+          duration: 3200,
+          position: 'bottom',
+          color: 'danger',
+        });
+        await toast.present();
       },
     });
   }

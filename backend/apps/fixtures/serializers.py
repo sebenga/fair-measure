@@ -708,6 +708,15 @@ class ScoreAssistSerializer(serializers.Serializer):
                 raise serializers.ValidationError("That scoring criterion belongs to another competition.")
             if attrs["quantity"] == 0:
                 raise serializers.ValidationError({"quantity": "Enter what was achieved."})
+            if not category.affects_score:
+                raise serializers.ValidationError(
+                    {
+                        "scoring_category": (
+                            f"“{category.name}” does not count toward the table. "
+                            "Turn on “Counts toward the table” in Setup, or pick another criterion."
+                        )
+                    }
+                )
             _enforce_max_points_per_award(competition, category, attrs["quantity"])
         elif kind == "criterion_round":
             settings = competition.settings_json or {}
@@ -731,6 +740,15 @@ class ScoreAssistSerializer(serializers.Serializer):
             if category.competition_id != competition.id:
                 raise serializers.ValidationError(
                     "That scoring criterion belongs to another competition."
+                )
+            if not category.affects_score:
+                raise serializers.ValidationError(
+                    {
+                        "scoring_category": (
+                            f"“{category.name}” does not count toward the table. "
+                            "Turn on “Counts toward the table” in Setup, or pick another criterion."
+                        )
+                    }
                 )
             if not attrs.get("note", "").strip():
                 raise serializers.ValidationError(

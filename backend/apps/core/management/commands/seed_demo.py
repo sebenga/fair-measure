@@ -196,10 +196,11 @@ class Command(BaseCommand):
         competition = Competition.objects.create(
             name=name,
             description=(
-                "Six teams. A win is 3 points, a draw is 1, a loss is 0. "
-                "Level on points, the table uses goal difference, then goals scored."
+                "Six teams. A try is 5, a conversion 2. "
+                "A league win is 4 points, a draw is 2. "
+                "Level on points, the table uses score difference, then score for."
             ),
-            sport="soccer",
+            sport="rugby union",
             format="league",
             status=Competition.Status.ACTIVE,
             owner=owner,
@@ -218,7 +219,7 @@ class Command(BaseCommand):
             ]
         )
 
-        apply_preset(competition, "soccer")
+        apply_preset(competition, "rugby_union")
         self.stdout.write(f"  created competition {competition.name}")
         return competition
 

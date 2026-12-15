@@ -65,8 +65,8 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
           </div>
 
           <div class="meta">
-            @if (competition().sport) {
-              <span>{{ competition().sport }}</span>
+            @if (sportLabel()) {
+              <span>{{ sportLabel() }}</span>
             }
             <span>{{ competition().participant_count }} entrants</span>
             <span>{{ formatLabel() }}</span>
@@ -778,6 +778,26 @@ export class CompetitionCardComponent {
       default:
         return 'warning';
     }
+  }
+
+  /** Prefer the preset's family label over the raw sport slug (e.g. rugby, not soccer). */
+  sportLabel(): string {
+    const competition = this.competition();
+    const settings = competition.settings_json ?? {};
+    for (const key of ['family_label', 'variant_label'] as const) {
+      const value = settings[key];
+      if (typeof value === 'string' && value.trim()) return value.trim();
+    }
+    const sport = (competition.sport || '').trim();
+    if (!sport) return '';
+    const mapped: Record<string, string> = {
+      soccer: 'Football (Soccer)',
+      football: 'Football (Soccer)',
+      'rugby union': 'Rugby union',
+      'rugby league': 'Rugby league',
+      rugby: 'Rugby',
+    };
+    return mapped[sport.toLowerCase()] ?? sport;
   }
 
   formatLabel(): string {

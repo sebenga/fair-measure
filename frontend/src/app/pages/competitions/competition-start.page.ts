@@ -511,6 +511,20 @@ function categoryKey(preset: Preset): string {
           @if (nameTouched() && !leagueName().trim()) {
             <p class="err" role="alert">A league name is required.</p>
           }
+          @if (needsBoardDetails()) {
+            <label class="find" for="league-description">
+              Description
+              <textarea
+                id="league-description"
+                rows="3"
+                maxlength="2000"
+                [ngModel]="leagueDescription()"
+                (ngModelChange)="leagueDescription.set($event)"
+                placeholder="What this board measures and who it is for"
+                [disabled]="saving()"
+              ></textarea>
+            </label>
+          }
         </section>
       }
 
@@ -527,6 +541,19 @@ function categoryKey(preset: Preset): string {
             [disabled]="saving()"
           />
         </label>
+        @if (needsBoardDetails()) {
+          <label class="date" for="ends-on">
+            Ends (optional)
+            <input
+              id="ends-on"
+              type="date"
+              [min]="startsOn() || today"
+              [ngModel]="endsOn()"
+              (ngModelChange)="endsOn.set($event)"
+              [disabled]="saving()"
+            />
+          </label>
+        }
         <p class="when">{{ whenLine() }}</p>
       </section>
 
@@ -580,8 +607,10 @@ export class CompetitionStartPage implements OnInit {
 
   readonly today = isoDay(new Date());
   readonly leagueName = signal('');
+  readonly leagueDescription = signal('');
   readonly nameTouched = signal(false);
   readonly startsOn = signal(nextSaturday());
+  readonly endsOn = signal('');
   /** Private = invite only; invitees accept from notifications. */
   readonly isPrivate = signal(false);
   readonly draft = signal<CompetitionDetail | null>(null);
@@ -693,8 +722,25 @@ export class CompetitionStartPage implements OnInit {
 
   readonly whenLine = computed(() => {
     const day = WEEKDAY[weekdayIndex(this.startsOn() || this.today)] ?? 'Saturday';
+    const end = this.endsOn().trim();
+    if (this.needsBoardDetails() && end) {
+      return `From ${this.startsOn()} to ${end}.`;
+    }
     return `Every ${day}.`;
   });
+
+  /** Custom measure / points boards need a description and optional end date. */
+  needsBoardDetails(): boolean {
+    const card = this.catalogue().find((item) => item.key === this.preset());
+    if (!card) return false;
+    if (card.key === 'custom' && this.customScoring() === 'measures') return true;
+    return (
+      card.table_mode === 'points' ||
+      card.contest_type === 'accumulation' ||
+      card.key === 'workplace_kpi' ||
+      card.key === 'kpi'
+    );
+  }
 
   constructor() {
     addIcons({
@@ -895,11 +941,13 @@ export class CompetitionStartPage implements OnInit {
     const starts = ensureFutureStart(this.startsOn());
     this.startsOn.set(starts);
 
+    const ends = this.endsOn().trim();
     const body = {
       ...this.payload(card),
       name,
+      description: this.leagueDescription().trim(),
       starts_on: starts,
-      ends_on: null,
+      ends_on: ends || null,
       match_weekdays: [],
       timezone: localTimezone(),
       is_private: this.isPrivate(),

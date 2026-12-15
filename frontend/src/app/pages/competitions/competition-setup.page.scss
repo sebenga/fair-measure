@@ -729,6 +729,11 @@ ion-content {
       flex: 1 1 140px;
       min-width: 0;
       font-size: 0.82rem;
+      white-space: normal;
+
+      &::part(label) {
+        white-space: normal;
+      }
     }
 
     ion-button {
@@ -927,7 +932,18 @@ ion-content {
   ion-checkbox {
     margin: 8px 0 0;
     font-size: 0.82rem;
+    white-space: normal;
+
+    &::part(label) {
+      white-space: normal;
+    }
   }
+}
+
+.section-heading {
+  margin: 8px 16px 4px;
+  font-size: 1.15rem;
+  font-weight: 700;
 }
 
 .empty-scores {
