@@ -89,6 +89,146 @@
     font: inherit;
     font-size: 0.85rem;
   }
+
+  &.compact {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    gap: 4px;
+
+    select,
+    input {
+      width: 100%;
+      min-width: 0;
+      padding: 4px;
+      font-size: 0.68rem;
+    }
+  }
+}
+
+.member-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px 6px;
+  margin: 0 12px 16px;
+}
+
+.member-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 2px;
+
+  &.waiting .member-avatar {
+    border-style: dashed;
+    color: var(--ion-color-medium);
+  }
+
+  &.out .member-avatar {
+    border-color: var(--ion-color-danger);
+    color: var(--ion-color-danger);
+  }
+}
+
+.member-avatar {
+  display: grid;
+  place-items: center;
+  width: 68%;
+  max-width: 44px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  padding: 0;
+  border: 1.5px solid var(--ion-color-step-150, #e4e6ea);
+  border-radius: 12px;
+  background: var(--ion-color-step-50, #f5f6f8);
+  color: var(--ion-color-primary);
+  font-size: clamp(0.55rem, 2vw, 0.72rem);
+  font-weight: 700;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
+.member-name {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.static {
+    cursor: default;
+  }
+
+  small {
+    display: block;
+    font-weight: 600;
+    color: var(--ion-color-medium);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.member-tile .availability {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 0.62rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.member-tile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.tile-action {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  margin: 0;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ion-color-primary);
+  font: inherit;
+  font-size: 0.6rem;
+  font-weight: 700;
+  cursor: pointer;
+
+  ion-icon {
+    font-size: 13px;
+    pointer-events: none;
+  }
+
+  &.danger {
+    color: var(--ion-color-danger);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+  }
 }
 
 .invite {

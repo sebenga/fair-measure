@@ -211,85 +211,89 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
               </p>
             </div>
           } @else {
-            <ion-list inset="true">
+            <div class="member-grid" role="list">
               @for (member of current.roster; track member.id) {
-                <ion-item
-                  [button]="!!member.user"
-                  [detail]="!!member.user"
-                  [routerLink]="member.user ? playerHref(member.user) : null"
+                <div
+                  class="member-tile"
+                  role="listitem"
+                  [class.waiting]="!!member.awaiting_acceptance"
+                  [class.out]="isOut(member)"
                 >
-                  <ion-label>
-                    <h2>{{ member.name }}</h2>
-                    <p>
-                      @if (member.awaiting_acceptance) {
-                        Waiting to accept ·
-                      }
-                      @if (playingNumbers().length && member.number !== null) {
-                        No. {{ member.number }} ·
-                      }
-                      @if (usesHandicap()) {
-                        Handicap {{ handicapLabel(member.handicap) }} ·
-                      }
-                      {{ member.user ? 'Open bio and league stats' : 'Member' }}
+                  @if (member.user) {
+                    <a class="member-avatar" [routerLink]="playerHref(member.user)">
+                      {{ initials(member.name) }}
+                    </a>
+                    <a class="member-name" [routerLink]="playerHref(member.user)">
+                      {{ member.name }}
+                      <small>{{ memberTileNote(member) }}</small>
+                    </a>
+                  } @else {
+                    <div class="member-avatar" aria-hidden="true">{{ initials(member.name) }}</div>
+                    <p class="member-name static">
+                      {{ member.name }}
+                      <small>{{ memberTileNote(member) }}</small>
                     </p>
-                    @if (statusOf(member); as status) {
-                      <p class="availability" [class.sus]="member.availability === 'suspended'">{{ status }}</p>
+                  }
+                  @if (statusOf(member); as status) {
+                    <p class="availability" [class.sus]="member.availability === 'suspended'">{{ status }}</p>
+                  }
+                  @if (canManage()) {
+                    <div class="member-tile-actions">
+                      <button
+                        type="button"
+                        class="tile-action"
+                        [class.danger]="isOut(member)"
+                        [disabled]="busy()"
+                        [attr.aria-label]="'Availability for ' + member.name"
+                        (click)="setAvailability(member)"
+                      >
+                        {{ availabilityShort(member) }}
+                      </button>
+                      <button
+                        type="button"
+                        class="tile-action danger"
+                        [disabled]="busy()"
+                        [attr.aria-label]="'Remove ' + member.name"
+                        (click)="removeMember(member.id, member.name)"
+                      >
+                        <ion-icon name="trash-outline" aria-hidden="true" />
+                      </button>
+                    </div>
+                    @if (playingNumbers().length || usesHandicap()) {
+                      <div class="playing compact">
+                        @if (playingNumbers().length) {
+                          <select
+                            [attr.aria-label]="'Playing number for ' + member.name"
+                            (change)="setPlaying(member.id, 'number', $event)"
+                          >
+                            <option value="" [selected]="member.number === null">No.</option>
+                            @for (value of playingNumbers(); track value) {
+                              <option [value]="value" [selected]="member.number === value">{{ value }}</option>
+                            }
+                          </select>
+                        }
+                        @if (usesHandicap()) {
+                          <input
+                            type="number"
+                            step="1"
+                            [min]="handicapRange().min"
+                            [max]="handicapRange().max"
+                            [value]="
+                              member.handicap === null || member.handicap === undefined
+                                ? ''
+                                : handicapLabel(member.handicap)
+                            "
+                            placeholder="Hcp"
+                            [attr.aria-label]="'Handicap for ' + member.name"
+                            (change)="setPlaying(member.id, 'handicap', $event)"
+                          />
+                        }
+                      </div>
                     }
-                  </ion-label>
-                  @if (canManage()) {
-                    <ion-button
-                      slot="end"
-                      size="small"
-                      fill="outline"
-                      [color]="isOut(member) ? 'danger' : 'medium'"
-                      [disabled]="busy()"
-                      [attr.aria-label]="'Availability for ' + member.name"
-                      (click)="$event.stopPropagation(); $event.preventDefault(); setAvailability(member)"
-                    >
-                      {{ availabilityLabel(member) }}
-                    </ion-button>
                   }
-                  @if (canManage() && (playingNumbers().length || usesHandicap())) {
-                    <span class="playing" slot="end" (click)="$event.stopPropagation(); $event.preventDefault()">
-                      @if (playingNumbers().length) {
-                        <select
-                          [attr.aria-label]="'Playing number for ' + member.name"
-                          (change)="setPlaying(member.id, 'number', $event)"
-                        >
-                          <option value="" [selected]="member.number === null">No.</option>
-                          @for (value of playingNumbers(); track value) {
-                            <option [value]="value" [selected]="member.number === value">{{ value }}</option>
-                          }
-                        </select>
-                      }
-                      @if (usesHandicap()) {
-                        <input
-                          type="number"
-                          step="1"
-                          [min]="handicapRange().min"
-                          [max]="handicapRange().max"
-                          [value]="member.handicap === null || member.handicap === undefined ? '' : handicapLabel(member.handicap)"
-                          placeholder="Hcp"
-                          [attr.aria-label]="'Handicap for ' + member.name"
-                          (change)="setPlaying(member.id, 'handicap', $event)"
-                        />
-                      }
-                    </span>
-                  }
-                  @if (canManage()) {
-                    <ion-button
-                      slot="end"
-                      fill="clear"
-                      color="danger"
-                      size="small"
-                      (click)="$event.stopPropagation(); $event.preventDefault(); removeMember(member.id, member.name)"
-                    >
-                      <ion-icon slot="icon-only" name="trash-outline" aria-label="Remove" />
-                    </ion-button>
-                  }
-                </ion-item>
+                </div>
               }
-            </ion-list>
+            </div>
           }
 
           @if (pendingPicks().length) {
@@ -641,6 +645,22 @@ export class TeamProfilePage implements OnInit {
 
   availabilityLabel(member: RosterMember): string {
     return AVAILABILITY_LABELS[member.availability ?? 'available'];
+  }
+
+  availabilityShort(member: RosterMember): string {
+    const key = member.availability ?? 'available';
+    if (key === 'injured') return 'Inj';
+    if (key === 'suspended') return 'Sus';
+    return 'OK';
+  }
+
+  memberTileNote(member: RosterMember): string {
+    const bits: string[] = [];
+    if (member.awaiting_acceptance) bits.push('Waiting');
+    if (this.playingNumbers().length && member.number !== null) bits.push(`No. ${member.number}`);
+    if (this.usesHandicap()) bits.push(`Hcp ${this.handicapLabel(member.handicap)}`);
+    if (!bits.length) bits.push(member.user ? 'On team' : 'Member');
+    return bits.join(' · ');
   }
 
   /** Mark a player available, injured or suspended; injured and suspended players miss team sheets. */
