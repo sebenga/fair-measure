@@ -13,6 +13,7 @@ import { IonIcon } from '@ionic/angular/standalone';
 import { catchError, forkJoin, interval, of } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
+import { leadsTheTable } from '../../core/grammar';
 import type { CompetitionDetail, Fixture, FixtureHighlight, Paginated, StandingsResponse } from '../../core/models';
 import { kidsHidesRanking } from '../../core/models';
 import { RealtimeService } from '../../core/realtime.service';
@@ -345,7 +346,7 @@ export class MatchCentreComponent implements OnInit {
     const top = this.leader();
     // A family board never names a child as leading the others.
     if (top && !kidsHidesRanking(this.competition())) {
-      items.push({ key: 'top', tag: 'TOP', text: `${top.name} lead the table on ${top.points} pts` });
+      items.push({ key: 'top', tag: 'TOP', text: leadsTheTable(top.name, top.points) });
     }
     for (const fixture of this.recent()) {
       items.push({ key: `ft-${fixture.id}`, tag: 'FT', text: this.scoreLine(fixture) });

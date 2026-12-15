@@ -487,6 +487,10 @@ type DashTile = {
               Sign out
             </ion-button>
 
+            <ion-button expand="block" fill="clear" color="danger" (click)="confirmDeleteAccount()">
+              Delete my account
+            </ion-button>
+
             <ion-note class="footnote">Member since {{ memberSince(user.date_joined) }}</ion-note>
           </section>
         </div>
@@ -755,6 +759,40 @@ export class ProfilePage implements OnInit {
           handler: () => {
             this.realtime.disconnect();
             this.auth.logout();
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async confirmDeleteAccount(): Promise<void> {
+    const alert = await this.alerts.create({
+      header: 'Delete your account?',
+      message:
+        'This anonymises your profile (POPIA), signs you out, and hides competitions you own. Type DELETE to confirm.',
+      inputs: [{ name: 'confirm', type: 'text', placeholder: 'DELETE' }],
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        {
+          text: 'Delete account',
+          role: 'destructive',
+          handler: (data) => {
+            if (String(data?.confirm || '') !== 'DELETE') {
+              void this.toast('Type DELETE to confirm.', 'danger');
+              return false;
+            }
+            this.api.deleteAccount().subscribe({
+              next: () => {
+                this.realtime.disconnect();
+                this.auth.logout();
+                void this.toast('Your account was closed.', 'success');
+              },
+              error: (err: unknown) => {
+                void this.toast(extractErrorMessage(err, 'Could not delete your account.'), 'danger');
+              },
+            });
+            return true;
           },
         },
       ],

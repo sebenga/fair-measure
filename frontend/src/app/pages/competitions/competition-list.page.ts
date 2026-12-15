@@ -10,6 +10,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import {
   ActionSheetController,
+  AlertController,
   IonBadge,
   IonButton,
   IonButtons,
@@ -246,6 +247,15 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
                 <ion-button size="small" fill="outline" type="button" (click)="restore(competition)">
                   Restore
                 </ion-button>
+                <ion-button
+                  size="small"
+                  fill="clear"
+                  color="danger"
+                  type="button"
+                  (click)="confirmPurge(competition)"
+                >
+                  Delete permanently
+                </ion-button>
               </div>
             }
           </div>
@@ -449,6 +459,7 @@ export class CompetitionListPage {
   readonly releases = inject(ReleasesService);
   private readonly router = inject(Router);
   private readonly sheets = inject(ActionSheetController);
+  private readonly alerts = inject(AlertController);
   private readonly toasts = inject(ToastController);
 
   readonly competitions = signal<Competition[]>([]);
@@ -588,6 +599,34 @@ export class CompetitionListPage {
       },
       error: (err: unknown) => {
         void this.toast(extractErrorMessage(err, 'Could not restore that competition.'), 'danger');
+      },
+    });
+  }
+
+  async confirmPurge(competition: Competition): Promise<void> {
+    const alert = await this.alerts.create({
+      header: `Delete ${competition.name} permanently?`,
+      message: 'Scores, fixtures and the feed are removed. This cannot be undone.',
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        {
+          text: 'Delete permanently',
+          role: 'destructive',
+          handler: () => this.purge(competition),
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  purge(competition: Competition): void {
+    this.api.purgeCompetition(competition.id).subscribe({
+      next: () => {
+        this.deleted.update((current) => current.filter((item) => item.id !== competition.id));
+        void this.toast(`${competition.name} was permanently deleted.`, 'success');
+      },
+      error: (err: unknown) => {
+        void this.toast(extractErrorMessage(err, 'Could not permanently delete that competition.'), 'danger');
       },
     });
   }

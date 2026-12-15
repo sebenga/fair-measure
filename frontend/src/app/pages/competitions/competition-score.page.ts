@@ -23,6 +23,7 @@ import type { CompetitionTab } from '../../core/competition-id.guard';
 
 import { ApiService } from '../../core/api.service';
 import { extractErrorMessage } from '../../core/error-message';
+import { formatPoints } from '../../core/grammar';
 import type {
   CompetitionDetail,
   PointsMilestoneHit,
@@ -364,10 +365,19 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                 <ion-item>
                   <div class="entry">
                     <strong>{{ entry.participant_name }} · {{ entry.criterion }}</strong>
-                    <p>{{ trim(entry.awarded) }} pts from {{ trim(entry.quantity) }}</p>
-                    @if (entry.note) {
-                      <p>{{ entry.note }}</p>
-                    }
+                    <p>
+                      @if (isScrabbleWordsBoard()) {
+                        {{ formatPointsLabel(entry.awarded) }}
+                        @if (entry.note) {
+                          · {{ entry.note }}
+                        }
+                      } @else {
+                        {{ formatPointsLabel(entry.awarded) }} from {{ trim(entry.quantity) }}
+                        @if (entry.note) {
+                          · {{ entry.note }}
+                        }
+                      }
+                    </p>
                   </div>
                   <ion-button
                     slot="end"
@@ -682,10 +692,19 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
               <ion-item>
                 <div class="entry">
                   <strong>{{ entry.participant_name }} · {{ entry.criterion }}</strong>
-                  <p>{{ trim(entry.awarded) }} pts from {{ trim(entry.quantity) }}</p>
-                  @if (entry.note) {
-                    <p>{{ entry.note }}</p>
-                  }
+                  <p>
+                    @if (isScrabbleWordsBoard()) {
+                      {{ formatPointsLabel(entry.awarded) }}
+                      @if (entry.note) {
+                        · {{ entry.note }}
+                      }
+                    } @else {
+                      {{ formatPointsLabel(entry.awarded) }} from {{ trim(entry.quantity) }}
+                      @if (entry.note) {
+                        · {{ entry.note }}
+                      }
+                    }
+                  </p>
                   @if (entry.description) {
                     <p class="quiet">{{ entry.description }}</p>
                   }
@@ -1248,6 +1267,10 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   isScrabbleWordsBoard(): boolean {
     const preset = String(this.competition()?.settings_json?.['preset'] ?? '');
     return preset === 'scrabble' || preset === 'scrabble_words';
+  }
+
+  formatPointsLabel(count: number | string | null | undefined): string {
+    return formatPoints(count);
   }
 
   scrabbleDictionary(): string {

@@ -3,6 +3,7 @@ from rest_framework_simplejwt.views import TokenVerifyView
 
 from .views import (
     ChangePasswordView,
+    DeleteAccountView,
     GoogleLoginView,
     IdentityDocumentDetailView,
     IdentityDocumentFileView,
@@ -27,6 +28,7 @@ urlpatterns = [
     path("refresh", SafeTokenRefreshView.as_view(), name="token-refresh"),
     path("verify", TokenVerifyView.as_view(), name="token-verify"),
     path("me", MeView.as_view(), name="me"),
+    path("me/delete", DeleteAccountView.as_view(), name="delete-account"),
     path("me/documents", IdentityDocumentListView.as_view(), name="my-documents"),
     path("me/documents/<uuid:pk>", IdentityDocumentDetailView.as_view(), name="my-document"),
     path(

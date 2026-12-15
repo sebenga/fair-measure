@@ -283,6 +283,38 @@ def test_owner_can_delete_a_competition(api):
     row.refresh_from_db()
     assert row.deleted_at is None
 
+    # Soft-delete again, then permanently purge from the Deleted list.
+    assert api.delete(f"/api/v1/competitions/{competition_id}").status_code == 204
+    purged = api.post(f"/api/v1/competitions/{competition_id}/purge")
+    assert purged.status_code == 204
+    assert not Competition.objects.filter(pk=competition_id).exists()
+
+
+def test_user_can_delete_own_account(api):
+    me = api.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    user_id = me.data["id"]
+
+    refused = api.post("/api/v1/auth/me/delete", {"confirm": "no"}, format="json")
+    assert refused.status_code == 400
+
+    closed = api.post("/api/v1/auth/me/delete", {"confirm": "DELETE"}, format="json")
+    assert closed.status_code == 200
+    assert closed.data["deleted"] is True
+
+    from django.contrib.auth import get_user_model
+
+    user = get_user_model().objects.get(pk=user_id)
+    assert user.is_active is False
+    assert user.email.startswith("deleted+")
+    assert user.display_name == "Deleted account"
+    assert not user.has_usable_password()
+    me_after = api.get("/api/v1/auth/me")
+    # Token may still resolve briefly; the profile itself is anonymised.
+    if me_after.status_code == 200:
+        assert me_after.data["display_name"] == "Deleted account"
+        assert str(me_after.data["email"]).startswith("deleted+")
+
 
 def test_owner_can_delete_a_league_that_already_has_points(api):
     from apps.competitions.models import Participant

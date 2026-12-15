@@ -193,7 +193,7 @@ class CompetitionViewSet(viewsets.ModelViewSet):
         def counted(queryset: QuerySet[Competition]) -> QuerySet[Competition]:
             return queryset.annotate(participant_count=Coalesce(Subquery(entrants), 0))
         user = self.request.user
-        if self.action == "restore":
+        if self.action in {"restore", "purge"}:
             if not user or not user.is_authenticated:
                 return Competition.objects.none()
             return counted(Competition.objects.filter(owner=user, deleted_at__isnull=False))
@@ -304,6 +304,27 @@ class CompetitionViewSet(viewsets.ModelViewSet):
         return Response(
             CompetitionListSerializer(competition, context=self.get_serializer_context()).data
         )
+
+    @extend_schema(
+        tags=["Competitions"],
+        summary="Permanently delete a soft-deleted competition you own",
+        responses={204: None},
+    )
+    @action(detail=True, methods=["post"], url_path="purge")
+    def purge(self, request: Request, pk: str | None = None) -> Response:
+        """Owner-only hard delete for competitions already in the Deleted list."""
+
+        competition = self.get_object()
+        if competition.owner_id != request.user.id:
+            raise PermissionDenied("Only the owner can permanently delete a competition.")
+        if not competition.is_deleted:
+            raise ValidationError(
+                {"detail": "Hide the competition first, then delete it permanently from Deleted."}
+            )
+        from .reset import purge_competition
+
+        purge_competition(competition, by=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(
         tags=["Competitions"],

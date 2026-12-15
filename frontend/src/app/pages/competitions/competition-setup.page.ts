@@ -972,14 +972,22 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
               </p>
             }
             <p class="hint">
-              @if (scoringLocked()) {
+              @if (scoringLocked() && isScrabbleWordsBoard()) {
+                Word play adds each submitted word’s tile score (blanks, DL/TL, DW/TW,
+                and bingo +50). At the end, leftover tiles are subtracted and the player
+                who goes out gains everyone else’s leftovers. Pass, exchange and lost
+                challenge record a 0-point turn so the history stays complete.
+              } @else if (scoringLocked()) {
                 This competition uses an official preset. Scoring categories and
                 league points are fixed.
-              } @else if (pointsTable()) {
+              } @else if (isKpi()) {
                 Each KPI is something people can achieve. Logging a result adds
                 what they achieved, multiplied by the per-unit value. Leave that
                 at 1 to accumulate the number itself. Add your own custom measures
                 any time with the form below.
+              } @else if (pointsTable()) {
+                Each measure adds to the table when you log what was achieved, multiplied
+                by the per-unit value. Leave that at 1 to accumulate the number itself.
               } @else {
                 Each type has a name, what it means, and how many points it is
                 worth. A rugby try is 5, a missed chore might be −1. Turn off
@@ -2211,113 +2219,119 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
               }
             </div>
 
-            <fm-commercial-note />
+            @if (!pointsTable()) {
+              <fm-commercial-note />
 
-            <h3 class="fm-section-title">Game time</h3>
-            <p class="hint">
-              Every game needs a time limit and a referee before kickoff. Prescribed time is split into two
-              halves; a half must end after it overruns by 10% of the prescribed time. Overtime is optional:
-              set it to 0 or remove it. Saving applies to every game that has not started; an admin can still
-              change one game on its match page.
-            </p>
-            <form class="add-row" (submit)="saveTimeLimits($event)">
-              <ion-input
-                type="number"
-                inputmode="numeric"
-                min="1"
-                required
-                label="Time limit (required)"
-                labelPlacement="stacked"
-                [(ngModel)]="timeLimit"
-                name="timeLimit"
-                placeholder="Minutes"
-              />
-              <ion-input
-                type="number"
-                inputmode="numeric"
-                min="0"
-                label="Overtime"
-                labelPlacement="stacked"
-                [(ngModel)]="overtimeLimit"
-                name="overtime"
-                placeholder="0 for none"
-              />
-              <ion-button type="submit" size="small" [disabled]="busy() || !canManage() || !timeLimit">
-                Save
-              </ion-button>
-              @if (canManage() && overtimeLimit && overtimeLimit !== '0') {
-                <ion-button
-                  type="button"
-                  size="small"
-                  fill="outline"
-                  [disabled]="busy()"
-                  (click)="removeOvertime()"
-                >
-                  Remove overtime
+              <h3 class="fm-section-title">Game time</h3>
+              <p class="hint">
+                Every game needs a time limit and a referee before kickoff. Prescribed time is split into two
+                halves; a half must end after it overruns by 10% of the prescribed time. Overtime is optional:
+                set it to 0 or remove it. Saving applies to every game that has not started; an admin can still
+                change one game on its match page.
+              </p>
+              <form class="add-row" (submit)="saveTimeLimits($event)">
+                <ion-input
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  required
+                  label="Time limit (required)"
+                  labelPlacement="stacked"
+                  [(ngModel)]="timeLimit"
+                  name="timeLimit"
+                  placeholder="Minutes"
+                />
+                <ion-input
+                  type="number"
+                  inputmode="numeric"
+                  min="0"
+                  label="Overtime"
+                  labelPlacement="stacked"
+                  [(ngModel)]="overtimeLimit"
+                  name="overtime"
+                  placeholder="0 for none"
+                />
+                <ion-button type="submit" size="small" [disabled]="busy() || !canManage() || !timeLimit">
+                  Save
                 </ion-button>
-              }
-            </form>
+                @if (canManage() && overtimeLimit && overtimeLimit !== '0') {
+                  <ion-button
+                    type="button"
+                    size="small"
+                    fill="outline"
+                    [disabled]="busy()"
+                    (click)="removeOvertime()"
+                  >
+                    Remove overtime
+                  </ion-button>
+                }
+              </form>
 
-            <h3 class="fm-section-title">Stewards, judges and ground jury</h3>
-            <p class="hint">
-              @if (officialsRequired()) {
-                This competition's results are official: only these people can confirm or amend a result,
-                disqualify an entrant or record a vet elimination. Every change is logged with a reason.
-              } @else {
-                Officials can confirm and amend results, and record eliminations. Every change is logged.
-              }
-            </p>
-            <ion-list inset="true">
-              @for (official of officials(); track official.id) {
-                <ion-item>
-                  <ion-label>
-                    <h2>{{ official.name }}</h2>
-                    <p>{{ official.title_label }}</p>
-                  </ion-label>
-                  @if (canManage()) {
-                    <ion-button slot="end" fill="clear" size="small" [disabled]="busy()" (click)="removeOfficial(official.id)">
-                      Remove
-                    </ion-button>
-                  }
-                </ion-item>
-              } @empty {
-                <ion-item><ion-label><p>No officials appointed yet.</p></ion-label></ion-item>
-              }
-            </ion-list>
-            @if (canManage()) {
-              <div class="add-row">
-                <label class="combo-field">
-                  Role
-                  <select [value]="officialTitle()" (change)="officialTitle.set($any($event.target).value)">
-                    @for (title of officialTitles(); track title.key) {
-                      <option [value]="title.key" [selected]="title.key === officialTitle()">{{ title.label }}</option>
-                    }
-                  </select>
-                </label>
-              </div>
-              <ion-searchbar
-                placeholder="Search profiles to appoint"
-                [debounce]="150"
-                (ionInput)="stewardQuery.set($any($event.detail.value) ?? '')"
-              />
-              <ion-list class="profiles" lines="none">
-                @for (profile of stewardChoices(); track profile.id) {
+              <h3 class="fm-section-title">Stewards, judges and ground jury</h3>
+              <p class="hint">
+                @if (officialsRequired()) {
+                  This competition's results are official: only these people can confirm or amend a result,
+                  disqualify an entrant or record a vet elimination. Every change is logged with a reason.
+                } @else {
+                  Officials can confirm and amend results, and record eliminations. Every change is logged.
+                }
+              </p>
+              <ion-list inset="true">
+                @for (official of officials(); track official.id) {
                   <ion-item>
                     <ion-label>
-                      <h2>{{ profile.display_name || profile.email }}</h2>
-                      <p>{{ profile.email }}</p>
+                      <h2>{{ official.name }}</h2>
+                      <p>{{ official.title_label }}</p>
                     </ion-label>
-                    <ion-button slot="end" size="small" [disabled]="busy()" (click)="appointOfficial(profile)">
-                      Appoint
-                    </ion-button>
+                    @if (canManage()) {
+                      <ion-button slot="end" fill="clear" size="small" [disabled]="busy()" (click)="removeOfficial(official.id)">
+                        Remove
+                      </ion-button>
+                    }
                   </ion-item>
+                } @empty {
+                  <ion-item><ion-label><p>No officials appointed yet.</p></ion-label></ion-item>
                 }
               </ion-list>
+              @if (canManage()) {
+                <div class="add-row">
+                  <label class="combo-field">
+                    Role
+                    <select [value]="officialTitle()" (change)="officialTitle.set($any($event.target).value)">
+                      @for (title of officialTitles(); track title.key) {
+                        <option [value]="title.key" [selected]="title.key === officialTitle()">{{ title.label }}</option>
+                      }
+                    </select>
+                  </label>
+                </div>
+                <ion-searchbar
+                  placeholder="Search profiles to appoint"
+                  [debounce]="150"
+                  (ionInput)="stewardQuery.set($any($event.detail.value) ?? '')"
+                />
+                <ion-list class="profiles" lines="none">
+                  @for (profile of stewardChoices(); track profile.id) {
+                    <ion-item>
+                      <ion-label>
+                        <h2>{{ profile.display_name || profile.email }}</h2>
+                        <p>{{ profile.email }}</p>
+                      </ion-label>
+                      <ion-button slot="end" size="small" [disabled]="busy()" (click)="appointOfficial(profile)">
+                        Appoint
+                      </ion-button>
+                    </ion-item>
+                  }
+                </ion-list>
+              }
             }
 
             <h3 class="fm-section-title">Admins</h3>
             <p class="hint">
-              The creator and admins choose who else can run this competition. Referees are chosen on each game and score only that game.
+              @if (pointsTable()) {
+                The creator and admins choose who else can run this competition and add points.
+              } @else {
+                The creator and admins choose who else can run this competition. Referees are chosen on each game and score only that game.
+              }
             </p>
             <ion-list inset="true">
               @for (membership of admins(); track membership.id) {
@@ -3964,6 +3978,16 @@ export class CompetitionSetupPage implements OnInit {
   }
 
   private officialsCheck(): SetupCheck {
+    if (this.pointsTable()) {
+      return {
+        id: 'officials',
+        label: 'Visibility',
+        description: 'Public or private, landing page, and who can administer this board.',
+        status: this.competition()?.is_private ? 'Private' : 'Public',
+        done: true,
+        icon: 'ribbon-outline',
+      };
+    }
     const count = this.officials().length;
     return {
       id: 'officials',
@@ -4451,10 +4475,12 @@ export class CompetitionSetupPage implements OnInit {
     return this.participants().filter((participant) => !this.isDemo(participant)).length;
   }
 
-  /** Demo tools stay while empty/demo; once two real entrants exist they disappear. */
+  /**
+   * Demo tools only once the competition is (or is becoming) a demo. Avoid flashing
+   * “Generate a demo / A demo has to start empty” on a normal board while entrants load.
+   */
   showDemoTools(): boolean {
-    if (this.demoActive()) return true;
-    return this.realEntrantCount() < 2;
+    return this.demoActive() || this.competition()?.is_demo === true;
   }
 
   sampleNoun(): string {

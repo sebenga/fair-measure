@@ -43,8 +43,7 @@ interface DraftWord {
 
 /**
  * Solo Scrabble word challenge: enter a word, mark blanks / DL / TL / DW / TW,
- * validate against CSW or TWL, and add the total to the league table.
- * No bingo bonus.
+ * bingo (+50), pass / exchange / lost challenge, and add the total to the table.
  */
 @Component({
   selector: 'fm-scrabble-words-scorer',
@@ -167,10 +166,31 @@ interface DraftWord {
         <button type="button" class="add-word" (click)="addWord()" [disabled]="busy() !== null">
           Add another word
         </button>
+        <div class="bingo-block">
+          <label class="bingo">
+            <input
+              type="checkbox"
+              [checked]="bingo()"
+              [disabled]="busy() !== null"
+              (change)="setBingo($any($event.target).checked)"
+            />
+            Bingo (+50)
+            @if (autoBingo() && !overrodeBingo()) {
+              <em>· auto (7 tiles)</em>
+            }
+          </label>
+          <p class="bingo-hint">
+            Bingo means you used all 7 tiles from your rack on this turn. That earns a 50-point bonus
+            on top of the word score. Turn it on when every tile played came from a full rack.
+          </p>
+        </div>
       }
 
       <p class="total" aria-live="polite">
         Total: <strong>{{ displayTotal() }}</strong>
+        @if (bingo() && hasWords()) {
+          <em class="bingo-tag">+50 bingo</em>
+        }
         @if (dictStatus() === 'checking') {
           <small class="dict-status">Checking dictionary…</small>
         } @else if (dictStatus() === 'valid') {
@@ -187,7 +207,7 @@ interface DraftWord {
           <ion-button
             expand="block"
             color="primary"
-            (click)="submit()"
+            (click)="submit('play')"
             [disabled]="!canAdd()"
           >
             @if (busy() === 'submit') {
@@ -198,6 +218,22 @@ interface DraftWord {
               Add {{ displayTotal() }} to table
             }
           </ion-button>
+          <div class="turn-types">
+            <ion-button expand="block" fill="outline" (click)="submit('pass')" [disabled]="!canZeroTurn()">
+              Pass
+            </ion-button>
+            <ion-button expand="block" fill="outline" (click)="submit('exchange')" [disabled]="!canZeroTurn()">
+              Exchange
+            </ion-button>
+            <ion-button
+              expand="block"
+              fill="outline"
+              (click)="submit('challenge_lost')"
+              [disabled]="!canZeroTurn()"
+            >
+              Lost challenge
+            </ion-button>
+          </div>
         </div>
       } @else {
         <p class="ended-note" role="status">
@@ -536,6 +572,44 @@ interface DraftWord {
     .end-summary span {
       color: var(--ion-color-medium);
     }
+    .bingo-block {
+      display: grid;
+      gap: 4px;
+    }
+    .bingo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .bingo em {
+      font-style: normal;
+      font-weight: 600;
+      color: var(--ion-color-medium);
+    }
+    .bingo-hint {
+      margin: 0;
+      font-size: 0.82rem;
+      font-weight: 500;
+      line-height: 1.4;
+      color: var(--ion-color-medium);
+    }
+    .bingo-tag {
+      margin-left: 8px;
+      font-style: normal;
+      font-weight: 700;
+      color: var(--ion-color-primary);
+    }
+    .turn-types {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .turn-types ion-button {
+      margin: 0;
+    }
   `,
 })
 export class ScrabbleWordsScorerComponent {
@@ -550,6 +624,7 @@ export class ScrabbleWordsScorerComponent {
 
   readonly words = signal<DraftWord[]>([emptyWord()]);
   readonly participantId = signal('');
+  readonly bingo = signal(false);
   readonly busy = signal<'submit' | 'end' | 'clear' | null>(null);
   readonly serverError = signal<string | null>(null);
   readonly endgame = signal<ScrabbleWordsEndgame | null>(null);
@@ -560,9 +635,11 @@ export class ScrabbleWordsScorerComponent {
 
   private checkTimer: ReturnType<typeof setTimeout> | null = null;
   private checkSeq = 0;
+  private overrode = false;
 
   readonly hasWords = computed(() => this.words().some((word) => word.text.trim().length > 0));
-  readonly localPreview = computed(() => previewDraft(this.words(), ENGLISH_VALUES));
+  readonly autoBingo = computed(() => uniqueNewTiles(this.words()) >= 7);
+  readonly localPreview = computed(() => previewDraft(this.words(), ENGLISH_VALUES, this.bingo()));
   readonly displayTotal = computed(() => this.serverTotal() ?? this.localPreview().total);
   readonly canAdd = computed(
     () =>
@@ -571,6 +648,9 @@ export class ScrabbleWordsScorerComponent {
       this.hasWords() &&
       !this.busy() &&
       !this.ended(),
+  );
+  readonly canZeroTurn = computed(
+    () => !!this.participantId() && !this.busy() && !this.ended(),
   );
   readonly ended = computed(() => !!this.endgame());
   readonly wentOutName = computed(() => {
@@ -645,7 +725,25 @@ export class ScrabbleWordsScorerComponent {
         return { ...word, text: clean, tiles };
       }),
     );
+    this.syncBingo();
     this.scheduleDictionaryCheck();
+  }
+
+  overrodeBingo(): boolean {
+    return this.overrode;
+  }
+
+  setBingo(on: boolean): void {
+    this.overrode = true;
+    this.bingo.set(on);
+    if (this.dictStatus() === 'valid') {
+      this.scheduleDictionaryCheck({ scoreOnly: true });
+    }
+  }
+
+  private syncBingo(): void {
+    if (this.overrode) return;
+    this.bingo.set(this.autoBingo());
   }
 
   setLetterMult(wordKey: string, tileId: string, mult: number): void {
@@ -687,6 +785,7 @@ export class ScrabbleWordsScorerComponent {
   addWord(): void {
     if (this.ended()) return;
     this.words.update((words) => [...words, emptyWord()]);
+    this.syncBingo();
   }
 
   removeWord(key: string): void {
@@ -694,6 +793,7 @@ export class ScrabbleWordsScorerComponent {
       const next = words.filter((word) => word.key !== key);
       return next.length ? next : [emptyWord()];
     });
+    this.syncBingo();
     this.scheduleDictionaryCheck();
   }
 
@@ -724,12 +824,15 @@ export class ScrabbleWordsScorerComponent {
     if (this.ended() || !this.hasWords()) return;
     const seq = ++this.checkSeq;
     if (!options?.keepValid) this.dictStatus.set('checking');
-    this.api.previewScrabbleWords(this.competitionId(), this.payload()).subscribe({
+    this.api.previewScrabbleWords(this.competitionId(), this.payload('play')).subscribe({
       next: (preview) => {
         if (seq !== this.checkSeq) return;
         this.dictStatus.set('valid');
         this.serverError.set(null);
         this.serverTotal.set(preview.total);
+        if (typeof preview.bingo === 'boolean' && !this.overrode) {
+          this.bingo.set(preview.bingo);
+        }
       },
       error: (err: unknown) => {
         if (seq !== this.checkSeq) return;
@@ -740,20 +843,35 @@ export class ScrabbleWordsScorerComponent {
     });
   }
 
-  submit(): void {
-    if (!this.canAdd()) return;
+  submit(type: 'play' | 'pass' | 'exchange' | 'challenge_lost' = 'play'): void {
+    if (type === 'play') {
+      if (!this.canAdd()) return;
+    } else if (!this.canZeroTurn()) {
+      return;
+    }
     this.busy.set('submit');
     this.serverError.set(null);
-    this.api.submitScrabbleWords(this.competitionId(), this.payload()).subscribe({
+    this.api.submitScrabbleWords(this.competitionId(), this.payload(type)).subscribe({
       next: async (result) => {
         this.busy.set(null);
         this.words.set([emptyWord()]);
+        this.bingo.set(false);
+        this.overrode = false;
         this.dictStatus.set('idle');
         this.serverTotal.set(null);
         this.serverError.set(null);
         this.recorded.emit();
+        const awarded = Number(result.awarded);
+        const label =
+          type === 'pass'
+            ? 'Pass recorded (0 points).'
+            : type === 'exchange'
+              ? 'Exchange recorded (0 points).'
+              : type === 'challenge_lost'
+                ? 'Lost challenge recorded (0 points).'
+                : `Added ${Number.isFinite(awarded) && awarded === 1 ? '1 point' : `${result.awarded} points`} to the table.`;
         const toast = await this.toasts.create({
-          message: `Added ${result.awarded} points to the table.`,
+          message: label,
           duration: 2400,
           color: 'success',
         });
@@ -761,8 +879,8 @@ export class ScrabbleWordsScorerComponent {
       },
       error: (err: unknown) => {
         this.busy.set(null);
-        this.dictStatus.set('invalid');
-        this.serverError.set(extractErrorMessage(err, 'Could not add that word.'));
+        if (type === 'play') this.dictStatus.set('invalid');
+        this.serverError.set(extractErrorMessage(err, 'Could not record that turn.'));
       },
     });
   }
@@ -833,11 +951,19 @@ export class ScrabbleWordsScorerComponent {
     this.stalemate.set(!!endgame.stalemate);
   }
 
-  private payload(): Record<string, unknown> {
+  private payload(type: 'play' | 'pass' | 'exchange' | 'challenge_lost' = 'play'): Record<string, unknown> {
+    if (type !== 'play') {
+      return {
+        type,
+        participant: this.participantId(),
+        bingo: false,
+        words: [],
+      };
+    }
     return {
       type: 'play',
       participant: this.participantId(),
-      bingo: false,
+      bingo: this.bingo(),
       words: this.words()
         .filter((word) => word.text)
         .map((word) => ({
@@ -878,7 +1004,17 @@ function wordMult(word: DraftWord): number {
   return 1;
 }
 
-function previewDraft(words: DraftWord[], values: Record<string, number>) {
+function uniqueNewTiles(words: DraftWord[]): number {
+  const seen = new Set<string>();
+  for (const word of words) {
+    for (const tile of word.tiles) {
+      if (tile.new) seen.add(tile.id || `${tile.letter}-${seen.size}`);
+    }
+  }
+  return seen.size;
+}
+
+function previewDraft(words: DraftWord[], values: Record<string, number>, bingo: boolean) {
   const rows = words
     .filter((word) => word.text)
     .map((word) => {
@@ -890,6 +1026,7 @@ function previewDraft(words: DraftWord[], values: Record<string, number>) {
       }
       return { total: letterSum * wordMult(word) };
     });
-  const total = rows.reduce((sum, row) => sum + row.total, 0);
-  return { total };
+  let total = rows.reduce((sum, row) => sum + row.total, 0);
+  if (bingo) total += 50;
+  return { total, bingo };
 }

@@ -30,6 +30,35 @@ from apps.standings.services import refresh_standings
 ENDGAME_CODES = ("unplayed", "tiles-out")
 
 
+def _reverse_challenged_turn(*, competition: Competition, request_data: dict, challenger) -> str | None:
+    """Optionally remove the challenged turn's points after a lost challenge.
+
+    Pass ``reverse_event`` (score-assist / ScoreEvent id) to delete that award.
+    """
+
+    event_id = request_data.get("reverse_event") or request_data.get("challenged_event")
+    if not event_id:
+        return None
+    event = (
+        ScoreEvent.objects.filter(
+            id=event_id,
+            fixture__competition=competition,
+            scoring_category__code="turn",
+        )
+        .select_related("fixture")
+        .first()
+    )
+    if event is None:
+        raise ValidationError({"reverse_event": "That turn was not found on this board."})
+    fixture = event.fixture
+    event.delete()
+    # One criterion award = one synthetic fixture; drop it so the table stays clean.
+    if fixture is not None and not fixture.events.exists():
+        fixture.delete()
+    refresh_standings(competition)
+    return str(event_id)
+
+
 def _competition(request: Request, competition_pk) -> Competition:
     competition = get_object_or_404(visible_competitions(request.user), pk=competition_pk)
     settings = competition.settings_json or {}
@@ -56,11 +85,22 @@ def _game_ended(competition: Competition) -> bool:
 def _preview_payload(competition: Competition, move: dict) -> dict:
     tile_set = _tile_set(competition)
     lexicon = lexicon_for_competition(competition)
-    # League word challenge: no bingo; one play may include the main word plus
-    # cross words, so allow more newly placed tiles than a single 7-tile rack.
-    cleaned = validate_move(move, tile_set=tile_set, max_new_tiles=30, allow_bingo=False)
-    if cleaned["type"] != "play":
-        raise ValidationError({"type": "Submit a word play."})
+    # League word challenge may include the main word plus cross words, so allow
+    # more newly placed tiles than a single 7-tile rack. Bingo (+50) still applies
+    # when seven new tiles are used on the turn (or when the scorer toggles it).
+    cleaned = validate_move(move, tile_set=tile_set, max_new_tiles=30, allow_bingo=True)
+    kind = cleaned["type"]
+    if kind in {"pass", "exchange", "challenge_lost"}:
+        preview = preview_move(
+            cleaned,
+            tile_set,
+            max_new_tiles=30,
+            allow_bingo=True,
+        )
+        preview["dictionary"] = lexicon
+        return preview
+    if kind != "play":
+        raise ValidationError({"type": "Use play, pass, exchange or challenge_lost."})
     texts = [word["text"] for word in cleaned["words"]]
     if not texts:
         raise ValidationError({"words": "Enter at least one word."})
@@ -69,7 +109,7 @@ def _preview_payload(competition: Competition, move: dict) -> dict:
         cleaned,
         tile_set,
         max_new_tiles=30,
-        allow_bingo=False,
+        allow_bingo=True,
     )
     preview["dictionary"] = lexicon
     return preview
@@ -149,10 +189,30 @@ class ScrabbleWordsPlayView(APIView):
         if category is None:
             raise ValidationError({"scoring": "This board is missing the word-play scoring category."})
 
-        words = preview.get("words") or []
-        main = words[0]["text"] if words else "WORD"
-        note_parts = [row.get("breakdown") or row.get("text") for row in words]
-        note = f"{main}: " + "; ".join(str(part) for part in note_parts if part)
+        kind = preview.get("type") or "play"
+        reversed_id = None
+        if kind == "challenge_lost":
+            reversed_id = _reverse_challenged_turn(
+                competition=competition,
+                request_data=request.data,
+                challenger=request.user,
+            )
+
+        if kind == "pass":
+            note = "Pass"
+        elif kind == "exchange":
+            note = "Exchange"
+        elif kind == "challenge_lost":
+            note = "Lost challenge"
+            if reversed_id:
+                note = f"Lost challenge · reversed turn {reversed_id}"
+        else:
+            words = preview.get("words") or []
+            main = words[0]["text"] if words else "WORD"
+            note_parts = [row.get("breakdown") or row.get("text") for row in words]
+            note = f"{main}: " + "; ".join(str(part) for part in note_parts if part)
+            if preview.get("bingo"):
+                note = f"{note} · Bingo (+50)"
 
         event = award_criterion(
             competition=competition,
@@ -174,6 +234,7 @@ class ScrabbleWordsPlayView(APIView):
                 "note": event.note,
                 "preview": preview,
                 "participant_id": str(participant.id),
+                "reversed_event_id": reversed_id,
             },
             status=status.HTTP_201_CREATED,
         )

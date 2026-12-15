@@ -483,8 +483,8 @@ function categoryKey(preset: Preset): string {
             </div>
           </div>
         }
-        @if (draft()) {
-          <p class="saved">Saved. You can leave and find it under Create competitions.</p>
+        @if (focused()) {
+          <p class="saved">Press Create draft when the name is ready. Nothing is saved until then.</p>
         }
       </section>
 
@@ -595,7 +595,7 @@ export class CompetitionStartPage implements OnInit {
   readonly focused = signal(false);
   readonly activeCategory = signal('custom');
   readonly canFinish = computed(
-    () => !!this.draft() && !this.saving() && !!this.leagueName().trim(),
+    () => !!this.preset() && !this.saving() && !!this.leagueName().trim(),
   );
 
   /** Custom only: measures, votes, or match results. */
@@ -830,13 +830,19 @@ export class CompetitionStartPage implements OnInit {
     this.matchStructure.set('league');
     this.nameTouched.set(false);
     this.activeCategory.set(categoryKey(card));
+    this.preset.set(card.key);
+    this.focused.set(true);
+    this.error.set(null);
+    // Do not create a server draft on preset tap — only when "Create draft" is pressed.
     const scrollTo =
       card.key === 'custom'
         ? 'custom-scoring'
         : needsMatchStructure(card, this.customScoring())
           ? 'match-structure'
           : 'league-name';
-    this.recreateDraft(card, { scrollTo });
+    queueMicrotask(() =>
+      document.getElementById(scrollTo)?.scrollIntoView({ block: 'start' }),
+    );
   }
 
   setCustomScoring(mode: CustomScoring): void {
@@ -845,11 +851,11 @@ export class CompetitionStartPage implements OnInit {
     this.customScoring.set(mode);
     if (mode === 'votes' || mode === 'matches') this.customAccumulate.set('one');
     if (mode === 'matches') this.matchStructure.set('league');
-    const card = this.catalogue().find((item) => item.key === 'custom');
-    if (!card) return;
-    this.recreateDraft(card, {
-      scrollTo: mode === 'matches' ? 'match-structure' : 'custom-scoring',
-    });
+    queueMicrotask(() =>
+      document
+        .getElementById(mode === 'matches' ? 'match-structure' : 'custom-scoring')
+        ?.scrollIntoView({ block: 'start' }),
+    );
   }
 
   setCustomAccumulate(mode: CustomAccumulate): void {
@@ -857,9 +863,6 @@ export class CompetitionStartPage implements OnInit {
     if (this.customScoring() !== 'measures') return;
     if (this.customAccumulate() === mode) return;
     this.customAccumulate.set(mode);
-    const card = this.catalogue().find((item) => item.key === 'custom');
-    if (!card) return;
-    this.recreateDraft(card, { scrollTo: 'custom-scoring' });
   }
 
   setMatchStructure(mode: MatchStructure): void {
@@ -870,47 +873,20 @@ export class CompetitionStartPage implements OnInit {
     if (!customMatches && !this.showStructure()) return;
     if (this.matchStructure() === mode) return;
     this.matchStructure.set(mode);
-    const card = this.catalogue().find((item) => item.key === this.preset());
-    if (!card) return;
-    this.recreateDraft(card, { scrollTo: 'match-structure' });
-  }
-
-  private recreateDraft(card: Preset, options: { scrollTo: string }): void {
-    this.saving.set(true);
-    this.finishing.set(false);
-    this.error.set(null);
-    const previous = this.draft();
-    const create = this.api.createCompetition(this.payload(card));
-    const request = previous
-      ? this.api.deleteCompetition(previous.id).pipe(
-          catchError(() => of(null)),
-          switchMap(() => create),
-        )
-      : create;
-    request.subscribe({
-      next: (competition) => {
-        this.draft.set(competition);
-        this.preset.set(card.key);
-        this.focused.set(true);
-        sessionStorage.setItem(DRAFT_KEY, competition.id);
-        this.saving.set(false);
-        document.getElementById(options.scrollTo)?.scrollIntoView({ block: 'start' });
-      },
-      error: (err: unknown) => {
-        this.saving.set(false);
-        this.error.set(extractErrorMessage(err, 'Could not start that.'));
-      },
-    });
   }
 
   finish(): void {
-    const competition = this.draft();
     const name = this.leagueName().trim();
     this.nameTouched.set(true);
-    if (!competition || this.saving()) return;
+    if (this.saving()) return;
     if (!name) {
       this.error.set('A league name is required.');
       document.getElementById('league-name')?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    const card = this.catalogue().find((item) => item.key === this.preset());
+    if (!card) {
+      this.error.set('Pick a competition type first.');
       return;
     }
     this.saving.set(true);
@@ -919,37 +895,45 @@ export class CompetitionStartPage implements OnInit {
     const starts = ensureFutureStart(this.startsOn());
     this.startsOn.set(starts);
 
-    this.api
-      .updateCompetition(competition.id, {
-        name,
-        starts_on: starts,
-        ends_on: null,
-        match_weekdays: [],
-        timezone: localTimezone(),
-        is_private: this.isPrivate(),
-        ...(this.isPrivate() ? { show_on_landing: false } : {}),
-      })
-      .subscribe({
-        next: () => {
-          sessionStorage.removeItem(DRAFT_KEY);
-          this.saving.set(false);
-          this.finishing.set(false);
-          const preset = this.preset();
-          const commands =
-            preset === 'kids'
-              ? ['/tabs/competitions', competition.id, 'kids']
-              : ['/tabs/competitions', competition.id, 'setup'];
-          void this.router.navigate(commands, { replaceUrl: true });
-        },
-        error: (err: unknown) => {
-          this.saving.set(false);
-          this.finishing.set(false);
-          this.error.set(extractErrorMessage(err, 'Could not save that draft.'));
-          this.api.getCompetition(competition.id).subscribe({
-            next: (freshDraft) => this.draft.set(freshDraft),
-          });
-        },
-      });
+    const body = {
+      ...this.payload(card),
+      name,
+      starts_on: starts,
+      ends_on: null,
+      match_weekdays: [],
+      timezone: localTimezone(),
+      is_private: this.isPrivate(),
+      ...(this.isPrivate() ? { show_on_landing: false } : {}),
+    };
+    const previous = this.draft();
+    const create = this.api.createCompetition(body);
+    // Reuse path: drop any leftover draft from an earlier session, then create once.
+    const request = previous
+      ? this.api.deleteCompetition(previous.id).pipe(
+          catchError(() => of(null)),
+          switchMap(() => create),
+        )
+      : create;
+
+    request.subscribe({
+      next: (competition) => {
+        sessionStorage.removeItem(DRAFT_KEY);
+        this.draft.set(competition);
+        this.saving.set(false);
+        this.finishing.set(false);
+        const preset = this.preset();
+        const commands =
+          preset === 'kids'
+            ? ['/tabs/competitions', competition.id, 'kids']
+            : ['/tabs/competitions', competition.id, 'setup'];
+        void this.router.navigate(commands, { replaceUrl: true });
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.finishing.set(false);
+        this.error.set(extractErrorMessage(err, 'Could not save that draft.'));
+      },
+    });
   }
 
   private payload(card: Preset): Record<string, unknown> {

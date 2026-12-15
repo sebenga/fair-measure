@@ -176,6 +176,59 @@ class MeView(generics.RetrieveUpdateAPIView):
 
 @extend_schema(
     tags=["Auth"],
+    summary="Delete or anonymise your own account (POPIA)",
+    description=(
+        "Disables the account, clears personal fields, and rotates the email so the "
+        "login can no longer be used. Owned competitions are soft-deleted. Confirm by "
+        "sending {\"confirm\": \"DELETE\"}."
+    ),
+)
+class DeleteAccountView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [AuthRateThrottle]
+
+    def post(self, request: Request) -> Response:
+        if str(request.data.get("confirm") or "") != "DELETE":
+            raise ValidationError({"confirm": 'Type DELETE to permanently close this account.'})
+        user = request.user
+        if user.is_staff or user.is_superuser:
+            raise ValidationError(
+                {"detail": "Staff accounts cannot be deleted here. Contact support."}
+            )
+        from apps.competitions.models import Competition
+
+        # Soft-hide leagues this person owns so they leave the live catalogue.
+        for competition in Competition.objects.filter(owner=user, deleted_at__isnull=True):
+            competition.soft_delete()
+
+        stamp = timezone.now().strftime("%Y%m%d%H%M%S")
+        user.email = f"deleted+{user.pk}.{stamp}@invalid.fair-measure.local"
+        user.display_name = "Deleted account"
+        user.avatar_url = ""
+        user.cover_url = ""
+        user.bio = ""
+        user.given_name = ""
+        user.family_name = ""
+        user.date_of_birth = None
+        user.id_number = ""
+        user.phone = ""
+        user.city = ""
+        user.country = ""
+        user.headline = ""
+        user.website = ""
+        user.experience = ""
+        user.education = ""
+        user.skills = ""
+        user.languages = ""
+        user.is_active = False
+        user.set_unusable_password()
+        user.save()
+        user.social_accounts.all().delete()
+        return Response({"deleted": True}, status=status.HTTP_200_OK)
+
+
+@extend_schema(
+    tags=["Auth"],
     summary="Change password",
     request=ChangePasswordSerializer,
     responses={204: None},

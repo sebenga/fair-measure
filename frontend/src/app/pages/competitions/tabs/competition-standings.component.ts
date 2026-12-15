@@ -32,6 +32,7 @@ import type {
   PlayerStatsTable,
   StandingRow,
 } from '../../../core/models';
+import { formatPoints } from '../../../core/grammar';
 import {
   accumulatesAsVoteCount,
   competitionMeasureGroups,
@@ -78,7 +79,7 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
                 @if (voteCountTable()) {
                   {{ category.name }}: 1 vote each
                 } @else {
-                  {{ category.name }}: {{ trim(category.points) }} points
+                  {{ category.name }}: {{ formatPointsLabel(category.points) }}
                 }
               </strong>
               @if (category.description) {
@@ -299,7 +300,7 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
                           </div>
                           <div class="total-chip">
                             <span>Total</span>
-                            <strong>{{ trim(row.points) }} pts</strong>
+                            <strong>{{ formatPointsLabel(row.points) }}</strong>
                           </div>
                         </header>
 
@@ -313,7 +314,7 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
                                   <li>
                                     <div class="bar-meta">
                                       <strong>{{ group.label }}</strong>
-                                      <span>{{ trim(group.points) }} pts · {{ group.pct }}%</span>
+                                      <span>{{ formatPointsLabel(group.points) }} · {{ group.pct }}%</span>
                                     </div>
                                     <div class="bar-track" aria-hidden="true">
                                       <i [style.width.%]="group.pct"></i>
@@ -346,8 +347,12 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
                                       }
                                       <p>
                                         @if (entry.at || !isZero(entry.awarded)) {
-                                          {{ trim(entry.quantity) }} × {{ trim(entry.pointsEach) }}
-                                          = {{ trim(entry.awarded) }} pts.
+                                          @if (isScrabbleBoard()) {
+                                            {{ formatPointsLabel(entry.awarded) }}.
+                                          } @else {
+                                            {{ trim(entry.quantity) }} × {{ trim(entry.pointsEach) }}
+                                            = {{ formatPointsLabel(entry.awarded) }}.
+                                          }
                                         }
                                         {{ entry.note || 'No reason noted.' }}
                                       </p>
@@ -1305,8 +1310,18 @@ export class CompetitionStandingsComponent implements OnInit {
     return isKpiBoard(this.competition());
   }
 
+  /** Rich turn timeline for every points board (KPI groups and Scrabble word plays). */
   measureAnalysis(): boolean {
-    return usesMeasureGroups(this.competition());
+    return this.pointsTable() && (usesMeasureGroups(this.competition()) || this.isScrabbleBoard());
+  }
+
+  isScrabbleBoard(): boolean {
+    const preset = String(this.competition().settings_json?.['preset'] ?? '');
+    return preset === 'scrabble' || preset === 'scrabble_words';
+  }
+
+  formatPointsLabel(count: number | string | null | undefined): string {
+    return formatPoints(count);
   }
 
   voteCountTable(): boolean {

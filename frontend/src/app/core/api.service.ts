@@ -113,6 +113,16 @@ export class ApiService {
     return this.http.post<Competition>(`${this.base}/competitions/${id}/restore`, {});
   }
 
+  /** Owner-only hard delete for a competition already in the Deleted list. */
+  purgeCompetition(id: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/competitions/${id}/purge`, {});
+  }
+
+  /** POPIA-friendly account close: anonymise profile and soft-delete owned leagues. */
+  deleteAccount(): Observable<{ deleted: boolean }> {
+    return this.http.post<{ deleted: boolean }>(`${this.base}/auth/me/delete`, { confirm: 'DELETE' });
+  }
+
   listPresets(): Observable<Preset[]> {
     return this.http.get<Preset[]>(`${this.base}/competitions/presets`);
   }

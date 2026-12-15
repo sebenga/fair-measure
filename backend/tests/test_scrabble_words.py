@@ -222,10 +222,10 @@ def test_preview_and_submit_accept_multiple_words(api):
     assert Decimal(saved.data["awarded"]) == Decimal(expected)
 
 
-def test_letter_premiums_apply_and_bingo_is_excluded(api):
+def test_letter_premiums_apply_and_bingo_bonus(api):
     competition, person = _board(api, dictionary="csw")
     url = f"/api/v1/competitions/{competition.id}/scrabble-words"
-    # Q on DL + TW, and a 7-letter word must not get +50 bingo.
+    # Q on DL + TW with bingo toggled on a short word still awards +50 when requested.
     quiz = _word("QUIZ", letter_mults={0: 2}, word_mult=3)
     saved = api.post(
         url,
@@ -238,8 +238,9 @@ def test_letter_premiums_apply_and_bingo_is_excluded(api):
         format="json",
     )
     assert saved.status_code == 201, saved.data
-    assert Decimal(saved.data["awarded"]) == Decimal("96")
-    assert saved.data["preview"]["bingo"] is False
+    assert Decimal(saved.data["awarded"]) == Decimal("146")
+    assert saved.data["preview"]["bingo"] is True
+    assert "Bingo (+50)" in (saved.data.get("note") or "")
 
     seven = _word("MEASURE")
     again = api.post(
@@ -253,8 +254,51 @@ def test_letter_premiums_apply_and_bingo_is_excluded(api):
         format="json",
     )
     assert again.status_code == 201, again.data
-    assert Decimal(again.data["awarded"]) == Decimal(score_word(seven))
-    assert again.data["preview"]["bingo"] is False
+    assert Decimal(again.data["awarded"]) == Decimal(score_word(seven) + 50)
+    assert again.data["preview"]["bingo"] is True
+
+
+def test_pass_exchange_and_lost_challenge_record_zero(api):
+    competition, person = _board(api, dictionary="csw")
+    url = f"/api/v1/competitions/{competition.id}/scrabble-words"
+    play = api.post(
+        url,
+        {
+            "type": "play",
+            "participant": str(person.id),
+            "bingo": False,
+            "words": [_word("CAT")],
+        },
+        format="json",
+    )
+    assert play.status_code == 201, play.data
+    event_id = play.data["id"]
+
+    for kind, note in (
+        ("pass", "Pass"),
+        ("exchange", "Exchange"),
+    ):
+        response = api.post(
+            url,
+            {"type": kind, "participant": str(person.id)},
+            format="json",
+        )
+        assert response.status_code == 201, response.data
+        assert Decimal(response.data["awarded"]) == Decimal("0")
+        assert response.data["note"] == note
+
+    lost = api.post(
+        url,
+        {
+            "type": "challenge_lost",
+            "participant": str(person.id),
+            "reverse_event": event_id,
+        },
+        format="json",
+    )
+    assert lost.status_code == 201, lost.data
+    assert Decimal(lost.data["awarded"]) == Decimal("0")
+    assert lost.data["reversed_event_id"] == event_id
 
 
 def test_end_game_applies_leftover_penalty_and_going_out_bonus(api):

@@ -116,10 +116,16 @@ interface DraftWord {
               <ion-icon name="add-outline" aria-hidden="true" />
               Add cross word
             </button>
-            <label class="bingo">
-              <input type="checkbox" [checked]="bingo()" (change)="setBingo($any($event.target).checked)" />
-              Bingo (all 7 tiles){{ autoBingo() && !overrodeBingo() ? ' · auto' : '' }}
-            </label>
+            <div class="bingo-block">
+              <label class="bingo">
+                <input type="checkbox" [checked]="bingo()" (change)="setBingo($any($event.target).checked)" />
+                Bingo (+50){{ autoBingo() && !overrodeBingo() ? ' · auto' : '' }}
+              </label>
+              <p class="bingo-hint">
+                Bingo means you used all 7 tiles from your rack on this turn. That earns a 50-point bonus
+                on top of the word score.
+              </p>
+            </div>
           </div>
 
           <p class="total">
@@ -311,12 +317,23 @@ interface DraftWord {
       .mults button {
         background: var(--ion-color-light);
       }
+      .bingo-block {
+        display: grid;
+        gap: 4px;
+      }
       .bingo {
         display: flex;
         align-items: center;
         gap: 6px;
         font-size: 0.8rem;
         font-weight: 650;
+      }
+      .bingo-hint {
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 500;
+        line-height: 1.4;
+        color: var(--ion-color-medium);
       }
       .break,
       .total {
