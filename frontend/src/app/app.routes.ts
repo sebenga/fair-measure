@@ -445,6 +445,16 @@ export const routes: Routes = [
   { path: 'competitions/:id/score', redirectTo: 'tabs/competitions/:id/score', pathMatch: 'full' },
   { path: 'competitions/:id/cleanup', redirectTo: 'tabs/competitions/:id', pathMatch: 'full' },
   { path: 'competitions/:id/workplace', redirectTo: 'tabs/competitions/:id', pathMatch: 'full' },
+  {
+    path: 'competitions/:id/inbox',
+    redirectTo: 'tabs/competitions/:id/partners',
+    pathMatch: 'full',
+  },
+  {
+    path: 'tabs/competitions/:id/inbox',
+    redirectTo: 'tabs/competitions/:id/partners',
+    pathMatch: 'full',
+  },
   { path: 'competitions/:id/kids', redirectTo: 'tabs/competitions/:id/kids', pathMatch: 'full' },
   {
     path: 'competitions/:id/teams/:participantId',

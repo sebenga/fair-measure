@@ -31,6 +31,7 @@ import { ApiService } from '../../core/api.service';
 import { COMMERCIAL, randAmount } from '../../core/commercial';
 import { inspectEntrantCsv, inspectEntrantNames, parseEntrantNames } from '../../core/entrant-names';
 import { describeApiError, extractErrorMessage, type ErrorFix } from '../../core/error-message';
+import { formatPoints } from '../../core/grammar';
 import { takeCreateFixturePlan } from '../../core/fixture-plan';
 import { PaystackService } from '../../core/paystack.service';
 import type { CompetitionOfficial, Horse } from '../../core/results.models';
@@ -1111,8 +1112,10 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                   [(ngModel)]="newCategoryGroup"
                   name="categoryGroup"
                   interface="popover"
+                  placeholder="Choose a group"
                   (ionChange)="onNewCategoryGroupChange(fieldValue($event))"
                 >
+                  <ion-select-option value="">Choose a group</ion-select-option>
                   @for (group of measureGroups(); track group.key) {
                     <ion-select-option [value]="group.key">{{ group.label }}</ion-select-option>
                   }
@@ -1129,7 +1132,18 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                     labelPlacement="stacked"
                     type="number"
                     inputmode="decimal"
+                    [disabled]="newCategoryIsDeduction"
                   />
+                }
+                @if (isKpi() || pointsTable()) {
+                  <ion-checkbox
+                    [(ngModel)]="newCategoryIsDeduction"
+                    name="categoryIsDeduction"
+                    labelPlacement="end"
+                    (ionChange)="onNewDeductionToggle($any($event).detail.checked)"
+                  >
+                    Deduct points
+                  </ion-checkbox>
                 }
                 <ion-checkbox
                   [(ngModel)]="newCategoryAffectsScore"
@@ -1143,7 +1157,7 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                 <ion-button
                   type="submit"
                   size="small"
-                  [disabled]="!newCategoryName.trim() || busy()"
+                  [disabled]="!canAddCategory() || busy()"
                 >
                   {{ groupedMeasures() ? 'Add measure' : 'Add' }}
                 </ion-button>
@@ -1175,9 +1189,9 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                         @if (voteCountTable() && category.affects_score) {
                           1 vote each
                         } @else if (pointsTable()) {
-                          {{ trim(category.points) }} per unit
+                          {{ measurePointsLabel(category) }}
                         } @else {
-                          {{ trim(category.points) }} pts
+                          {{ formatPointsLabel(category.points) }}
                         }
                         @if (!category.affects_score) {
                           · recorded only
@@ -2096,6 +2110,31 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                 </ion-item>
               </ion-list>
               <p class="hint">{{ kpiScheduleSummary() }}</p>
+              <ion-list inset="true">
+                <ion-item>
+                  <ion-toggle
+                    [checked]="requireManagerApproval()"
+                    [disabled]="busy() || !canManage()"
+                    (ionChange)="setRequireManagerApproval($any($event).detail.checked)"
+                  >
+                    Require manager approval
+                  </ion-toggle>
+                </ion-item>
+              </ion-list>
+              <p class="hint">
+                When on, staff-logged entries stay pending until an organiser approves them on the
+                Approvals tab. Organiser entries still count straight away.
+              </p>
+              @if (canManage() && kpiStartsOn()) {
+                <ion-button
+                  expand="block"
+                  fill="outline"
+                  [disabled]="busy()"
+                  (click)="confirmCloseKpiPeriod()"
+                >
+                  Close period and start next
+                </ion-button>
+              }
             } @else {
               <h3 class="fm-section-title">When it runs</h3>
               @if (requiredGap('schedule'); as gap) {
@@ -2773,12 +2812,12 @@ export class CompetitionSetupPage implements OnInit {
     return row.status;
   }
 
-  readonly optionalRows = computed((): SetupCheck[] => [
-    this.lookCheck(),
-    this.officialsCheck(),
-    this.scoutingCheck(),
-    this.messagesCheck(),
-  ]);
+  readonly optionalRows = computed((): SetupCheck[] => {
+    const rows = [this.lookCheck(), this.officialsCheck()];
+    if (!this.isKpi()) rows.push(this.scoutingCheck());
+    rows.push(this.messagesCheck());
+    return rows;
+  });
 
   readonly progressLine = computed(() => {
     const rows = this.requiredRows();
@@ -2817,6 +2856,10 @@ export class CompetitionSetupPage implements OnInit {
 
   readonly kpiScoringCadence = computed<KpiScoringCadence>(() =>
     parseKpiScoringCadence(this.competition()?.settings_json?.['kpi_sprint']),
+  );
+
+  readonly requireManagerApproval = computed(() =>
+    Boolean(this.competition()?.settings_json?.['require_manager_approval']),
   );
 
   readonly kpiStartsOn = computed(() => this.competition()?.starts_on || '');
@@ -2859,6 +2902,81 @@ export class CompetitionSetupPage implements OnInit {
       return;
     }
     this.saveKpiSchedule({ sprint: cadence });
+  }
+
+  setRequireManagerApproval(on: boolean): void {
+    const competition = this.competition();
+    if (!competition || this.busy() || !this.canManage()) return;
+    if (Boolean(competition.settings_json?.['require_manager_approval']) === on) return;
+    this.busy.set(true);
+    this.api
+      .updateCompetition(this.competitionId, {
+        settings_json: {
+          ...(competition.settings_json ?? {}),
+          require_manager_approval: on,
+        },
+      })
+      .subscribe({
+        next: (updated) => {
+          this.busy.set(false);
+          this.competition.set({
+            ...competition,
+            ...updated,
+            settings_json: {
+              ...(competition.settings_json ?? {}),
+              ...(updated.settings_json ?? {}),
+              require_manager_approval: on,
+            },
+          });
+          void this.toast(
+            on ? 'Manager approval required for staff entries.' : 'Staff entries count straight away.',
+            'success',
+          );
+        },
+        error: (err: unknown) => {
+          this.busy.set(false);
+          void this.toast(extractErrorMessage(err, 'Could not update approval setting.'), 'danger');
+        },
+      });
+  }
+
+  async confirmCloseKpiPeriod(): Promise<void> {
+    if (this.busy() || !this.canManage()) return;
+    const sheet = await this.alerts.create({
+      header: 'Close this period?',
+      message:
+        'Standings are archived as final results for this period. Totals reset and the next period starts from the day after the current end date.',
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Close period', role: 'confirm' },
+      ],
+    });
+    await sheet.present();
+    const { role } = await sheet.onDidDismiss();
+    if (role !== 'confirm') return;
+    this.busy.set(true);
+    this.api.closeKpiPeriod(this.competitionId).subscribe({
+      next: (result) => {
+        this.busy.set(false);
+        const competition = this.competition();
+        if (competition) {
+          this.competition.set({
+            ...competition,
+            starts_on: result.starts_on,
+            ends_on: result.ends_on,
+          });
+        }
+        void this.toast(
+          `${result.archived_label} archived. Next period ${result.starts_on} – ${result.ends_on}.`,
+          'success',
+        );
+        this.load();
+      },
+      error: (err: unknown) => {
+        this.busy.set(false);
+        void this.toast(extractErrorMessage(err, 'Could not close the period.'), 'danger');
+      },
+    });
   }
 
   private saveKpiSchedule(options: {
@@ -2946,6 +3064,8 @@ export class CompetitionSetupPage implements OnInit {
   readonly groupedMeasures = computed(() => usesMeasureGroups(this.competition()));
 
   readonly defaultMeasureGroup = computed(() => {
+    // KPI: prefer last used group; otherwise leave empty so the organiser must choose.
+    if (this.isKpi()) return this.lastMeasureGroup || '';
     const first = this.measureGroups()[0]?.key;
     if (first) return first;
     const preset = String(this.competition()?.settings_json?.['preset'] ?? '');
@@ -3526,7 +3646,10 @@ export class CompetitionSetupPage implements OnInit {
   /** KPI standard Out of 10; blank elsewhere means unlimited. */
   newCategoryMaxPoints = '';
   newCategoryAffectsScore = true;
-  newCategoryGroup = 'attendance';
+  newCategoryIsDeduction = false;
+  /** Empty until the organiser picks a group (or reuses the last one). */
+  newCategoryGroup = '';
+  private lastMeasureGroup = '';
   /** In-progress edits for measure rows (saved on blur). */
   private readonly categoryEdits = new Map<string, Record<string, string>>();
 
@@ -3649,8 +3772,7 @@ export class CompetitionSetupPage implements OnInit {
           Array.isArray(competition.scoring_categories) ? competition.scoring_categories : [],
         );
         this.policy.set(competition.points_policy);
-        this.newCategoryGroup =
-          competitionMeasureGroups(competition)[0]?.key || this.defaultMeasureGroup();
+        this.newCategoryGroup = this.lastMeasureGroup || '';
         this.resetNewCategoryDefaults();
         this.readBonus(competition);
         if (this.isCombination() && this.section() === 'entrants') this.loadHorses();
@@ -3978,14 +4100,14 @@ export class CompetitionSetupPage implements OnInit {
   }
 
   private officialsCheck(): SetupCheck {
-    if (this.pointsTable()) {
+    if (this.isKpi() || this.pointsTable()) {
       return {
         id: 'officials',
         label: 'Visibility',
         description: 'Public or private, landing page, and who can administer this board.',
         status: this.competition()?.is_private ? 'Private' : 'Public',
         done: true,
-        icon: 'ribbon-outline',
+        icon: 'eye-outline',
       };
     }
     const count = this.officials().length;
@@ -4480,6 +4602,8 @@ export class CompetitionSetupPage implements OnInit {
    * “Generate a demo / A demo has to start empty” on a normal board while entrants load.
    */
   showDemoTools(): boolean {
+    // Workplace KPI boards are not fixture demos — hide the demo generator there.
+    if (this.isKpi()) return false;
     return this.demoActive() || this.competition()?.is_demo === true;
   }
 
@@ -5592,34 +5716,64 @@ export class CompetitionSetupPage implements OnInit {
 
   /** KPI standard: 1 per unit and Out of 10; other boards leave Out of blank. */
   private resetNewCategoryDefaults(): void {
-    this.newCategoryPoints = '1';
+    this.newCategoryPoints = this.newCategoryIsDeduction ? '1' : '1';
     this.newCategoryMaxPoints = this.isKpi() ? '10' : '';
+    this.newCategoryIsDeduction = false;
+    this.newCategoryGroup = this.lastMeasureGroup || '';
+  }
+
+  canAddCategory(): boolean {
+    if (!this.newCategoryName.trim()) return false;
+    if (this.groupedMeasures() && !this.newCategoryGroup.trim()) return false;
+    return true;
+  }
+
+  onNewDeductionToggle(on: boolean): void {
+    this.newCategoryIsDeduction = on;
+    const magnitude = Math.abs(Number(this.newCategoryPoints)) || 1;
+    this.newCategoryPoints = String(magnitude);
+  }
+
+  measurePointsLabel(category: ScoringCategory): string {
+    const n = Number(category.points);
+    if (category.is_deduction || n < 0) {
+      return `${formatPoints(n)} per unit · deduction`;
+    }
+    return `${formatPoints(n)} per unit`;
+  }
+
+  formatPointsLabel(count: number | string | null | undefined): string {
+    return formatPoints(count);
   }
 
   addCategory(event: Event): void {
     event.preventDefault();
     const name = this.newCategoryName.trim();
-    if (!name || this.busy()) return;
+    if (!this.canAddCategory() || this.busy()) return;
 
     this.busy.set(true);
+    const magnitude = Math.abs(Number(this.newCategoryPoints) || 0);
     const points =
       this.voteCountTable() && this.newCategoryAffectsScore
         ? '1'
-        : String(this.newCategoryPoints || '0');
+        : this.newCategoryIsDeduction
+          ? String(-(magnitude || 1))
+          : String(this.newCategoryPoints || '0');
     const maxPoints =
       this.showsOutOf()
         ? this.parseOptionalMaxPoints(this.newCategoryMaxPoints)
         : undefined;
+    const group = this.newCategoryGroup.trim();
+    if (group) this.lastMeasureGroup = group;
     this.api
       .createScoringCategory(this.competitionId, {
         name,
         description: this.newCategoryDescription.trim(),
         points,
         affects_score: this.newCategoryAffectsScore,
+        is_deduction: this.newCategoryIsDeduction,
         ...(maxPoints ? { max_points_per_award: maxPoints } : {}),
-        ...(this.groupedMeasures()
-          ? { measure_group: this.newCategoryGroup || this.defaultMeasureGroup() }
-          : {}),
+        ...(this.groupedMeasures() ? { measure_group: group } : {}),
       })
       .subscribe({
         next: (category) => {

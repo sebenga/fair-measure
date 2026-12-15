@@ -937,8 +937,41 @@ export class ApiService {
       awarded?: string;
       label?: string;
       note?: string;
+      pending?: boolean;
       milestones?: PointsMilestoneHit[];
     }>(`${this.base}/competitions/${competitionId}/score-assist`, body);
+  }
+
+  listScoreApprovals(competitionId: string): Observable<ScoreAssistEntry[]> {
+    return this.http.get<ScoreAssistEntry[]>(
+      `${this.base}/competitions/${competitionId}/score-assist/approvals`,
+    );
+  }
+
+  reviewScoreAssist(
+    competitionId: string,
+    eventId: string,
+    body: { approve: boolean; note?: string },
+  ) {
+    return this.http.post<ScoreAssistEntry>(
+      `${this.base}/competitions/${competitionId}/score-assist/${eventId}/review`,
+      body,
+    );
+  }
+
+  downloadKpiReport(competitionId: string): Observable<Blob> {
+    return this.http.get(`${this.base}/competitions/${competitionId}/kpi-report`, {
+      responseType: 'blob',
+    });
+  }
+
+  closeKpiPeriod(competitionId: string) {
+    return this.http.post<{
+      archived_label: string;
+      starts_on: string;
+      ends_on: string;
+      history_count: number;
+    }>(`${this.base}/competitions/${competitionId}/kpi-period/close`, {});
   }
 
   listVotingRounds(competitionId: string) {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import time, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.contrib.auth import get_user_model
@@ -262,6 +263,27 @@ def _unique_category_code(competition, base: str) -> str:
     return f"{candidate}-{counter}"[:60]
 
 
+def _normalize_deduction_points(attrs: dict, *, instance=None) -> dict:
+    """Keep deduction measures as negative per-unit values."""
+
+    is_deduction = attrs.get(
+        "is_deduction",
+        False if instance is None else bool(instance.is_deduction),
+    )
+    if "is_deduction" in attrs:
+        is_deduction = bool(attrs["is_deduction"])
+    attrs["is_deduction"] = bool(is_deduction)
+    if "points" in attrs or is_deduction:
+        raw = attrs.get("points")
+        if raw is None and instance is not None:
+            raw = instance.points
+        if raw is None:
+            raw = 1
+        magnitude = abs(Decimal(str(raw))) or Decimal("1")
+        attrs["points"] = -magnitude if is_deduction else magnitude
+    return attrs
+
+
 class ScoringCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = ScoringCategory
@@ -276,11 +298,13 @@ class ScoringCategorySerializer(serializers.ModelSerializer):
             "display_order",
             "icon",
             "measure_group",
+            "is_deduction",
         ]
         extra_kwargs = {
             "code": {"required": False, "allow_blank": True},
             "measure_group": {"required": False, "allow_blank": True},
             "max_points_per_award": {"required": False, "allow_null": True},
+            "is_deduction": {"required": False},
         }
 
     def validate_max_points_per_award(self, value):
@@ -305,6 +329,9 @@ class ScoringCategorySerializer(serializers.ModelSerializer):
             competition.settings_json
         ):
             attrs["points"] = 1
+            attrs["is_deduction"] = False
+        else:
+            attrs = _normalize_deduction_points(attrs, instance=self.instance)
         return attrs
 
     def create(self, validated_data: dict) -> ScoringCategory:
@@ -327,6 +354,7 @@ class ScoringCategoryWriteSerializer(serializers.Serializer):
     affects_score = serializers.BooleanField(default=True)
     code = serializers.SlugField(max_length=60, required=False, allow_blank=True)
     measure_group = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    is_deduction = serializers.BooleanField(required=False, default=False)
 
     def validate_max_points_per_award(self, value):
         from apps.competitions.scoring_limits import normalize_category_max_points
@@ -335,6 +363,9 @@ class ScoringCategoryWriteSerializer(serializers.Serializer):
             return normalize_category_max_points(value)
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from exc
+
+    def validate(self, attrs: dict) -> dict:
+        return _normalize_deduction_points(attrs)
 
 
 class RuleSerializer(serializers.ModelSerializer):

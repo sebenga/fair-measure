@@ -136,6 +136,8 @@ export interface ScoringCategory {
   icon: string;
   /** KPI board group key, e.g. attendance / delivery. */
   measure_group?: string;
+  /** Deduction measures store negative per-unit points. */
+  is_deduction?: boolean;
 }
 
 export interface MeasureGroupOption {
@@ -1038,6 +1040,9 @@ export interface CriterionBreakdown {
     note: string;
     created_at: string;
     occurred_at?: string | null;
+    review_status?: string;
+    evidence_url?: string;
+    evidence_media_url?: string;
   }>;
 }
 
@@ -1060,6 +1065,7 @@ export interface KpiTimelineEntry {
   awarded: string;
   note: string;
   at: string;
+  evidenceUrl?: string;
 }
 
 export interface ScoreAssistEntry {
@@ -1073,6 +1079,10 @@ export interface ScoreAssistEntry {
   awarded: string;
   note: string;
   created_at: string;
+  review_status?: 'approved' | 'pending' | 'rejected';
+  evidence_url?: string;
+  evidence_media_id?: string | null;
+  evidence_media_url?: string;
 }
 
 export interface MediaAsset {

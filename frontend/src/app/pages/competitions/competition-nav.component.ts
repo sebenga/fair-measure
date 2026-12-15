@@ -11,6 +11,7 @@ import { IonLabel, IonSegment, IonSegmentButton, IonToolbar } from '@ionic/angul
 import type { CompetitionDetail } from '../../core/models';
 import {
   isKidsBoard,
+  isKpiBoard,
   isPointsTable,
   kidsHidesRanking,
   showsCup,
@@ -25,6 +26,7 @@ export type CompetitionNavTab =
   | 'standings'
   | 'fantasy'
   | 'partners'
+  | 'approvals'
   | 'setup';
 
 @Component({
@@ -63,6 +65,11 @@ export type CompetitionNavTab =
         <ion-segment-button value="partners" (click)="pick('partners')">
           <ion-label>Inbox</ion-label>
         </ion-segment-button>
+        @if (showsApprovals()) {
+          <ion-segment-button value="approvals" (click)="pick('approvals')">
+            <ion-label>Approvals</ion-label>
+          </ion-segment-button>
+        }
         @if (canManage()) {
           <ion-segment-button value="setup" (click)="pick('setup')">
             <ion-label>Setup</ion-label>
@@ -114,6 +121,12 @@ export class CompetitionNavComponent {
   showsFantasyTab(): boolean {
     const competition = this.competition();
     return competition ? showsFantasy(competition) && this.releases.isOpen('fantasy') : false;
+  }
+
+  showsApprovals(): boolean {
+    const competition = this.competition();
+    if (!competition || !this.canManage()) return false;
+    return isKpiBoard(competition) && Boolean(competition.settings_json?.['require_manager_approval']);
   }
 
   pick(tab: CompetitionNavTab): void {

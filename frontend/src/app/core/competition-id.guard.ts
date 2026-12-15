@@ -12,9 +12,18 @@ const COMPETITION_SECTIONS = new Set([
   'feed',
   'fantasy',
   'partners',
+  'inbox',
+  'approvals',
 ]);
 
-export type CompetitionTab = 'feed' | 'fixtures' | 'cup' | 'standings' | 'fantasy' | 'partners';
+export type CompetitionTab =
+  | 'feed'
+  | 'fixtures'
+  | 'cup'
+  | 'standings'
+  | 'fantasy'
+  | 'partners'
+  | 'approvals';
 
 /** Keep reserved paths like "new" from being treated as a competition id. */
 export const competitionIdCanMatch: CanMatchFn = (_route, segments) => {
@@ -41,6 +50,27 @@ export function competitionPageMatcher(segments: UrlSegment[]): UrlMatchResult |
 /** Absolute commands for a competition tab. Standings live at `/table`. */
 export function competitionTabCommands(id: string, tab: CompetitionTab): string[] {
   if (tab === 'feed') return ['/tabs/competitions', id];
-  const section = tab === 'standings' ? 'table' : tab;
+  const section =
+    tab === 'standings' ? 'table' : tab === 'partners' ? 'partners' : tab;
   return ['/tabs/competitions', id, section];
+}
+
+/** Map a path section (including aliases like inbox) onto a competition tab. */
+export function competitionTabFromSection(section: string | null): CompetitionTab | null {
+  switch (section) {
+    case 'feed':
+    case 'fixtures':
+    case 'cup':
+    case 'fantasy':
+    case 'partners':
+    case 'approvals':
+      return section;
+    case 'inbox':
+      return 'partners';
+    case 'table':
+    case 'standings':
+      return 'standings';
+    default:
+      return null;
+  }
 }

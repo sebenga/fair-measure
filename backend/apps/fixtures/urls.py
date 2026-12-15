@@ -19,8 +19,12 @@ from .scrabble import (
 from .views import (
     FixtureRefereeView,
     FixtureViewSet,
+    KpiPeriodCloseView,
+    KpiReportView,
     RefereeAppointmentRespondView,
     RefereeDashboardView,
+    ScoreAssistApprovalsView,
+    ScoreAssistReviewView,
     ScoreAssistView,
     ScoreEventViewSet,
 )
@@ -173,6 +177,26 @@ urlpatterns = [
         "competitions/<uuid:competition_pk>/score-assist",
         ScoreAssistView.as_view(),
         name="score-assist",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/score-assist/approvals",
+        ScoreAssistApprovalsView.as_view(),
+        name="score-assist-approvals",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/score-assist/<uuid:event_pk>/review",
+        ScoreAssistReviewView.as_view(),
+        name="score-assist-review",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/kpi-report",
+        KpiReportView.as_view(),
+        name="kpi-report",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/kpi-period/close",
+        KpiPeriodCloseView.as_view(),
+        name="kpi-period-close",
     ),
     path(
         "competitions/<uuid:competition_pk>/scrabble-words/preview",

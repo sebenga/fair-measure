@@ -7,6 +7,7 @@ preset key.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TypedDict
 
 from .catalog import OWN_GOAL, RED_CARD, YELLOW_CARD
@@ -92,13 +93,18 @@ def format_allowed(settings: dict | None, model_format: str | None) -> bool:
 def _categories(score_types: list[dict]) -> list[dict]:
     rows = []
     for item in score_types:
+        is_deduction = bool(item.get("is_deduction") or item.get("deduction"))
+        points = item["value"]
+        if is_deduction and points is not None and Decimal(str(points)) > 0:
+            points = -abs(Decimal(str(points)))
         row = {
             "name": item["label"],
             "code": item["key"],
-            "points": item["value"],
+            "points": points,
             "affects_score": item.get("affects_score", True),
             "description": item.get("description", ""),
             "measure_group": item.get("category") or item.get("measure_group") or "",
+            "is_deduction": is_deduction,
         }
         if item.get("max_points_per_award") is not None:
             row["max_points_per_award"] = item["max_points_per_award"]
@@ -451,8 +457,9 @@ def cleanup_measure_groups() -> list[dict]:
 def workplace_measures() -> list[dict]:
     """Attendance → conduct criteria for KPI / Workplace KPI competitions.
 
-    Competition scoring uses a standard 1 point per unit and an Out of 10
-    ceiling per measure. Both stay editable after the board is created.
+    Competition scoring uses a standard ±1 point per unit and an Out of 10
+    ceiling per measure. Deduction templates (unplanned absence, policy breach)
+    seed as −1 with ``is_deduction`` so logging units subtracts from the table.
     """
 
     from apps.workplace.defaults import DEFAULT_TEMPLATE
@@ -469,13 +476,15 @@ def workplace_measures() -> list[dict]:
                 bits.append(unit)
             if item.get("active") is False:
                 bits.append("inactive")
+            is_deduction = bool(item.get("deduction"))
             rows.append(
                 {
                     "key": item["key"],
                     "label": item["name"],
-                    # KPI boards score 1 per unit with a standard Out of 10.
-                    "value": 1,
+                    # KPI boards score 1 per unit (or −1 for deductions) with Out of 10.
+                    "value": -1 if is_deduction else 1,
                     "max_points_per_award": 10,
+                    "is_deduction": is_deduction,
                     "affects_score": True,
                     "description": item.get("description") or " · ".join(bits),
                     "category": cat_key,
@@ -679,6 +688,7 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
             "affects_score": item.get("affects_score", True),
             "display_order": index,
             "measure_group": item.get("measure_group") or "",
+            "is_deduction": bool(item.get("is_deduction")),
         }
         if item.get("max_points_per_award") is not None:
             values["max_points_per_award"] = item["max_points_per_award"]
@@ -690,10 +700,10 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
                 # Keep organiser edits to group when re-applying a preset later.
                 if field == "measure_group" and current.measure_group and not value:
                     continue
-                # Keep organiser edits to points / Out of on editable KPI boards.
+                # Keep organiser edits to points / Out of / deduction on editable KPI boards.
                 if (
                     preset_key in {"kpi", "workplace_kpi"}
-                    and field in {"points", "max_points_per_award"}
+                    and field in {"points", "max_points_per_award", "is_deduction"}
                     and current.pk
                 ):
                     continue

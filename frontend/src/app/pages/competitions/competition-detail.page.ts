@@ -26,13 +26,18 @@ import {
 } from '../../core/ad-break';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { competitionTabCommands, type CompetitionTab } from '../../core/competition-id.guard';
+import {
+  competitionTabCommands,
+  competitionTabFromSection,
+  type CompetitionTab,
+} from '../../core/competition-id.guard';
 import { ReleasesService } from '../../core/releases.service';
 import { DemoGuideService } from '../../core/demo-guide.service';
 import { extractErrorMessage } from '../../core/error-message';
 import type { CompetitionDetail, TeamPick } from '../../core/models';
 import {
   isKidsBoard,
+  isKpiBoard,
   isPointsTable,
   kidsHidesRanking,
   pointsByVoting,
@@ -47,6 +52,7 @@ import { CompetitionCupComponent } from './tabs/competition-cup.component';
 import { CompetitionFantasyComponent } from './tabs/competition-fantasy.component';
 import { CompetitionFeedComponent } from './tabs/competition-feed.component';
 import { CompetitionFixturesComponent } from './tabs/competition-fixtures.component';
+import { CompetitionApprovalsComponent } from './tabs/competition-approvals.component';
 import { CompetitionPartnersComponent } from './tabs/competition-partners.component';
 import { CompetitionStandingsComponent } from './tabs/competition-standings.component';
 import {
@@ -66,19 +72,7 @@ type Tab = CompetitionTab;
 const FOLLOW_KEY = 'fm.follow';
 
 function tabFromSection(section: string | null): Tab | null {
-  switch (section) {
-    case 'feed':
-    case 'fixtures':
-    case 'cup':
-    case 'fantasy':
-    case 'partners':
-      return section;
-    case 'table':
-    case 'standings':
-      return 'standings';
-    default:
-      return null;
-  }
+  return competitionTabFromSection(section);
 }
 
 @Component({
@@ -105,6 +99,7 @@ function tabFromSection(section: string | null): Tab | null {
     CompetitionStandingsComponent,
     CompetitionFantasyComponent,
     CompetitionPartnersComponent,
+    CompetitionApprovalsComponent,
     AdBreakComponent,
     CommercialNoteComponent,
     LiveStripComponent,
@@ -398,6 +393,11 @@ function tabFromSection(section: string | null): Tab | null {
           @case ('partners') {
             @if (showsPartners()) {
               <fm-competition-partners [competition]="comp" />
+            }
+          }
+          @case ('approvals') {
+            @if (showsApprovals()) {
+              <fm-competition-approvals [competition]="comp" />
             }
           }
         }
@@ -1085,6 +1085,14 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     return !!this.competition();
   }
 
+  showsApprovals(): boolean {
+    const competition = this.competition();
+    if (!competition || !this.canManage()) return false;
+    return (
+      isKpiBoard(competition) && Boolean(competition.settings_json?.['require_manager_approval'])
+    );
+  }
+
   selectTab(value: string | CompetitionNavTab | undefined): void {
     if (value === 'setup') {
       if (!this.canManage()) return;
@@ -1095,6 +1103,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     if (value === 'cup' && !this.showsCup()) return;
     if (value === 'fantasy' && !this.showsFantasyTab()) return;
     if (value === 'partners' && !this.showsPartners()) return;
+    if (value === 'approvals' && !this.showsApprovals()) return;
     if (!tabFromSection(value ?? null) || !value) return;
     const tab = tabFromSection(value);
     if (!tab) return;
@@ -1270,6 +1279,12 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     if (this.showsPartners()) {
       buttons.push({ text: 'Competition inbox', handler: () => this.selectTab('partners') });
     }
+    if (this.showsApprovals()) {
+      buttons.push({ text: 'Approvals', handler: () => this.selectTab('approvals') });
+    }
+    if (this.canManage() && this.isKpiCompetition()) {
+      buttons.push({ text: 'KPI report', handler: () => void this.downloadKpiReport() });
+    }
     if (this.canManage()) {
       buttons.push({ text: 'Invite', handler: () => this.inviteOpen.set(true) });
       buttons.push({ text: 'Setup', handler: () => this.openSetup() });
@@ -1295,6 +1310,28 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     if (this.pointsLeague() && this.votingEnabled() && !this.canScore()) return 'Vote';
     if (this.pointsLeague()) return 'Add points';
     return 'Record scores';
+  }
+
+  private isKpiCompetition(): boolean {
+    return isKpiBoard(this.competition());
+  }
+
+  private async downloadKpiReport(): Promise<void> {
+    const competition = this.competition();
+    if (!competition) return;
+    this.api.downloadKpiReport(competition.id).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `${competition.name.replace(/[^\w.-]+/g, '-')}-kpi-report.csv`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (err: unknown) => {
+        void this.toast(extractErrorMessage(err, 'Could not download the KPI report.'), 'danger');
+      },
+    });
   }
 
   private scoutingAvailable(): boolean {

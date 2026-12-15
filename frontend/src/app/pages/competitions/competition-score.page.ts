@@ -24,6 +24,7 @@ import type { CompetitionTab } from '../../core/competition-id.guard';
 import { ApiService } from '../../core/api.service';
 import { extractErrorMessage } from '../../core/error-message';
 import { formatPoints } from '../../core/grammar';
+import { UploadService } from '../../core/upload.service';
 import type {
   CompetitionDetail,
   PointsMilestoneHit,
@@ -373,11 +374,24 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                         }
                       } @else {
                         {{ formatPointsLabel(entry.awarded) }} from {{ trim(entry.quantity) }}
+                        @if (entry.review_status === 'pending') {
+                          · pending approval
+                        }
                         @if (entry.note) {
                           · {{ entry.note }}
                         }
                       }
                     </p>
+                    @if (entry.evidence_media_url || entry.evidence_url) {
+                      <p>
+                        <a
+                          [href]="entry.evidence_media_url || entry.evidence_url"
+                          target="_blank"
+                          rel="noopener"
+                          >Evidence</a
+                        >
+                      </p>
+                    }
                   </div>
                   <ion-button
                     slot="end"
@@ -518,6 +532,33 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                 placeholder="e.g. Three enterprise deals closed this week."
               />
             </ion-item>
+            @if (isKpi()) {
+              <ion-item>
+                <ion-label>
+                  <h2>Evidence (optional)</h2>
+                  <p>Screenshot, photo or file that backs up these points.</p>
+                  @if (evidenceName()) {
+                    <p>{{ evidenceName() }}</p>
+                  }
+                </ion-label>
+                <input
+                  #evidenceInput
+                  type="file"
+                  accept="image/*,.pdf,.png,.jpg,.jpeg"
+                  hidden
+                  (change)="onEvidenceSelected($event)"
+                />
+                <ion-button
+                  slot="end"
+                  size="small"
+                  fill="outline"
+                  [disabled]="busy() || evidenceBusy()"
+                  (click)="evidenceInput.click()"
+                >
+                  {{ evidenceMediaId() ? 'Replace' : 'Attach' }}
+                </ion-button>
+              </ion-item>
+            }
           </ion-list>
           @if (kpiSelectedCategoryCount() === 1) {
             @if (selectedCategory(); as category) {
@@ -1031,6 +1072,7 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
 })
 export class CompetitionScorePage implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly uploads = inject(UploadService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastController);
@@ -1040,6 +1082,10 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
 
   private competitionId = '';
   private celebrationTimer: ReturnType<typeof setTimeout> | null = null;
+
+  readonly evidenceMediaId = signal<string | null>(null);
+  readonly evidenceName = signal('');
+  readonly evidenceBusy = signal(false);
 
   readonly competition = signal<CompetitionDetail | null>(null);
   readonly entries = signal<ScoreAssistEntry[]>([]);
@@ -1271,6 +1317,41 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
 
   formatPointsLabel(count: number | string | null | undefined): string {
     return formatPoints(count);
+  }
+
+  onEvidenceSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.evidenceBusy.set(true);
+    this.uploads.upload({ file, competitionId: this.competitionId }).subscribe({
+      next: (asset) => {
+        this.evidenceBusy.set(false);
+        this.evidenceMediaId.set(asset.id);
+        this.evidenceName.set(file.name);
+      },
+      error: async (err: unknown) => {
+        this.evidenceBusy.set(false);
+        const toast = await this.toasts.create({
+          message: extractErrorMessage(err, 'Could not upload evidence.'),
+          duration: 2200,
+          position: 'bottom',
+          color: 'danger',
+        });
+        await toast.present();
+      },
+    });
+  }
+
+  private clearEvidence(): void {
+    this.evidenceMediaId.set(null);
+    this.evidenceName.set('');
+  }
+
+  private evidencePayload(): { evidence_media?: string } {
+    const id = this.evidenceMediaId();
+    return id ? { evidence_media: id } : {};
   }
 
   scrabbleDictionary(): string {
@@ -1685,11 +1766,13 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
       const criteriaWithUnits = selectedCriteria.filter(
         (id) => this.kpiCriterionQuantity(id) > 0,
       );
+      const evidence = this.evidencePayload();
       const requests = criteriaWithUnits.map((scoring_category) =>
         this.api.recordScoreAssist(this.competitionId, {
           kind: 'criterion_round',
           scoring_category,
           note,
+          ...evidence,
           entries: selectedPeople.map((participant) => ({
             participant,
             quantity: this.kpiCriterionQuantity(scoring_category),
@@ -1700,6 +1783,7 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
         next: async (results) => {
           this.busy.set(false);
           this.note = '';
+          this.clearEvidence();
           this.quantity = '1';
           this.kpiSelectedIds.set(new Set());
           this.kpiSelectedCategoryIds.set(new Set());
@@ -1707,6 +1791,7 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
           this.categoryId = '';
           const hits = results.flatMap((result) => result.milestones ?? []);
           if (hits.length) this.playMilestones(hits);
+          const pending = results.some((result) => result.pending);
           const peopleLabel =
             selectedPeople.length === 1 ? '1 person' : `${selectedPeople.length} people`;
           const criteriaLabel =
@@ -1716,7 +1801,9 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
           const toast = await this.toasts.create({
             message: hits.length
               ? this.milestoneMessage(hits)
-              : `Points added for ${peopleLabel} · ${criteriaLabel}.`,
+              : pending
+                ? `Submitted for approval · ${peopleLabel} · ${criteriaLabel}.`
+                : `Points added for ${peopleLabel} · ${criteriaLabel}.`,
             duration: hits.length ? 2800 : 1800,
             position: 'bottom',
             color: hits.length ? 'success' : undefined,
@@ -1733,11 +1820,13 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
       return;
     }
 
+    const evidence = this.evidencePayload();
     const body = this.roundMode()
       ? {
           kind: 'criterion_round',
           scoring_category: this.categoryId,
           note: this.note.trim(),
+          ...evidence,
           entries: Object.entries(this.roundQuantities)
             .filter(([, value]) => Number(value))
             .map(([participant, quantity]) => ({
@@ -1752,6 +1841,7 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
             scoring_category: this.categoryId,
             quantity: this.quantity,
             note: this.note.trim(),
+            ...evidence,
           }
         : {
             kind: 'result',
@@ -1765,6 +1855,7 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
       next: async (result) => {
         this.busy.set(false);
         this.note = '';
+        this.clearEvidence();
         if (this.roundMode()) {
           this.roundQuantities = Object.fromEntries(
             Object.keys(this.roundQuantities).map((id) => [id, '']),
@@ -1776,11 +1867,13 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
         const toast = await this.toasts.create({
           message: hits.length
             ? this.milestoneMessage(hits)
-            : criteria
-              ? this.roundMode()
-                ? 'Round added to the table.'
-                : 'Points added to the table.'
-              : 'Score recorded.',
+            : result.pending
+              ? 'Submitted for organiser approval.'
+              : criteria
+                ? this.roundMode()
+                  ? 'Round added to the table.'
+                  : 'Points added to the table.'
+                : 'Score recorded.',
           duration: hits.length ? 2800 : 1800,
           position: 'bottom',
           color: hits.length ? 'success' : undefined,

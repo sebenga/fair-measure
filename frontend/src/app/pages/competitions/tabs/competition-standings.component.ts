@@ -69,34 +69,42 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (kpiPeriodBanner(); as period) {
+      <p class="period-banner" role="status">{{ period }}</p>
+    }
     @if (pointsTable() && scoringGuide().length) {
-      <section class="scoring-guide fm-card">
-        <h3>{{ voteCountTable() ? 'How votes are earned' : 'How points are earned' }}</h3>
-        <ul>
-          @for (category of scoringGuide(); track category.id) {
-            <li>
-              <strong>
-                @if (voteCountTable()) {
-                  {{ category.name }}: 1 vote each
-                } @else {
-                  {{ category.name }}: {{ formatPointsLabel(category.points) }}
+      <details class="scoring-guide fm-card" [attr.open]="scoringGuideOpen() ? '' : null">
+        <summary (click)="toggleScoringGuide($event)">
+          {{ voteCountTable() ? 'How votes are earned' : 'How points are earned' }}
+          <span>{{ scoringGuideOpen() ? 'Hide' : 'Show' }}</span>
+        </summary>
+        @if (scoringGuideOpen()) {
+          <ul>
+            @for (category of scoringGuide(); track category.id) {
+              <li>
+                <strong>
+                  @if (voteCountTable()) {
+                    {{ category.name }}: 1 vote each
+                  } @else {
+                    {{ category.name }}: {{ formatPointsLabel(category.points) }}
+                  }
+                </strong>
+                @if (category.description) {
+                  <p>{{ category.description }}</p>
                 }
-              </strong>
-              @if (category.description) {
-                <p>{{ category.description }}</p>
-              }
-            </li>
-          }
-        </ul>
-        @if (milestones().length) {
-          <p class="milestone-note">
-            Milestones:
-            @for (item of milestones(); track item.id; let last = $last) {
-              {{ item.name }} every {{ item.interval }}@if (!last) { · }
+              </li>
             }
-          </p>
+          </ul>
+          @if (milestones().length) {
+            <p class="milestone-note">
+              Milestones:
+              @for (item of milestones(); track item.id; let last = $last) {
+                {{ item.name }} every {{ item.interval }}@if (!last) { · }
+              }
+            </p>
+          }
         }
-      </section>
+      </details>
     } @else if (!pointsTable() && !seriesTable() && (leagueGuide() || bonusGuide())) {
       <section class="scoring-guide fm-card">
         <h3>How points work</h3>
@@ -355,6 +363,11 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
                                           }
                                         }
                                         {{ entry.note || 'No reason noted.' }}
+                                        @if (entry.evidenceUrl) {
+                                          <a [href]="entry.evidenceUrl" target="_blank" rel="noopener"
+                                            >Evidence</a
+                                          >
+                                        }
                                       </p>
                                     </div>
                                     @if (canScore() && entry.id && entry.fixtureId) {
@@ -567,15 +580,41 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
   `,
   styles: [
     `
+      .period-banner {
+        margin: 8px 16px 0;
+        font-size: 0.85rem;
+        color: var(--ion-color-medium-shade, #6b7280);
+      }
+
       .scoring-guide {
         margin: 12px 16px;
         padding: 12px 16px;
         overflow-x: auto;
       }
 
-      .scoring-guide h3 {
-        margin: 0 0 8px;
+      .scoring-guide summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        list-style: none;
+        font-weight: 600;
         font-size: 0.95rem;
+      }
+
+      .scoring-guide summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .scoring-guide summary span {
+        font-weight: 500;
+        font-size: 0.8rem;
+        color: var(--ion-color-primary, #3880ff);
+      }
+
+      .scoring-guide summary + ul {
+        margin-top: 8px;
       }
 
       .scoring-guide ul {
@@ -1190,6 +1229,8 @@ export class CompetitionStandingsComponent implements OnInit {
   readonly rows = signal<StandingRow[]>([]);
   readonly breakdown = signal<Record<string, CriterionBreakdown[]>>({});
   readonly expanded = signal<string | null>(null);
+  /** Collapsed by default so the leaderboard stays above the fold on KPI boards. */
+  readonly scoringGuideOpen = signal(false);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly stageId = signal<string | null>(null);
@@ -1324,6 +1365,32 @@ export class CompetitionStandingsComponent implements OnInit {
     return formatPoints(count);
   }
 
+  toggleScoringGuide(event: Event): void {
+    event.preventDefault();
+    this.scoringGuideOpen.update((open) => !open);
+  }
+
+  kpiPeriodBanner(): string | null {
+    const competition = this.competition();
+    if (!isKpiBoard(competition) || !this.pointsTable()) return null;
+    const starts = competition.starts_on;
+    const ends = competition.ends_on;
+    if (!starts) return null;
+    const settings = competition.settings_json ?? {};
+    const period = String(settings['kpi_period'] ?? 'quarter');
+    const label =
+      period === 'semester' ? 'Semester' : period === 'year' ? 'Year' : 'Quarter';
+    const startLabel = this.shortDate(starts);
+    const endLabel = ends ? this.shortDate(ends) : '';
+    return endLabel ? `${label}: ${startLabel} – ${endLabel}` : `${label} from ${startLabel}`;
+  }
+
+  private shortDate(iso: string): string {
+    const date = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(date.getTime())) return iso;
+    return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
   voteCountTable(): boolean {
     return this.pointsTable() && accumulatesAsVoteCount(this.competition());
   }
@@ -1395,6 +1462,7 @@ export class CompetitionStandingsComponent implements OnInit {
           awarded: entry.awarded,
           note: entry.note,
           at,
+          evidenceUrl: entry.evidence_media_url || entry.evidence_url || '',
         });
       }
     }

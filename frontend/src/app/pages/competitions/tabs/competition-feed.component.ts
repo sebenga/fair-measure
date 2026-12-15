@@ -20,6 +20,7 @@ import {
 import { ApiService } from '../../../core/api.service';
 import { extractErrorMessage } from '../../../core/error-message';
 import type { CompetitionDetail, Post } from '../../../core/models';
+import { isKpiBoard } from '../../../core/models';
 import { RealtimeService } from '../../../core/realtime.service';
 import { PostCardComponent } from '../../../shared/post-card.component';
 import { PostComposerComponent } from '../../../shared/post-composer.component';
@@ -38,6 +39,9 @@ import { PostComposerComponent } from '../../../shared/post-composer.component';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (periodBanner(); as period) {
+      <p class="period-banner" role="status">{{ period }}</p>
+    }
     @if (canPost()) {
       <fm-post-composer
         [competitionId]="competition().id"
@@ -57,8 +61,8 @@ import { PostComposerComponent } from '../../../shared/post-composer.component';
     } @else if (posts().length === 0) {
       <div class="fm-empty">
         <ion-icon name="chatbubbles-outline" aria-hidden="true" />
-        <h3>Quiet in here</h3>
-        <p>Share a match photo, a clip, or some trash talk to get things going.</p>
+        <h3>{{ emptyTitle() }}</h3>
+        <p>{{ emptyBody() }}</p>
       </div>
     } @else {
       @for (post of posts(); track post.id) {
@@ -83,6 +87,11 @@ import { PostComposerComponent } from '../../../shared/post-composer.component';
         padding: 64px 0;
       }
 
+      .period-banner {
+        margin: 8px 16px 0;
+        font-size: 0.85rem;
+        color: var(--ion-color-medium-shade, #6b7280);
+      }
     `,
   ],
 })
@@ -97,6 +106,37 @@ export class CompetitionFeedComponent implements OnInit {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly nextUrl = signal<string | null>(null);
+
+  emptyTitle(): string {
+    return isKpiBoard(this.competition()) ? 'No updates yet' : 'Quiet in here';
+  }
+
+  emptyBody(): string {
+    if (isKpiBoard(this.competition())) {
+      return 'Logged KPI points and team posts will show up here.';
+    }
+    return 'Share a match photo, a clip, or some trash talk to get things going.';
+  }
+
+  periodBanner(): string | null {
+    const competition = this.competition();
+    if (!isKpiBoard(competition)) return null;
+    const starts = competition.starts_on;
+    if (!starts) return null;
+    const settings = competition.settings_json ?? {};
+    const period = String(settings['kpi_period'] ?? 'quarter');
+    const label =
+      period === 'semester' ? 'Semester' : period === 'year' ? 'Year' : 'Quarter';
+    const startLabel = this.shortDate(starts);
+    const ends = competition.ends_on;
+    return ends ? `${label}: ${startLabel} – ${this.shortDate(ends)}` : `${label} from ${startLabel}`;
+  }
+
+  private shortDate(iso: string): string {
+    const date = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(date.getTime())) return iso;
+    return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  }
 
   ngOnInit(): void {
     this.load();

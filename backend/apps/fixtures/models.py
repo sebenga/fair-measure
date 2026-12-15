@@ -174,7 +174,11 @@ class Fixture(BaseModel):
             return
 
         totals = (
-            ScoreEvent.objects.filter(fixture=self, scoring_category__affects_score=True)
+            ScoreEvent.objects.filter(
+                fixture=self,
+                scoring_category__affects_score=True,
+                review_status=ScoreEvent.ReviewStatus.APPROVED,
+            )
             .exclude(id__in=ScoreEvent.objects.filter(fixture=self, supersedes_event__isnull=False).values("supersedes_event_id"))
             .values("side_id")
             .annotate(
@@ -340,6 +344,36 @@ class ScoreEvent(BaseModel):
     )
     note = models.CharField(max_length=280, blank=True)
     occurred_at = models.DateTimeField(null=True, blank=True)
+
+    class ReviewStatus(models.TextChoices):
+        APPROVED = "approved", _("Approved")
+        PENDING = "pending", _("Pending")
+        REJECTED = "rejected", _("Rejected")
+
+    review_status = models.CharField(
+        max_length=12,
+        choices=ReviewStatus.choices,
+        default=ReviewStatus.APPROVED,
+        db_index=True,
+        help_text=_("Pending KPI entries do not count on the table until approved."),
+    )
+    evidence_url = models.URLField(blank=True)
+    evidence_media = models.ForeignKey(
+        "media_assets.MediaAsset",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_score_events",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=240, blank=True)
     source = models.CharField(
         max_length=24,
         choices=Source.choices,

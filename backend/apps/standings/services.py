@@ -605,8 +605,9 @@ def criteria_breakdown(competition: Competition) -> dict[str, list[dict]]:
             fixture__competition=competition,
             fixture__status__in=counted_statuses(competition),
             scoring_category__affects_score=True,
+            review_status=ScoreEvent.ReviewStatus.APPROVED,
         )
-        .select_related("scoring_category", "side__participant")
+        .select_related("scoring_category", "side__participant", "evidence_media")
         .order_by("created_at")
     )
 
@@ -629,6 +630,7 @@ def criteria_breakdown(competition: Competition) -> dict[str, list[dict]]:
             grouped[participant_id][category_id] = bucket
         awarded = event.points
         bucket["total"] += awarded
+        media = getattr(event, "evidence_media", None)
         bucket["entries"].append(
             {
                 "id": str(event.id),
@@ -638,6 +640,13 @@ def criteria_breakdown(competition: Competition) -> dict[str, list[dict]]:
                 "note": event.note,
                 "created_at": event.created_at.isoformat(),
                 "occurred_at": event.occurred_at.isoformat() if event.occurred_at else None,
+                "review_status": getattr(event, "review_status", "approved"),
+                "evidence_url": getattr(event, "evidence_url", "") or "",
+                "evidence_media_url": (
+                    getattr(media, "url", "") or getattr(media, "playback_url", "") or ""
+                    if media is not None
+                    else ""
+                ),
             }
         )
 

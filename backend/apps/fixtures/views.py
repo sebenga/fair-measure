@@ -1029,6 +1029,30 @@ class ScoreEventViewSet(viewsets.ModelViewSet):
         )
 
 
+def _score_event_payload(event: ScoreEvent) -> dict:
+    media = event.evidence_media
+    media_id = getattr(media, "id", None)
+    media_url = ""
+    if media is not None:
+        media_url = getattr(media, "url", "") or getattr(media, "playback_url", "") or ""
+    return {
+        "id": str(event.id),
+        "fixture_id": str(event.fixture_id),
+        "participant_id": str(event.side.participant_id),
+        "participant_name": event.side.participant.name,
+        "criterion": event.scoring_category.name,
+        "description": event.scoring_category.description,
+        "quantity": str(event.quantity),
+        "awarded": str(event.points),
+        "note": event.note,
+        "created_at": event.created_at,
+        "review_status": event.review_status,
+        "evidence_url": event.evidence_url or "",
+        "evidence_media_id": str(media_id) if media_id else None,
+        "evidence_media_url": media_url,
+    }
+
+
 class ScoreAssistView(APIView):
     """Lets a scorer award criteria or record a win, draw, or loss."""
 
@@ -1047,31 +1071,37 @@ class ScoreAssistView(APIView):
             [competition_room(competition.id)],
         )
 
+    def _publish_kpi_feed(self, competition: Competition, events, note: str, user) -> None:
+        preset = str((competition.settings_json or {}).get("preset") or "")
+        if preset not in {"kpi", "workplace_kpi"} and not (
+            (competition.settings_json or {}).get("scoring_basis") == "criteria"
+            or (competition.settings_json or {}).get("table_mode") == "points"
+        ):
+            return
+        approved = [
+            event
+            for event in events
+            if event.review_status == ScoreEvent.ReviewStatus.APPROVED
+        ]
+        if not approved:
+            return
+        from .kpi_feed import publish_kpi_awards
+
+        publish_kpi_awards(
+            competition=competition, events=approved, note=note, author=user
+        )
+
     @extend_schema(tags=["Scoring"], summary="Recent scoring entries for administrators")
     def get(self, request: Request, competition_pk: str) -> Response:
         competition = self._competition(request, competition_pk)
         events = (
             ScoreEvent.objects.filter(fixture__competition=competition)
-            .select_related("scoring_category", "side__participant")
+            .select_related(
+                "scoring_category", "side__participant", "evidence_media"
+            )
             .order_by("-created_at")[:40]
         )
-        return Response(
-            [
-                {
-                    "id": str(event.id),
-                    "fixture_id": str(event.fixture_id),
-                    "participant_id": str(event.side.participant_id),
-                    "participant_name": event.side.participant.name,
-                    "criterion": event.scoring_category.name,
-                    "description": event.scoring_category.description,
-                    "quantity": str(event.quantity),
-                    "awarded": str(event.points),
-                    "note": event.note,
-                    "created_at": event.created_at,
-                }
-                for event in events
-            ]
-        )
+        return Response([_score_event_payload(event) for event in events])
 
     @extend_schema(
         tags=["Scoring"],
@@ -1084,6 +1114,8 @@ class ScoreAssistView(APIView):
         serializer = ScoreAssistSerializer(data=request.data, context={"competition": competition})
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        evidence_url = (data.get("evidence_url") or "").strip()
+        evidence_media = data.get("evidence_media")
         try:
             if data["kind"] == "criterion":
                 from apps.competitions.milestones import milestone_payloads, snapshot_before
@@ -1097,8 +1129,14 @@ class ScoreAssistView(APIView):
                     quantity=data["quantity"],
                     note=data["note"].strip(),
                     user=request.user,
+                    evidence_url=evidence_url,
+                    evidence_media=evidence_media,
                 )
-                self._publish_table(competition)
+                if event.review_status == ScoreEvent.ReviewStatus.APPROVED:
+                    self._publish_table(competition)
+                    self._publish_kpi_feed(
+                        competition, [event], data["note"].strip(), request.user
+                    )
                 milestones = milestone_payloads(
                     competition=competition,
                     before=before,
@@ -1109,6 +1147,7 @@ class ScoreAssistView(APIView):
                         "id": str(event.id),
                         "awarded": str(event.points),
                         "note": event.note,
+                        "pending": event.review_status == ScoreEvent.ReviewStatus.PENDING,
                         "milestones": milestones,
                     },
                     status=status.HTTP_201_CREATED,
@@ -1127,8 +1166,17 @@ class ScoreAssistView(APIView):
                     entries=entries,
                     note=data["note"].strip(),
                     user=request.user,
+                    evidence_url=evidence_url,
+                    evidence_media=evidence_media,
                 )
-                self._publish_table(competition)
+                if not result.get("pending"):
+                    self._publish_table(competition)
+                    self._publish_kpi_feed(
+                        competition,
+                        result["events"],
+                        data["note"].strip(),
+                        request.user,
+                    )
                 milestones = milestone_payloads(
                     competition=competition,
                     before=before,
@@ -1139,6 +1187,7 @@ class ScoreAssistView(APIView):
                         "count": result["count"],
                         "awarded": str(result["awarded"]),
                         "note": data["note"].strip(),
+                        "pending": bool(result.get("pending")),
                         "milestones": milestones,
                     },
                     status=status.HTTP_201_CREATED,
@@ -1157,6 +1206,148 @@ class ScoreAssistView(APIView):
         return Response(
             {"id": str(fixture.id), "label": fixture.label}, status=status.HTTP_201_CREATED
         )
+
+
+class ScoreAssistApprovalsView(APIView):
+    """Pending KPI score entries waiting for organiser approval."""
+
+    permission_classes = [IsAuthenticated]
+
+    def _competition(self, request: Request, competition_pk: str) -> Competition:
+        competition = get_object_or_404(visible_competitions(request.user), pk=competition_pk)
+        if not has_at_least(competition, request.user, Role.ADMIN):
+            raise PermissionDenied("Only an organiser can review score entries.")
+        return competition
+
+    @extend_schema(tags=["Scoring"], summary="List pending KPI score entries")
+    def get(self, request: Request, competition_pk: str) -> Response:
+        competition = self._competition(request, competition_pk)
+        events = (
+            ScoreEvent.objects.filter(
+                fixture__competition=competition,
+                review_status=ScoreEvent.ReviewStatus.PENDING,
+            )
+            .select_related("scoring_category", "side__participant", "evidence_media")
+            .order_by("created_at")
+        )
+        return Response([_score_event_payload(event) for event in events])
+
+
+class ScoreAssistReviewView(APIView):
+    """Approve or reject a pending KPI score entry."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(tags=["Scoring"], summary="Approve or reject a pending KPI entry")
+    def post(self, request: Request, competition_pk: str, event_pk: str) -> Response:
+        from apps.standings.services import refresh_standings
+
+        competition = get_object_or_404(visible_competitions(request.user), pk=competition_pk)
+        if not has_at_least(competition, request.user, Role.ADMIN):
+            raise PermissionDenied("Only an organiser can review score entries.")
+        event = get_object_or_404(
+            ScoreEvent.objects.select_related(
+                "fixture", "side__participant", "scoring_category", "evidence_media"
+            ),
+            pk=event_pk,
+            fixture__competition=competition,
+        )
+        approve = bool(request.data.get("approve", True))
+        note = str(request.data.get("note") or "").strip()
+        if event.review_status != ScoreEvent.ReviewStatus.PENDING:
+            raise ValidationError("That entry is not waiting for approval.")
+        event.review_status = (
+            ScoreEvent.ReviewStatus.APPROVED if approve else ScoreEvent.ReviewStatus.REJECTED
+        )
+        event.reviewed_by = request.user
+        event.reviewed_at = timezone.now()
+        event.review_note = note
+        event.save(
+            update_fields=[
+                "review_status",
+                "reviewed_by",
+                "reviewed_at",
+                "review_note",
+                "updated_at",
+            ]
+        )
+        fixture = event.fixture
+        if approve:
+            fixture.status = Fixture.Status.COMPLETED
+            fixture.completed_at = timezone.now()
+            fixture.save(update_fields=["status", "completed_at", "updated_at"])
+            fixture.recalculate_scores()
+            refresh_standings(competition)
+            publish_event(
+                "standings.updated",
+                {"competition_id": str(competition.id)},
+                [competition_room(competition.id)],
+            )
+            from .kpi_feed import publish_kpi_awards
+
+            publish_kpi_awards(
+                competition=competition,
+                events=[event],
+                note=event.note,
+                author=request.user,
+            )
+        else:
+            fixture.status = Fixture.Status.CANCELLED
+            fixture.save(update_fields=["status", "updated_at"])
+            fixture.recalculate_scores()
+        return Response(_score_event_payload(event))
+
+
+class KpiReportView(APIView):
+    """Download a CSV KPI report for the current period."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(tags=["Scoring"], summary="Download KPI report CSV")
+    def get(self, request: Request, competition_pk: str) -> Response:
+        from django.http import HttpResponse
+
+        from .kpi_report import build_kpi_report_csv
+
+        competition = get_object_or_404(visible_competitions(request.user), pk=competition_pk)
+        if not has_at_least(competition, request.user, Role.ADMIN):
+            raise PermissionDenied("Only an organiser can download the KPI report.")
+        preset = str((competition.settings_json or {}).get("preset") or "")
+        if preset not in {"kpi", "workplace_kpi"} and (
+            competition.settings_json or {}
+        ).get("table_mode") != "points":
+            raise ValidationError("KPI reports are only available on points boards.")
+        csv_body = build_kpi_report_csv(competition)
+        response = HttpResponse(csv_body, content_type="text/csv; charset=utf-8")
+        safe_name = "".join(
+            ch if ch.isalnum() or ch in "-_" else "-" for ch in (competition.name or "kpi")
+        )[:40]
+        response["Content-Disposition"] = f'attachment; filename="{safe_name}-kpi-report.csv"'
+        return response
+
+
+class KpiPeriodCloseView(APIView):
+    """Archive the current KPI period and open the next one with totals reset."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(tags=["Scoring"], summary="Close the current KPI period")
+    def post(self, request: Request, competition_pk: str) -> Response:
+        from .kpi_report import close_kpi_period
+
+        competition = get_object_or_404(visible_competitions(request.user), pk=competition_pk)
+        if not has_at_least(competition, request.user, Role.ADMIN):
+            raise PermissionDenied("Only an organiser can close a KPI period.")
+        try:
+            result = close_kpi_period(competition, user=request.user)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        publish_event(
+            "standings.updated",
+            {"competition_id": str(competition.id)},
+            [competition_room(competition.id)],
+        )
+        return Response(result)
 
 
 class FixtureRefereeView(APIView):

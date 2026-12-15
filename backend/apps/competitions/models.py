@@ -252,6 +252,11 @@ class ScoringCategory(BaseModel):
     icon = models.CharField(max_length=60, blank=True)
     # KPI / family-style boards group measures (attendance, delivery, chores…).
     measure_group = models.CharField(max_length=60, blank=True, default="")
+    # When true, points are stored as a negative amount (deduction KPIs).
+    is_deduction = models.BooleanField(
+        default=False,
+        help_text=_("True for deduction measures such as unplanned absence."),
+    )
 
     class Meta:
         ordering = ["display_order", "name"]

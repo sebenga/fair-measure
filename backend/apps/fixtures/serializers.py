@@ -685,6 +685,8 @@ class ScoreAssistSerializer(serializers.Serializer):
         choices=["home", "away", "draw"], required=False
     )
     note = serializers.CharField(max_length=280, allow_blank=True, required=False, default="")
+    evidence_url = serializers.URLField(required=False, allow_blank=True, default="")
+    evidence_media = serializers.UUIDField(required=False, allow_null=True)
 
     def validate(self, attrs: dict) -> dict:
         competition = self.context["competition"]
@@ -773,4 +775,16 @@ class ScoreAssistSerializer(serializers.Serializer):
                     raise serializers.ValidationError(
                         f"'{participant.name}' is not in this competition."
                     )
+        media_id = attrs.pop("evidence_media", None)
+        if media_id:
+            from apps.media_assets.models import MediaAsset
+
+            media = MediaAsset.objects.filter(pk=media_id).first()
+            if media is None:
+                raise serializers.ValidationError(
+                    {"evidence_media": "That evidence file was not found."}
+                )
+            attrs["evidence_media"] = media
+        else:
+            attrs["evidence_media"] = None
         return attrs

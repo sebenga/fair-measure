@@ -477,7 +477,29 @@ def _is_results_competition(competition) -> bool:
     return True
 
 
-def award_criterion(*, competition, participant, category, quantity, note, user):
+def _kpi_requires_approval(competition, user) -> bool:
+    """Staff-logged KPI rows stay pending when the organiser turns the setting on."""
+
+    from apps.core.permissions import Role, has_at_least
+
+    settings = competition.settings_json or {}
+    if not settings.get("require_manager_approval"):
+        return False
+    return not has_at_least(competition, user, Role.ADMIN)
+
+
+def award_criterion(
+    *,
+    competition,
+    participant,
+    category,
+    quantity,
+    note,
+    user,
+    evidence_url: str = "",
+    evidence_media=None,
+    pending: bool | None = None,
+):
     """Log one scoring criterion against one participant and refresh the table."""
 
     from django.utils import timezone
@@ -491,11 +513,17 @@ def award_criterion(*, competition, participant, category, quantity, note, user)
             "Record match events on a scheduled fixture. Criteria awards are for points boards."
         )
 
+    needs_review = _kpi_requires_approval(competition, user) if pending is None else bool(pending)
+    status = Fixture.Status.POSTPONED if needs_review else Fixture.Status.COMPLETED
+    review = (
+        ScoreEvent.ReviewStatus.PENDING if needs_review else ScoreEvent.ReviewStatus.APPROVED
+    )
+
     fixture = Fixture.objects.create(
         competition=competition,
-        status=Fixture.Status.COMPLETED,
+        status=status,
         label=category.name,
-        completed_at=timezone.now(),
+        completed_at=None if needs_review else timezone.now(),
         created_by=user,
         notes=note,
     )
@@ -509,13 +537,27 @@ def award_criterion(*, competition, participant, category, quantity, note, user)
         quantity=quantity,
         note=note,
         recorded_by=user,
+        review_status=review,
+        evidence_url=(evidence_url or "").strip(),
+        evidence_media=evidence_media,
     )
     fixture.recalculate_scores()
-    refresh_standings(competition)
+    if not needs_review:
+        refresh_standings(competition)
     return event
 
 
-def award_criterion_round(*, competition, category, entries, note, user):
+def award_criterion_round(
+    *,
+    competition,
+    category,
+    entries,
+    note,
+    user,
+    evidence_url: str = "",
+    evidence_media=None,
+    pending: bool | None = None,
+):
     """Score every listed entrant on the same criterion in one board round."""
 
     from django.db import transaction
@@ -535,6 +577,12 @@ def award_criterion_round(*, competition, category, entries, note, user):
     if not entries:
         raise ValueError("Enter at least one achievement for this round.")
 
+    needs_review = _kpi_requires_approval(competition, user) if pending is None else bool(pending)
+    status = Fixture.Status.POSTPONED if needs_review else Fixture.Status.COMPLETED
+    review = (
+        ScoreEvent.ReviewStatus.PENDING if needs_review else ScoreEvent.ReviewStatus.APPROVED
+    )
+
     events = []
     total = Decimal("0")
     with transaction.atomic():
@@ -543,9 +591,9 @@ def award_criterion_round(*, competition, category, entries, note, user):
             quantity = row["quantity"]
             fixture = Fixture.objects.create(
                 competition=competition,
-                status=Fixture.Status.COMPLETED,
+                status=status,
                 label=category.name,
-                completed_at=timezone.now(),
+                completed_at=None if needs_review else timezone.now(),
                 created_by=user,
                 notes=note,
             )
@@ -559,12 +607,22 @@ def award_criterion_round(*, competition, category, entries, note, user):
                 quantity=quantity,
                 note=note,
                 recorded_by=user,
+                review_status=review,
+                evidence_url=(evidence_url or "").strip(),
+                evidence_media=evidence_media,
             )
             fixture.recalculate_scores()
             events.append(event)
-            total += event.points
-        refresh_standings(competition)
-    return {"count": len(events), "awarded": total, "events": events}
+            if not needs_review:
+                total += event.points
+        if not needs_review:
+            refresh_standings(competition)
+    return {
+        "count": len(events),
+        "awarded": total,
+        "events": events,
+        "pending": needs_review,
+    }
 
 
 def record_result(*, competition, home, away, outcome, note, user):
