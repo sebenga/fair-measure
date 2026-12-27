@@ -127,6 +127,31 @@ import { ChangeDetectionStrategy, Component, booleanAttribute, input } from '@an
         padding: 18px 22px;
       }
     }
+    @media (min-width: 900px) {
+      :host(.campaigns.compact) .copy {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 2px 18px;
+        padding: 10px 18px;
+      }
+      :host(.campaigns.compact) h1 {
+        grid-column: 1;
+        max-width: none;
+        font-size: 1.1rem;
+      }
+      :host(.campaigns.compact) .lede {
+        grid-column: 1;
+        max-width: none;
+      }
+      :host(.campaigns.compact) .actions {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        margin: 0;
+      }
+      :host(.campaigns.compact) .actions ::ng-deep ion-button {
+        margin: 0;
+      }
+    }
   `,
 })
 export class PageHeroComponent {

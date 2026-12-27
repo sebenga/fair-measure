@@ -370,30 +370,6 @@
   object-fit: contain;
 }
 
-.composer-wrap {
-  margin: 8px 0 4px;
-}
-
-.composer-wrap label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 16px 8px;
-  color: var(--ion-color-medium);
-  font-size: 0.8rem;
-  font-weight: 650;
-}
-
-.composer-wrap select {
-  min-height: 36px;
-  padding: 4px 8px;
-  border: 1px solid var(--ion-color-step-200, #d7d8da);
-  border-radius: 10px;
-  background: var(--ion-background-color, #fff);
-  color: inherit;
-  font: inherit;
-}
-
 .rail,
 .suggest {
   margin: 8px 0;
@@ -559,7 +535,6 @@ ion-content {
     gap: 0;
   }
 
-  .composer-wrap,
   .market-band,
   .campaigns {
     margin-left: 8px;
@@ -592,5 +567,69 @@ ion-content {
 
   .feed {
     max-width: 1040px;
+  }
+}
+
+@media (min-width: 900px) {
+  .discover-top {
+    display: grid;
+    grid-template-columns: auto auto minmax(220px, 1fr);
+    grid-template-areas:
+      "title pulse search"
+      "sports sports sports";
+    align-items: center;
+    gap: 8px 18px;
+    margin: 8px 8px 2px;
+    padding: 10px 52px 10px 18px;
+    border-radius: 16px;
+
+    .pulse-line {
+      grid-area: pulse;
+      white-space: nowrap;
+    }
+
+    h2 {
+      grid-area: title;
+      margin: 0;
+      font-size: 1.25rem;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .search,
+    .search.open {
+      grid-area: search;
+      box-sizing: border-box;
+      width: 100%;
+      max-width: none;
+      min-width: 0;
+      min-height: 34px;
+
+      input {
+        height: 34px;
+      }
+
+      .clear {
+        width: 26px;
+        height: 26px;
+      }
+    }
+
+    .sports {
+      grid-area: sports;
+      margin: 0;
+      padding: 0;
+
+      button {
+        min-height: 28px;
+        padding: 0 11px;
+      }
+    }
+
+    .ball {
+      top: 14px;
+      right: 16px;
+      font-size: 1.4rem;
+    }
   }
 }

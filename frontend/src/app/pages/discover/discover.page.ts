@@ -31,7 +31,6 @@ import {
   type CompetitionCardPromo,
 } from '../../shared/competition-card.component';
 import { PostCardComponent } from '../../shared/post-card.component';
-import { PostComposerComponent } from '../../shared/post-composer.component';
 import { PageHeroComponent } from '../../shared/page-hero.component';
 import { PromoSlotComponent } from '../../shared/promo-slot.component';
 import { CompetitionStripComponent } from '../../shared/competition-strip.component';
@@ -72,7 +71,6 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
     IonButton,
     CompetitionCardComponent,
     PostCardComponent,
-    PostComposerComponent,
     PromoSlotComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -205,29 +203,6 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
                 (open)="openSlide($event)"
               />
             </section>
-
-            @if (composerLeague(); as league) {
-              <div class="composer-wrap">
-                @if (mine().length > 1) {
-                  <label>
-                    Posting to
-                    <select
-                      [value]="league.id"
-                      (change)="composerLeagueId.set($any($event.target).value)"
-                    >
-                      @for (row of mine(); track row.id) {
-                        <option [value]="row.id">{{ row.name }}</option>
-                      }
-                    </select>
-                  </label>
-                }
-                <fm-post-composer
-                  [competitionId]="league.id"
-                  placeholder="Post as yourself — an update, a photo or a clip for this league"
-                  (posted)="prependPost($event)"
-                />
-              </div>
-            }
 
             @if (featured().length) {
               <section class="rail scout-rail">
@@ -369,7 +344,6 @@ export class DiscoverPage implements OnInit {
   readonly mine = signal<Competition[]>([]);
   readonly landing = signal<Competition[]>([]);
   readonly placements = signal<MarketingPlacement[]>([]);
-  readonly composerLeagueId = signal('');
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly query = signal('');
@@ -456,9 +430,6 @@ export class DiscoverPage implements OnInit {
   /** Same compact create banner as My leagues — content from the active campaign. */
   readonly campaign = computed(() => this.campaignSlides()[0] ?? FALLBACK_CAMPAIGN);
   readonly feedSlides = computed(() => [...this.corporateSlides(), ...this.governmentSlides()]);
-  readonly composerLeague = computed(
-    () => this.mine().find((row) => row.id === this.composerLeagueId()) ?? this.mine()[0] ?? null,
-  );
   readonly stream = computed<FeedItem[]>(() => {
     const competitions = this.results();
     const posts = this.query() ? [] : this.posts();
@@ -568,19 +539,12 @@ export class DiscoverPage implements OnInit {
         this.mine.set(mine.results);
         this.placements.set(placements);
         this.landing.set(landing.results);
-        if (!this.composerLeagueId() && mine.results[0]) {
-          this.composerLeagueId.set(mine.results[0].id);
-        }
         if (competitions.results.length || landing.results.length) {
           this.error.set(null);
         }
         this.loading.set(false);
       },
     });
-  }
-
-  prependPost(post: Post): void {
-    this.posts.update((current) => [post, ...current.filter((row) => row.id !== post.id)]);
   }
 
   removePost(postId: string): void {

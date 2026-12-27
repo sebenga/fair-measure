@@ -135,8 +135,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
               placeholder="Search members to add as admin"
               [debounce]="150"
               [value]="adminQuery()"
-              (ionInput)="adminQuery.set($any($event).detail?.value ?? '')"
-              (ionClear)="adminQuery.set('')"
+              (ionInput)="adminQuery.set($any($event.detail.value) ?? '')"
             />
             <ion-list inset="true">
               @for (member of adminCandidates(); track member.id) {
@@ -334,8 +333,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
             <ion-searchbar
               placeholder="Search profiles"
               [debounce]="150"
-              (ionInput)="profileQuery.set($any($event).detail?.value ?? '')"
-              (ionClear)="profileQuery.set('')"
+              (ionInput)="profileQuery.set($any($event.detail.value) ?? '')"
             />
             <ion-list class="profiles" lines="none">
               @for (profile of visibleProfiles(); track profile.id) {
