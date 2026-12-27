@@ -120,13 +120,14 @@ import {
 } from 'ionicons/icons';
 
 import { AuthService } from './core/auth.service';
+import { BottomNavComponent } from './shared/bottom-nav.component';
 import { PushService } from './core/push.service';
 import { RealtimeService } from './core/realtime.service';
 
 @Component({
   selector: 'fm-root',
   standalone: true,
-  imports: [IonApp, IonRouterOutlet, MarketingNavComponent],
+  imports: [IonApp, IonRouterOutlet, MarketingNavComponent, BottomNavComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-app>
@@ -142,6 +143,9 @@ import { RealtimeService } from './core/realtime.service';
         <div class="app-main">
           <ion-router-outlet />
         </div>
+        @if (auth.isAuthenticated()) {
+          <fm-bottom-nav [global]="true" />
+        }
       </div>
     </ion-app>
   `,
@@ -210,7 +214,7 @@ import { RealtimeService } from './core/realtime.service';
   ],
 })
 export class AppComponent {
-  private readonly auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   private readonly realtime = inject(RealtimeService);
   private readonly push = inject(PushService);
   private readonly router = inject(Router);
