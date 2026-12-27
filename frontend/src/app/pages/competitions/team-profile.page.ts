@@ -1,3 +1,4 @@
+import { CompetitionNavComponent } from './competition-nav.component';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -28,7 +29,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
 @Component({
   selector: 'fm-team-profile',
   standalone: true,
-  imports: [BackHrefPipe, IonBackButton, 
+  imports: [CompetitionNavComponent, BackHrefPipe, IonBackButton,
     FormsModule,
     RouterLink,
     IonHeader,
@@ -54,6 +55,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
         </ion-buttons>
         <ion-title>{{ team()?.name || 'Team' }}</ion-title>
       </ion-toolbar>
+      <fm-competition-nav subpage active="" />
     </ion-header>
 
     <ion-content>

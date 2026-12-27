@@ -1,3 +1,4 @@
+import { CompetitionNavComponent } from './competition-nav.component';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -13,7 +14,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
 @Component({
   selector: 'fm-player-profile',
   standalone: true,
-  imports: [BackHrefPipe, IonBackButton, 
+  imports: [CompetitionNavComponent, BackHrefPipe, IonBackButton,
     DatePipe,
     RouterLink,
     IonHeader,
@@ -32,6 +33,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
         </ion-buttons>
         <ion-title>{{ card()?.profile?.display_name || 'Profile' }}</ion-title>
       </ion-toolbar>
+      <fm-competition-nav subpage active="" />
     </ion-header>
 
     <ion-content>

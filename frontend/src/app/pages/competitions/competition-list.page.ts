@@ -190,14 +190,21 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
           </p>
         </div>
       } @else {
+        @if (realCompetitions().length > 0) {
+        <div class="league-grid main-grid">
         @for (competition of realCompetitions(); track competition.id; let index = $index) {
           <fm-competition-card
             [style.--i]="index"
             [competition]="competition"
+            social
+            expandable
+            shortcuts
             [showMenu]="true"
             (open)="openCompetition(competition.id)"
             (menuClick)="openMenu(competition)"
           />
+        }
+        </div>
         }
 
         @if (demoCompetitions().length > 0) {
@@ -217,15 +224,20 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
               </ion-button>
             </div>
             @if (showDemos()) {
+              <div class="league-grid">
               @for (competition of demoCompetitions(); track competition.id; let index = $index) {
                 <fm-competition-card
                   [style.--i]="index"
                   [competition]="competition"
+                  social
+                  expandable
+                  shortcuts
                   [showMenu]="true"
                   (open)="openCompetition(competition.id)"
                   (menuClick)="openMenu(competition)"
                 />
               }
+              </div>
             } @else {
               <p class="demo-hidden">
                 Demos stay on this page until they expire. Tap Show to open them again.
@@ -406,10 +418,61 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
         font-weight: 650;
       }
 
-      .demo-section fm-competition-card {
-        margin-left: -16px;
-        margin-right: -16px;
-        width: calc(100% + 32px);
+      /* Match the public competition cards on the landing page. */
+      .league-grid {
+        --landing-card-width: 100%;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, min(100%, var(--landing-card-width)));
+        justify-content: start;
+        align-items: start;
+        gap: 12px;
+      }
+
+      .league-grid fm-competition-card {
+        display: block;
+        min-width: 0;
+        width: 100%;
+      }
+
+      .main-grid {
+        margin: 12px;
+      }
+
+      .demo-section {
+        margin-left: 12px;
+        margin-right: 12px;
+      }
+
+      @media (min-width: 880px) {
+        .league-grid {
+          --landing-card-width: calc((100vw - 56px - 260px - 16px - 12px) / 2);
+        }
+        .main-grid {
+          margin: 12px 28px;
+        }
+        .demo-section {
+          margin-left: 28px;
+          margin-right: 28px;
+        }
+      }
+
+      @media (min-width: 1200px) {
+        .league-grid {
+          --landing-card-width: calc((100vw - 56px - 260px - 16px - 24px) / 3);
+        }
+      }
+
+      @media (min-width: 1280px) {
+        .league-grid {
+          --landing-card-width: calc((100vw - 72px - 260px - 16px - 24px) / 3);
+        }
+        .main-grid {
+          margin: 14px 36px;
+        }
+        .demo-section {
+          margin-left: 36px;
+          margin-right: 36px;
+        }
       }
 
       .demo-hidden {

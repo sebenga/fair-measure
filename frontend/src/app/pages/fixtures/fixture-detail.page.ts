@@ -1,3 +1,4 @@
+import { CompetitionNavComponent } from '../competitions/competition-nav.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -87,7 +88,7 @@ interface Celebration {
 @Component({
   selector: 'fm-fixture-detail',
   standalone: true,
-  imports: [BackHrefPipe, IonBackButton, 
+  imports: [CompetitionNavComponent, BackHrefPipe, IonBackButton,
     DatePipe,
     MatchAwardsComponent,
     MatchDayComponent,
@@ -121,6 +122,7 @@ interface Celebration {
           }
         </ion-buttons>
       </ion-toolbar>
+      <fm-competition-nav subpage active="fixtures" />
       @if (fixture()) {
         <ion-toolbar>
           <ion-segment [value]="tab()" [scrollable]="true">

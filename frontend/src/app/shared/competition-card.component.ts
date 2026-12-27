@@ -199,11 +199,17 @@ let nextCardId = 0;
       }
       </div>
       @if (expandable()) {
-        <button type="button" class="comp-toggle" [attr.aria-expanded]="expanded()"
+        <button type="button" class="comp-toggle" [class.has-menu]="showMenu()" [attr.aria-expanded]="expanded()"
           [attr.aria-controls]="detailsId" (click)="toggleExpanded()">
           {{ expanded() ? 'Show less' : 'Show more' }}
           <ion-icon name="chevron-up-outline" [class.down]="!expanded()" aria-hidden="true" />
         </button>
+        @if (showMenu()) {
+          <button type="button" class="comp-social-menu" aria-label="Competition actions"
+            (click)="onMenu($event)">
+            <ion-icon name="ellipsis-horizontal" aria-hidden="true" />
+          </button>
+        }
       }
     </article>
       } @else {
@@ -1345,7 +1351,13 @@ let nextCardId = 0;
       .comp-card.comp-expandable {
         border-radius: 16px;
       }
+      .comp-card.comp-expandable:not(.comp-expanded) {
+        display: flex;
+        flex-direction: column;
+        min-height: 135px;
+      }
       .comp-card.comp-expandable:not(.comp-expanded) .comp-cover {
+        flex: 1;
         min-height: 0;
         gap: 8px;
         padding: 12px 14px;
@@ -1444,6 +1456,31 @@ let nextCardId = 0;
       }
       .comp-card .comp-toggle:hover {
         background: var(--comp-soft);
+      }
+      .comp-card .comp-toggle.has-menu {
+        padding-right: 44px;
+        padding-left: 44px;
+      }
+      .comp-card .comp-social-menu {
+        position: absolute;
+        right: 4px;
+        bottom: 1px;
+        z-index: 2;
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 35px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--comp-muted);
+        font-size: 20px;
+      }
+      .comp-card .comp-social-menu:hover {
+        background: var(--comp-soft);
+        color: var(--comp-ink);
       }
       .comp-toggle ion-icon.down {
         transform: rotate(180deg);

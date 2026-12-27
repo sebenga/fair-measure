@@ -153,6 +153,54 @@ ion-header.comp-sticky-header {
   z-index: 30;
 }
 
+@media (min-width: 900px) {
+  :is(fm-competition-detail, fm-competition-setup, fm-competition-score, fm-team-profile, fm-player-profile, fm-fixture-detail, fm-league-squad.competition-layout).ion-page {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "side top"
+      "side live"
+      "side main"
+      "side footer";
+
+    > ion-header {
+      display: contents;
+
+      > ion-toolbar:first-child {
+        grid-area: top;
+        z-index: 30;
+      }
+
+      > ion-toolbar:not(:first-child):not(.comp-nav-bar) {
+        grid-area: live;
+        min-width: 0;
+      }
+
+      > .live-strip {
+        grid-area: live;
+        min-width: 0;
+      }
+    }
+
+    > ion-content {
+      grid-area: main;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    > :not(ion-header):not(ion-content):not(ion-footer) {
+      grid-area: main;
+    }
+
+    > ion-footer {
+      grid-area: footer;
+      min-width: 0;
+    }
+  }
+}
+
+
 ion-button {
   --border-radius: 999px;
   font-weight: 700;

@@ -861,3 +861,73 @@ h3 {
     }
   }
 }
+
+.public .board > aside .card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 8px;
+  height: 135px;
+  padding: 12px 14px;
+  border: 1px solid var(--fm-line, #e2e8f0);
+  border-radius: 16px;
+
+  h3 {
+    flex: none;
+    margin: 0;
+    font-size: 16px;
+    line-height: 20px;
+  }
+
+  p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 17px;
+  }
+
+  ol {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-around;
+    min-height: 0;
+    margin: 0;
+  }
+
+  li {
+    padding: 2px 0;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .table-row {
+    align-items: center;
+
+    strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+.public .board > aside .card.why {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr auto;
+  gap: 6px;
+
+  h3,
+  p {
+    grid-column: 1 / -1;
+  }
+
+  .primary.block,
+  .ghost.block {
+    min-height: 32px;
+    margin: 0;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+}

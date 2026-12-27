@@ -1,3 +1,4 @@
+import { CompetitionNavComponent } from '../competitions/competition-nav.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -34,7 +35,7 @@ const SOURCE_LABEL: Record<string, string> = {
 @Component({
   selector: 'fm-league-squad',
   standalone: true,
-  imports: [BackHrefPipe, IonBackButton, 
+  imports: [CompetitionNavComponent, BackHrefPipe, IonBackButton,
     DatePipe,
     IonHeader,
     IonToolbar,
@@ -45,6 +46,7 @@ const SOURCE_LABEL: Record<string, string> = {
     IonSpinner],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './scouting.scss',
+  host: { '[class.competition-layout]': 'inCompetition' },
   template: `
     <ion-header>
       <ion-toolbar>
@@ -63,6 +65,9 @@ const SOURCE_LABEL: Record<string, string> = {
           }
         </ion-buttons>
       </ion-toolbar>
+      @if (inCompetition) {
+        <fm-competition-nav subpage active="" />
+      }
     </ion-header>
 
     <ion-content>
@@ -710,6 +715,7 @@ export class LeagueSquadPage {
   readonly canManageScouts = signal(false);
 
   private readonly leagueId = computed(() => this.route.snapshot.paramMap.get('id') ?? '');
+  readonly inCompetition = Boolean(this.route.snapshot.routeConfig?.path?.startsWith('competitions/'));
 
   backHref(): string {
     const id = this.leagueId();

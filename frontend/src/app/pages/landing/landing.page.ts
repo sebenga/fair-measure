@@ -179,7 +179,7 @@ import {
                 @if (auth.isAuthenticated()) {
                   <div class="card why">
                     <h3>You're signed in</h3>
-                    <p>Pick up where you left off: your leagues, live games and the feed.</p>
+                    <p>Return to your leagues, live games and the feed.</p>
                     <button type="button" class="primary block" (click)="go('/tabs/competitions')">
                       My leagues
                     </button>
@@ -191,8 +191,7 @@ import {
                   <div class="card why">
                     <h3>Why sign in?</h3>
                     <p>
-                      Browsing is always free and open. Sign in only when you want to enter a
-                      competition, run your own, or follow live results.
+                      Browse for free. Sign in to join, run or follow competitions.
                     </p>
                     <button type="button" class="primary block" (click)="go('/register')">
                       Sign up free
