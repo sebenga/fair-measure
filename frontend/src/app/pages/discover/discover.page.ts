@@ -264,6 +264,7 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
               @for (item of stream(); track item.kind + item.id; let index = $index) {
                 @if (item.kind === 'competition') {
                   <fm-competition-card
+                    social
                     [style.--i]="index"
                     [competition]="item.competition"
                     [size]="isSoccerLeague(item.competition) ? 'large' : 'default'"
@@ -276,6 +277,7 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
                   />
                 } @else if (item.kind === 'promo') {
                   <fm-promo-slot
+                    social
                     [style.--i]="index"
                     [kind]="promoKind(item.placement)"
                     [eyebrow]="promoEyebrow(item.placement)"
@@ -289,6 +291,7 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
                   />
                 } @else {
                   <fm-post-card
+                    social
                     [style.--i]="index"
                     [post]="item.post"
                     [competitionId]="item.post.competition"
@@ -308,6 +311,7 @@ const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
                 <p class="suggest-copy">Leagues like the ones people in your network join.</p>
                 @for (league of suggested(); track league.id) {
                   <fm-promo-slot
+                    social
                     kind="suggested"
                     eyebrow="Suggested"
                     [title]="league.name"

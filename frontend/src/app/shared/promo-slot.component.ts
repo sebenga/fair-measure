@@ -1,12 +1,47 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, booleanAttribute, input, output } from '@angular/core';
 import { IonIcon } from '@ionic/angular/standalone';
 
 @Component({
   selector: 'fm-promo-slot',
+  host: { '[class.social]': 'social()' },
   standalone: true,
   imports: [IonIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (social()) {
+      <button type="button" class="social-slot" [attr.data-kind]="kind()" (click)="open.emit()">
+        <span class="social-head">
+          <span class="social-logo">
+            @if (logo()) {
+              <img [src]="logo()" alt="" />
+            } @else if (icon()) {
+              <ion-icon [name]="icon()" aria-hidden="true" />
+            } @else {
+              <ion-icon name="megaphone-outline" aria-hidden="true" />
+            }
+          </span>
+          <span class="social-who">
+            <strong>{{ title() }}</strong>
+            <small>{{ eyebrow() }}</small>
+          </span>
+        </span>
+        @if (body() && body() !== eyebrow()) {
+          <span class="social-body">{{ body() }}</span>
+        }
+        @if (image()) {
+          <img class="social-image" [src]="image()" alt="" loading="lazy" decoding="async" />
+        }
+        <span class="social-footer">
+          <span class="social-footer-copy">
+            <small>{{ eyebrow() }}</small>
+            <strong>{{ title() }}</strong>
+          </span>
+          @if (action()) {
+            <span class="social-action">{{ action() }}</span>
+          }
+        </span>
+      </button>
+    } @else {
     <button type="button" class="slot" [class.photo]="!!image()" [attr.data-kind]="kind()" (click)="open.emit()">
       @if (image()) {
         <img class="bg" [src]="image()" alt="" loading="lazy" decoding="async" />
@@ -28,6 +63,7 @@ import { IonIcon } from '@ionic/angular/standalone';
         <span class="cta">{{ action() }}</span>
       }
     </button>
+    }
   `,
   styles: [
     `
@@ -229,6 +265,234 @@ import { IonIcon } from '@ionic/angular/standalone';
         background: #fff;
         color: #0f172a;
       }
+
+      :host(.social) {
+        margin: 0;
+      }
+
+      .social-slot {
+        --social-bg: #fff;
+        --social-text: #050505;
+        --social-secondary: #65676b;
+        --social-line: #ced0d4;
+        --social-muted: #f0f2f5;
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        border: 0;
+        border-radius: 8px;
+        background: var(--social-bg);
+        color: var(--social-text);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-size: 15px;
+        line-height: 20px;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .social-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 16px 8px;
+      }
+
+      .social-logo {
+        display: grid;
+        place-items: center;
+        flex: 0 0 40px;
+        width: 40px;
+        height: 40px;
+        overflow: hidden;
+        border-radius: 50%;
+        background: var(--social-muted);
+        color: var(--social-secondary);
+      }
+
+      .social-logo img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .social-logo ion-icon {
+        font-size: 22px;
+      }
+
+      .social-who,
+      .social-footer-copy {
+        display: grid;
+        flex: 1;
+        min-width: 0;
+        gap: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .social-slot strong {
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 20px;
+      }
+
+      .social-slot small {
+        color: var(--social-secondary);
+        font-size: 13px;
+        line-height: 16px;
+        opacity: 1;
+      }
+
+      .social-body {
+        display: block;
+        padding: 0 16px 12px;
+        overflow-wrap: anywhere;
+      }
+
+      .social-image {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1.91 / 1;
+        object-fit: cover;
+      }
+
+      .social-footer {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        background: var(--social-muted);
+        border-top: 1px solid var(--social-line);
+      }
+
+      .social-footer-copy strong {
+        font-size: 16px;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        .social-action {
+          background: #4e4f50;
+        }
+      }
+
+      .social-action {
+        flex: none;
+        max-width: 45%;
+        padding: 6px 12px;
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--social-text) 10%, var(--social-bg));
+        font-size: 14px;
+        font-weight: 600;
+        text-align: center;
+      }
+
+      .social-slot:hover .social-footer {
+        background: color-mix(in srgb, var(--social-text) 4%, var(--social-muted));
+      }
+
+      @media (prefers-color-scheme: dark) {
+        .social-slot {
+          --social-bg: #242526;
+          --social-text: #e4e6eb;
+          --social-secondary: #b0b3b8;
+          --social-line: #3e4042;
+          --social-muted: #3a3b3c;
+        }
+      }
+
+      @media (max-width: 599px) {
+        .social-slot {
+          border-radius: 0;
+          box-shadow: none;
+        }
+        .social-head,
+        .social-body,
+        .social-footer {
+          padding-left: 12px;
+          padding-right: 12px;
+        }
+      }
+
+      .social-slot[data-kind='suggested'] {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        border: 1px solid var(--fm-line);
+        border-radius: 18px;
+        background: var(--ion-card-background, #fff);
+        color: var(--fm-ink);
+        box-shadow: 0 8px 24px rgb(15 23 42 / 7%);
+      }
+
+      .social-slot[data-kind='suggested'] .social-head {
+        grid-column: 1 / -1;
+        padding: 18px;
+        background: linear-gradient(120deg, #073f3b, #0f766e);
+        color: #fff;
+        gap: 12px;
+      }
+
+      .social-slot[data-kind='suggested'] .social-logo {
+        width: 44px;
+        height: 44px;
+        flex-basis: 44px;
+        border-radius: 14px 14px 14px 4px;
+        background: rgb(255 255 255 / 15%);
+        color: #fff;
+      }
+
+      .social-slot[data-kind='suggested'] .social-who strong {
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+
+      .social-slot[data-kind='suggested'] .social-who small {
+        color: #a7f3d0;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .social-slot[data-kind='suggested'] .social-body {
+        grid-column: 1;
+        grid-row: 3;
+        padding: 14px 18px;
+        color: var(--fm-ink);
+      }
+
+      .social-slot[data-kind='suggested'] .social-image {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+
+      .social-slot[data-kind='suggested'] .social-footer {
+        grid-column: 2;
+        grid-row: 3;
+        padding: 10px 18px 14px;
+        border: 0;
+        background: transparent;
+      }
+
+      .social-slot[data-kind='suggested'] .social-footer-copy {
+        display: none;
+      }
+
+      .social-slot[data-kind='suggested'] .social-action {
+        margin-left: auto;
+        max-width: 100%;
+        padding: 8px 14px;
+        border-radius: 10px;
+        background: #073f3b;
+        color: #fff;
+      }
+
+      .social-slot[data-kind='suggested']:hover .social-footer {
+        background: transparent;
+      }
     `,
   ],
 })
@@ -244,5 +508,6 @@ export class PromoSlotComponent {
   readonly logo = input('');
   /** Optional photo; turns the card into a landing-style picture card. */
   readonly image = input('');
+  readonly social = input(false, { transform: booleanAttribute });
   readonly open = output<void>();
 }

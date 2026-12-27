@@ -221,6 +221,94 @@ const TINTS = [
       .tile.demo {
         border-color: color-mix(in srgb, var(--ion-color-primary) 35%, var(--ion-color-step-150, #e3e6eb));
       }
+
+      :host-context(fm-discover) .tile {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        width: 210px;
+        flex-direction: row;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 14px;
+        border: 1px solid rgb(255 255 255 / 10%);
+        border-radius: 16px;
+        background:
+          radial-gradient(circle at 100% 0%, rgb(255 255 255 / 15%), transparent 45%),
+          linear-gradient(135deg, #073f3b, #0f766e);
+        color: #fff;
+        box-shadow: 0 6px 16px rgb(15 23 42 / 10%);
+        text-align: left;
+      }
+
+      :host-context(fm-discover) .tile:nth-child(3n + 2) {
+        background: linear-gradient(135deg, #102a43, #1d4e89);
+      }
+      :host-context(fm-discover) .tile:nth-child(3n) {
+        background: linear-gradient(135deg, #1e1b4b, #4338ca);
+      }
+
+      :host-context(fm-discover) .tile::after {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        right: -35px;
+        bottom: -45px;
+        width: 110px;
+        height: 110px;
+        border: 1px solid rgb(255 255 255 / 20%);
+        border-radius: 50%;
+        box-shadow: 0 0 0 16px rgb(255 255 255 / 4%);
+        pointer-events: none;
+      }
+
+      :host-context(fm-discover) .tile {
+        width: 250px;
+      }
+
+      :host-context(fm-discover) .badge {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px 14px 14px 4px;
+        border: 1px solid rgb(255 255 255 / 35%);
+        background: rgb(255 255 255 / 14%) !important;
+        color: #fff;
+      }
+
+      :host-context(fm-discover) .copy {
+        flex: 1;
+        width: 100%;
+        justify-items: start;
+        gap: 4px;
+      }
+
+      :host-context(fm-discover) strong {
+        width: 100%;
+        font-size: 15px;
+        font-weight: 750;
+      }
+
+      :host-context(fm-discover) small {
+        width: 100%;
+        white-space: normal;
+        color: rgb(255 255 255 / 82%);
+        font-size: 12px;
+        line-height: 17px;
+      }
+
+      :host-context(fm-discover) em {
+        justify-self: start;
+        margin-top: 2px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgb(255 255 255 / 15%);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
     `,
   ],
 })

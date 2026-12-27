@@ -345,6 +345,47 @@ const TINTS = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
       border-radius: 999px;
       background: var(--fm-gradient);
     }
+    @media (min-width: 760px) {
+      :host-context(fm-discover .sponsored-rail) .stage {
+        height: 280px;
+        min-height: 280px;
+        border-radius: 18px;
+      }
+      :host-context(fm-discover .sponsored-rail) .slide::after {
+        background: linear-gradient(
+          0deg,
+          rgb(4 10 22 / 94%) 0%,
+          rgb(4 10 22 / 78%) 45%,
+          rgb(4 10 22 / 15%) 100%
+        );
+      }
+      :host-context(fm-discover .sponsored-rail) .copy {
+        box-sizing: border-box;
+        gap: 6px;
+        padding: 12px 12px 16px;
+        overflow-wrap: anywhere;
+      }
+      :host-context(fm-discover .sponsored-rail) h3 {
+        font-size: 1.05rem;
+        line-height: 1.2;
+      }
+      :host-context(fm-discover .sponsored-rail) p {
+        -webkit-line-clamp: 5;
+        font-size: 0.78rem;
+        line-height: 1.4;
+      }
+      :host-context(fm-discover .sponsored-rail) .copy button {
+        box-sizing: border-box;
+        justify-self: stretch;
+        max-width: 100%;
+        margin-top: 6px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        font-size: 0.75rem;
+        line-height: 1.3;
+        text-align: center;
+      }
+    }
     @media (prefers-reduced-motion: reduce) {
       .slide,
       .slide.on,

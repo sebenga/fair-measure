@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  booleanAttribute,
   inject,
   input,
   output,
@@ -17,6 +18,8 @@ import {
 } from '@ionic/angular/standalone';
 
 import { Router } from '@angular/router';
+import { addIcons } from 'ionicons';
+import { arrowRedoOutline, thumbsUp, thumbsUpOutline } from 'ionicons/icons';
 
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
@@ -41,7 +44,7 @@ import { RelativeTimePipe } from './relative-time.pipe';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <article class="fm-card post" [attr.data-kind]="kind()">
+    <article class="fm-card post" [class.social-post]="social()" [attr.data-kind]="kind()">
       <header>
         <button type="button" class="crest" (click)="openLeague()" [attr.aria-label]="leagueName()">
           @if (post().competition_logo_url) {
@@ -135,6 +138,21 @@ import { RelativeTimePipe } from './relative-time.pipe';
         </div>
       }
 
+      @if (social() && (reactionCount() > 0 || post().comment_count > 0)) {
+        <div class="social-post-summary">
+          <span class="social-reactions">
+            @if (reactionCount() > 0) {
+              <span class="reaction-icon"><ion-icon name="thumbs-up" aria-hidden="true" /></span>
+              {{ reactionCount() }}
+            }
+          </span>
+          @if (post().comment_count > 0) {
+            <button type="button" (click)="toggleComments()">
+              {{ post().comment_count }} {{ post().comment_count === 1 ? 'comment' : 'comments' }}
+            </button>
+          }
+        </div>
+      }
       <footer>
         <button
           type="button"
@@ -142,18 +160,32 @@ import { RelativeTimePipe } from './relative-time.pipe';
           [class.active]="post().my_reaction"
           (click)="toggleReaction()"
         >
-          <ion-icon [name]="post().my_reaction ? 'heart' : 'heart-outline'" />
-          @if (reactionCount() > 0) {
-            <span>{{ reactionCount() }}</span>
+          @if (social()) {
+            <ion-icon [name]="post().my_reaction ? 'thumbs-up' : 'thumbs-up-outline'" />
+            <span>Like</span>
+          } @else {
+            <ion-icon [name]="post().my_reaction ? 'heart' : 'heart-outline'" />
+            @if (reactionCount() > 0) {
+              <span>{{ reactionCount() }}</span>
+            }
           }
         </button>
 
         <button type="button" class="action" (click)="toggleComments()">
           <ion-icon name="chatbubble-outline" />
-          @if (post().comment_count > 0) {
+          @if (social()) {
+            <span>Comment</span>
+          } @else if (post().comment_count > 0) {
             <span>{{ post().comment_count }}</span>
           }
         </button>
+
+        @if (social()) {
+          <button type="button" class="action" (click)="openLeague()">
+            <ion-icon name="arrow-redo-outline" aria-hidden="true" />
+            <span>View league</span>
+          </button>
+        }
       </footer>
 
       @if (commentsOpen()) {
@@ -264,6 +296,7 @@ export class PostCardComponent {
   readonly competitionId = input.required<string>();
   readonly canModerate = input(false);
   readonly showLeague = input(false);
+  readonly social = input(false, { transform: booleanAttribute });
   readonly deleted = output<string>();
   readonly attachments = new AttachmentQueue(inject(UploadService), () => this.competitionId());
 
@@ -274,6 +307,10 @@ export class PostCardComponent {
   readonly reactionOverride = signal<number | null>(null);
 
   draft = '';
+
+  constructor() {
+    addIcons({ arrowRedoOutline, thumbsUp, thumbsUpOutline });
+  }
 
   reactionCount(): number {
     return this.reactionOverride() ?? this.post().reaction_count;
