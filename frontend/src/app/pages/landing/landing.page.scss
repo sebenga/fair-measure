@@ -773,3 +773,41 @@ h3 {
     font-size: clamp(2.1rem, 3.6vw, 3rem);
   }
 }
+
+.demo-grid,
+.public .cards {
+  align-items: start;
+}
+
+.demo-grid > .demo-card,
+.public .cards > .comp-landing {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  cursor: default;
+}
+
+.demo-grid > .demo-card.spot {
+  outline: 2px solid var(--ion-color-primary);
+  outline-offset: 3px;
+}
+
+.public .cards > .comp-landing {
+  width: 100%;
+}
+
+@media (max-width: 879px) {
+  .public .cards {
+    align-items: stretch;
+  }
+}
+
+@media (min-width: 880px) and (max-width: 1199px) {
+  .public .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

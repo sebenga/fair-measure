@@ -30,6 +30,8 @@ export type CompetitionCardPromo = {
 
 export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
 
+let nextCardId = 0;
+
 @Component({
   selector: 'fm-competition-card',
   standalone: true,
@@ -37,8 +39,10 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
       @if (social()) {
-    <article class="comp-card" [attr.data-theme]="competitionTheme()">
-      <button type="button" class="comp-cover" (click)="open.emit()">
+    <article class="comp-card" [class.comp-expandable]="expandable()" [class.comp-expanded]="expandable() && expanded()" [attr.data-theme]="competitionTheme()">
+      <button type="button" class="comp-cover" (click)="expandable() ? toggleExpanded() : open.emit()"
+        [attr.aria-expanded]="expandable() ? expanded() : null"
+        [attr.aria-controls]="expandable() ? detailsId : null">
         @if (competition().banner_url; as banner) {
           <img class="comp-banner" [src]="banner" alt="" loading="lazy" decoding="async" />
         }
@@ -57,7 +61,7 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
             <span class="comp-status live"><i aria-hidden="true"></i>Live now</span>
           } @else {
             <span class="comp-status" [attr.data-status]="competition().status">
-              <i aria-hidden="true"></i>{{ competitionStatusLabel() }}
+              <i aria-hidden="true"></i>{{ demoCard() ? '1 hour' : competitionStatusLabel() }}
             </span>
           }
         </span>
@@ -73,18 +77,20 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
           <span class="comp-heading">
             <span class="comp-kicker">
               <ion-icon [name]="competition().is_private ? 'lock-closed-outline' : 'globe-outline'" aria-hidden="true" />
-              {{ competition().is_private ? 'Private competition' : 'Public competition' }}
+              {{ demoCard() ? 'One-hour demo' : competition().is_private ? 'Private competition' : 'Public competition' }}
             </span>
             <span class="comp-title" role="heading" aria-level="2">{{ competition().name }}</span>
           </span>
         </span>
       </button>
 
+      <div class="comp-content-wrap" [attr.id]="expandable() ? detailsId : null" [hidden]="expandable() && !expanded()">
       <div class="comp-content">
         @if (competition().description) {
           <p class="comp-description">{{ competition().description }}</p>
         }
 
+        @if (!demoCard()) {
         <div class="comp-stats">
           <div class="comp-stat">
             <span class="comp-stat-label"><ion-icon name="people-outline" aria-hidden="true" />Entrants</span>
@@ -113,6 +119,7 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
           </div>
         </div>
 
+        }
         @if (shortcuts() && liveMatches().length) {
           <div class="comp-live" role="region" aria-label="Live matches">
             @for (match of liveMatches(); track match.id) {
@@ -152,8 +159,8 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
                 <ion-icon name="checkmark-outline" aria-hidden="true" />Following
               </button>
             }
-            <button type="button" class="comp-open" (click)="open.emit()">
-              View competition <ion-icon name="arrow-forward-outline" aria-hidden="true" />
+            <button type="button" class="comp-open" [disabled]="actionBusy() || actionDisabled()" (click)="open.emit()">
+              {{ actionBusy() ? 'Building…' : (actionLabel() || 'View competition') }} <ion-icon name="arrow-forward-outline" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -189,6 +196,14 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
             <ion-icon name="chatbubble-outline" aria-hidden="true" />Feed
           </button>
         </nav>
+      }
+      </div>
+      @if (expandable()) {
+        <button type="button" class="comp-toggle" [attr.aria-expanded]="expanded()"
+          [attr.aria-controls]="detailsId" (click)="toggleExpanded()">
+          {{ expanded() ? 'Show less' : 'Show more' }}
+          <ion-icon name="chevron-up-outline" [class.down]="!expanded()" aria-hidden="true" />
+        </button>
       }
     </article>
       } @else {
@@ -1319,6 +1334,126 @@ export type CompetitionCardTab = 'feed' | 'fixtures' | 'cup' | 'standings';
         }
       }
 
+
+      .comp-content-wrap {
+        display: contents;
+      }
+      .comp-content-wrap[hidden] {
+        display: none;
+      }
+
+      .comp-card.comp-expandable {
+        border-radius: 16px;
+      }
+      .comp-card.comp-expandable:not(.comp-expanded) .comp-cover {
+        min-height: 0;
+        gap: 8px;
+        padding: 12px 14px;
+      }
+      .comp-card.comp-expandable:not(.comp-expanded) .comp-crest {
+        flex-basis: 36px;
+        width: 36px;
+        height: 36px;
+        border-radius: 11px 11px 11px 4px;
+        font-size: 13px;
+        box-shadow: none;
+      }
+      .comp-card.comp-expandable:not(.comp-expanded) .comp-identity {
+        gap: 10px;
+      }
+      .comp-card.comp-expandable:not(.comp-expanded) .comp-kicker {
+        display: none;
+      }
+      .comp-card.comp-expandable:not(.comp-expanded) .comp-title {
+        font-size: 18px;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+      }
+      .comp-card.comp-expandable:not(.comp-expanded) .comp-sport,
+      .comp-card.comp-expandable:not(.comp-expanded) .comp-status {
+        padding: 2px 7px;
+        font-size: 10px;
+        line-height: 15px;
+      }
+      .comp-card.comp-expandable .comp-watermark {
+        right: 8px;
+        font-size: 88px;
+      }
+      .comp-card.comp-expandable.comp-expanded .comp-cover {
+        min-height: 0;
+        gap: 14px;
+        padding: 16px;
+      }
+      .comp-card.comp-expandable .comp-title {
+        font-size: 20px;
+      }
+      .comp-card.comp-expandable:not(.comp-expanded) .comp-title {
+        font-size: 18px;
+      }
+      .comp-card.comp-expandable .comp-content {
+        padding: 12px 12px 0;
+      }
+      .comp-card.comp-expandable .comp-stats {
+        grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1.15fr);
+        padding: 10px 0;
+      }
+      .comp-card.comp-expandable .comp-stat {
+        padding: 0 7px;
+      }
+      .comp-card.comp-expandable .comp-stat-label {
+        flex-wrap: wrap;
+        gap: 3px;
+        font-size: 10px;
+        letter-spacing: 0;
+      }
+      .comp-card.comp-expandable .comp-stat-label ion-icon {
+        display: none;
+      }
+      .comp-card.comp-expandable .comp-stat .comp-format,
+      .comp-card.comp-expandable .comp-stat .comp-date {
+        font-size: 12px;
+      }
+      .comp-card.comp-expandable .comp-primary-actions {
+        width: 100%;
+      }
+      .comp-card.comp-expandable .comp-open {
+        flex: 1;
+        white-space: normal;
+        padding: 6px 10px;
+      }
+      .comp-card.comp-expandable .comp-open:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      .comp-card .comp-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 36px;
+        padding: 6px 12px;
+        border: 0;
+        border-top: 1px solid var(--comp-line);
+        background: var(--comp-bg);
+        color: var(--comp-primary);
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .comp-card .comp-toggle:hover {
+        background: var(--comp-soft);
+      }
+      .comp-toggle ion-icon.down {
+        transform: rotate(180deg);
+      }
+      @media (prefers-color-scheme: dark) {
+        .comp-card.comp-expandable .comp-toggle {
+          color: var(--comp-accent);
+        }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         .comp-card,
         .comp-banner {
@@ -1336,6 +1471,18 @@ export class CompetitionCardComponent {
 
   readonly competition = input.required<Competition>();
   readonly social = input(false, { transform: booleanAttribute });
+  /** Landing page: start compact and reveal the full Discover-style card on demand. */
+  readonly expandable = input(false, { transform: booleanAttribute });
+  readonly demoCard = input(false, { transform: booleanAttribute });
+  readonly actionLabel = input('');
+  readonly actionBusy = input(false);
+  readonly actionDisabled = input(false);
+  readonly expanded = signal(false);
+  readonly detailsId = `fm-competition-details-${++nextCardId}`;
+
+  toggleExpanded(): void {
+    this.expanded.update((value) => !value);
+  }
   readonly size = input<'default' | 'large'>('default');
   /** My leagues: Share, Settings, and Delete live in this menu, not on the card face. */
   readonly showMenu = input(false);

@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IonContent, IonHeader, IonSpinner, ToastController } from '@ionic/angular/standalone';
@@ -9,6 +8,7 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { extractErrorMessage } from '../../core/error-message';
 import type { Competition, StandingRow } from '../../core/models';
+import { CompetitionCardComponent } from '../../shared/competition-card.component';
 import { HeroMediaComponent } from './landing-media.component';
 import { MarketingFooterLinksComponent } from './marketing-footer-links.component';
 import { LegalFooterComponent } from '../../shared/legal-footer.component';
@@ -17,14 +17,12 @@ import {
   type StripDemo,
 } from '../../shared/competition-strip.component';
 
-const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
-
 @Component({
   selector: 'fm-landing',
   standalone: true,
   imports: [
     CompetitionStripComponent,
-    DatePipe,
+    CompetitionCardComponent,
     IonContent,
     IonHeader,
     IonSpinner,
@@ -101,93 +99,21 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
             points board. Each demo deletes itself after an hour.
           </p>
           <div class="demo-grid">
-            <article
-              class="demo-card soccer"
-              id="demo-soccer"
-              [class.spot]="demoSpot() === 'soccer'"
-              role="button"
-              tabindex="0"
-              (click)="startDemo('soccer')"
-              (keydown.enter)="startDemo('soccer')"
-            >
-              <p class="demo-kind">Soccer</p>
-              <h3>Football league demo</h3>
-              <p>
-                16 teams, a season in play, a cup, team sheets and ratings — the full soccer look
-                and feel.
-              </p>
-              <button
-                type="button"
-                class="primary"
-                [disabled]="demoBusy() !== null"
-                (click)="$event.stopPropagation(); startDemo('soccer')"
-              >
-                @if (demoBusy() === 'soccer') {
-                  <ion-spinner name="crescent" />
-                  Building…
-                } @else {
-                  Try soccer for 1 hour
-                }
-              </button>
-            </article>
-            <article
-              class="demo-card custom"
-              id="demo-custom"
-              [class.spot]="demoSpot() === 'custom'"
-              role="button"
-              tabindex="0"
-              (click)="startDemo('custom')"
-              (keydown.enter)="startDemo('custom')"
-            >
-              <p class="demo-kind">Custom VS</p>
-              <h3>Your-rules VS demo</h3>
-              <p>
-                A head-to-head league with scoring you would define yourself — same boards, sheets
-                and live match centre.
-              </p>
-              <button
-                type="button"
-                class="primary"
-                [disabled]="demoBusy() !== null"
-                (click)="$event.stopPropagation(); startDemo('custom')"
-              >
-                @if (demoBusy() === 'custom') {
-                  <ion-spinner name="crescent" />
-                  Building…
-                } @else {
-                  Try custom VS for 1 hour
-                }
-              </button>
-            </article>
-            <article
-              class="demo-card points"
-              id="demo-custom_points"
-              [class.spot]="demoSpot() === 'custom_points'"
-              role="button"
-              tabindex="0"
-              (click)="startDemo('custom_points')"
-              (keydown.enter)="startDemo('custom_points')"
-            >
-              <p class="demo-kind">Custom points</p>
-              <h3>Individual points demo</h3>
-              <p>
-                People on a points board with sample KPIs — score everyone on one criterion in the
-                same round.
-              </p>
-              <button
-                type="button"
-                class="primary"
-                [disabled]="demoBusy() !== null"
-                (click)="$event.stopPropagation(); startDemo('custom_points')"
-              >
-                @if (demoBusy() === 'custom_points') {
-                  <ion-spinner name="crescent" />
-                  Building…
-                } @else {
-                  Try points board for 1 hour
-                }
-              </button>
-            </article>
+            @for (demo of landingDemos; track demo.kind) {
+              <fm-competition-card
+                class="demo-card"
+                [id]="'demo-' + demo.kind"
+                [class.spot]="demoSpot() === demo.kind"
+                social
+                expandable
+                demoCard
+                [competition]="demo.competition"
+                [actionLabel]="demo.action"
+                [actionBusy]="demoBusy() === demo.kind"
+                [actionDisabled]="demoBusy() !== null"
+                (open)="startDemo(demo.kind)"
+              />
+            }
           </div>
           <p class="hint try-hint">No account needed — each demo lasts one hour, then deletes itself.</p>
         </section>
@@ -206,134 +132,28 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
           } @else {
             <div class="board">
               <div class="cards">
-                <article
-                  class="comp demo-comp soccer"
-                  role="button"
-                  tabindex="0"
-                  (click)="startDemo('soccer')"
-                  (keydown.enter)="startDemo('soccer')"
-                >
-                  <div class="stripe" [style.background]="stripe(0)"></div>
-                  <p class="meta">Soccer · one-hour demo</p>
-                  <h3>Football league demo</h3>
-                  <p class="meta">
-                    16 teams, a live match, cup, sheets and ratings. Deletes after an hour.
-                  </p>
-                  <div class="card-foot">
-                    <span>Try the look and feel</span>
-                    <button
-                      type="button"
-                      class="text"
-                      [disabled]="demoBusy() !== null"
-                      (click)="$event.stopPropagation(); startDemo('soccer')"
-                    >
-                      @if (demoBusy() === 'soccer') {
-                        Building…
-                      } @else {
-                        Try soccer →
-                      }
-                    </button>
-                  </div>
-                </article>
-                <article
-                  class="comp demo-comp custom"
-                  role="button"
-                  tabindex="0"
-                  (click)="startDemo('custom')"
-                  (keydown.enter)="startDemo('custom')"
-                >
-                  <div class="stripe" [style.background]="stripe(1)"></div>
-                  <p class="meta">Custom VS · one-hour demo</p>
-                  <h3>Your-rules VS demo</h3>
-                  <p class="meta">
-                    Head-to-head league with custom scoring — same boards and match centre.
-                  </p>
-                  <div class="card-foot">
-                    <span>Try the look and feel</span>
-                    <button
-                      type="button"
-                      class="text"
-                      [disabled]="demoBusy() !== null"
-                      (click)="$event.stopPropagation(); startDemo('custom')"
-                    >
-                      @if (demoBusy() === 'custom') {
-                        Building…
-                      } @else {
-                        Try custom VS →
-                      }
-                    </button>
-                  </div>
-                </article>
-                <article
-                  class="comp demo-comp points"
-                  role="button"
-                  tabindex="0"
-                  (click)="startDemo('custom_points')"
-                  (keydown.enter)="startDemo('custom_points')"
-                >
-                  <div class="stripe" [style.background]="stripe(2)"></div>
-                  <p class="meta">Custom points · one-hour demo</p>
-                  <h3>Individual points demo</h3>
-                  <p class="meta">
-                    People on a KPI board — score everyone on one criterion together.
-                  </p>
-                  <div class="card-foot">
-                    <span>Try the look and feel</span>
-                    <button
-                      type="button"
-                      class="text"
-                      [disabled]="demoBusy() !== null"
-                      (click)="$event.stopPropagation(); startDemo('custom_points')"
-                    >
-                      @if (demoBusy() === 'custom_points') {
-                        Building…
-                      } @else {
-                        Try points board →
-                      }
-                    </button>
-                  </div>
-                </article>
-                @for (competition of competitions(); track competition.id; let i = $index) {
-                    <article
-                      class="comp"
-                      [class.has-banner]="!!competition.banner_url"
-                      role="button"
-                      tabindex="0"
-                      (click)="openCompetition(competition.id)"
-                      (keydown.enter)="openCompetition(competition.id)"
-                    >
-                      @if (competition.banner_url; as banner) {
-                        <img
-                          class="banner-bg"
-                          [src]="banner"
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      } @else {
-                        <div class="stripe" [style.background]="stripe(i + 3)"></div>
-                      }
-                      <p class="meta">
-                        {{ competition.sport || 'Multi-sport' }} ·
-                        {{ formatLabel(competition.format) }}
-                      </p>
-                      <h3>{{ competition.name }}</h3>
-                      <p class="meta">
-                        {{ competition.participant_count }}
-                        {{ competition.participant_count === 1 ? 'entrant' : 'entrants' }}
-                        · {{ competition.status }}
-                      </p>
-                      <div class="card-foot">
-                        <span>Updated {{ competition.created_at | date: 'MMM d' }}</span>
-                        <button
-                          type="button"
-                          class="text"
-                          (click)="$event.stopPropagation(); openCompetition(competition.id)"
-                        >
-                          View →
-                        </button>
-                      </div>
-                    </article>
+                @for (demo of landingDemos; track demo.kind) {
+                  <fm-competition-card
+                    class="comp-landing"
+                    social
+                    expandable
+                    demoCard
+                    [competition]="demo.competition"
+                    [actionLabel]="demo.shortAction"
+                    [actionBusy]="demoBusy() === demo.kind"
+                [actionDisabled]="demoBusy() !== null"
+                    (open)="startDemo(demo.kind)"
+                  />
+                }
+                @for (competition of competitions(); track competition.id) {
+                  <fm-competition-card
+                    class="comp-landing"
+                    social
+                    expandable
+                    shortcuts
+                    [competition]="competition"
+                    (open)="openCompetition(competition.id)"
+                  />
                 }
               </div>
 
@@ -392,6 +212,35 @@ const STRIPES = ['#0f766e', '#ea580c', '#2563eb', '#7c3aed', '#0891b2'];
   `,
 })
 export class LandingPage {
+  readonly landingDemos: Array<{
+    kind: 'soccer' | 'custom' | 'custom_points';
+    competition: Competition;
+    action: string;
+    shortAction: string;
+  }> = [
+    {
+      kind: 'soccer',
+      competition: landingDemo('soccer', 'Football league demo', 'soccer',
+        '16 teams, a season in play, a live match, a cup, team sheets and ratings. Deletes after an hour.'),
+      action: 'Try soccer for 1 hour',
+      shortAction: 'Try soccer',
+    },
+    {
+      kind: 'custom',
+      competition: landingDemo('custom', 'Your-rules VS demo', 'Custom VS',
+        'A head-to-head league with custom scoring — same boards and match centre. Deletes after an hour.'),
+      action: 'Try custom VS for 1 hour',
+      shortAction: 'Try custom VS',
+    },
+    {
+      kind: 'custom_points',
+      competition: landingDemo('custom_points', 'Individual points demo', 'Custom points',
+        'People on a points board with sample KPIs — score everyone on one criterion together. Deletes after an hour.'),
+      action: 'Try points board for 1 hour',
+      shortAction: 'Try points board',
+    },
+  ];
+
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -450,14 +299,6 @@ export class LandingPage {
     if (fragment === 'try' || fragment === 'public' || fragment === 'top') {
       queueMicrotask(() => this.scrollTo(fragment));
     }
-  }
-
-  stripe(index: number): string {
-    return STRIPES[index % STRIPES.length];
-  }
-
-  formatLabel(format: string): string {
-    return format.replaceAll('_', ' ');
   }
 
   go(path: string): void {
@@ -615,4 +456,26 @@ export class LandingPage {
         error: () => this.loading.set(false),
       });
   }
+}
+
+function landingDemo(kind: string, name: string, sport: string, description: string): Competition {
+  return {
+    id: `landing-demo-${kind}`,
+    name,
+    slug: `landing-demo-${kind}`,
+    description,
+    sport,
+    logo_url: '',
+    banner_url: '',
+    format: 'league',
+    status: 'active',
+    is_private: false,
+    starts_on: null,
+    ends_on: null,
+    owner: {} as Competition['owner'],
+    participant_count: 0,
+    my_role: null,
+    is_demo: true,
+    created_at: '',
+  };
 }
