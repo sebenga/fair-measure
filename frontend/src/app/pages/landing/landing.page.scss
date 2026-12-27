@@ -811,3 +811,53 @@ h3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+@media (min-width: 880px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: 0 24px;
+    min-height: 0;
+    padding: 22px 28px;
+
+    .hero-copy {
+      display: contents;
+
+      h1 {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        position: relative;
+        z-index: 1;
+        max-width: calc(100% - 160px);
+        margin: 0 0 8px;
+        font-size: clamp(1.6rem, 2.5vw, 2.15rem);
+        line-height: 1.1;
+      }
+
+      p {
+        grid-column: 1;
+        grid-row: 2;
+        position: relative;
+        z-index: 1;
+        max-width: 70ch;
+        margin: 0;
+        line-height: 1.4;
+      }
+    }
+
+    .hero-actions {
+      grid-column: 1;
+      grid-row: 3;
+      position: relative;
+      z-index: 1;
+      margin-top: 12px;
+    }
+
+    .live-pill {
+      grid-column: 2;
+      grid-row: 2 / 4;
+      justify-self: end;
+    }
+  }
+}
