@@ -158,3 +158,20 @@ td small {
   color: var(--ion-color-medium);
   font-size: 0.86rem;
 }
+
+.categories {
+  margin-top: 16px;
+}
+
+.delete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 180px;
+}
+
+.pill.danger {
+  color: var(--ion-color-danger-shade, #b91c1c);
+  border-color: var(--ion-color-danger, #dc2626);
+}

@@ -127,6 +127,7 @@ export interface PlatformAccountList {
 }
 
 export interface PlatformAccountQuery {
+  category?: 'real' | 'testing';
   q?: string;
   active?: '1' | '0' | '';
   staff?: '1' | '0' | '';
@@ -259,6 +260,7 @@ export class ReleasesService {
 
   accounts(query: PlatformAccountQuery = {}): Observable<PlatformAccountList> {
     let params = new HttpParams();
+    if (query.category) params = params.set('category', query.category);
     if (query.q) params = params.set('q', query.q);
     if (query.active) params = params.set('active', query.active);
     if (query.staff) params = params.set('staff', query.staff);
@@ -266,6 +268,10 @@ export class ReleasesService {
     if (query.page) params = params.set('page', String(query.page));
     if (query.page_size) params = params.set('page_size', String(query.page_size));
     return this.http.get<PlatformAccountList>(`${this.base}/platform/admin/accounts`, { params });
+  }
+
+  deleteTestingAccount(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/platform/admin/accounts/${id}`);
   }
 
   account(id: string): Observable<PlatformAccountDetail> {

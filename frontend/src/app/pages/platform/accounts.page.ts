@@ -63,9 +63,28 @@ type AccountFilter = 'all' | 'active' | 'staff' | 'verified';
       <fm-page-hero
         eyebrow="Platform admin"
         title="Accounts on Fair Measure"
-        subtitle="Search every account by email, name or phone. Open a row for memberships and roles."
+        subtitle="Search real or testing accounts by email, name or phone. Open a row for memberships and roles."
         image="assets/landing/hero.jpg"
       />
+
+      <div class="categories filters" role="group" aria-label="Account category">
+        <button type="button" class="filter" [class.on]="category() === 'real'"
+          [attr.aria-pressed]="category() === 'real'" (click)="setCategory('real')">
+          Real accounts
+        </button>
+        <button type="button" class="filter" [class.on]="category() === 'testing'"
+          [attr.aria-pressed]="category() === 'testing'" (click)="setCategory('testing')">
+          Testing accounts
+        </button>
+      </div>
+
+      @if (category() === 'testing') {
+        <p class="hint">Demo accounts, example.com accounts, and accounts with invalid email addresses are separate from real accounts.</p>
+      }
+
+      @if (deleteError()) {
+        <p class="hint" role="alert">{{ deleteError() }}</p>
+      }
 
       <ion-searchbar
         placeholder="Search email, name or phone"
@@ -103,6 +122,9 @@ type AccountFilter = 'all' | 'active' | 'staff' | 'verified';
                 <th>Joined</th>
                 <th>Flags</th>
                 <th>Leagues</th>
+                @if (category() === 'testing') {
+                  <th>Actions</th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -125,6 +147,9 @@ type AccountFilter = 'all' | 'active' | 'staff' | 'verified';
                   </td>
                   <td>
                     <span class="tags">
+                      @if (category() === 'testing') {
+                        <span class="tag warn">Testing</span>
+                      }
                       @if (!row.is_active) {
                         <span class="tag warn">Inactive</span>
                       }
@@ -142,10 +167,30 @@ type AccountFilter = 'all' | 'active' | 'staff' | 'verified';
                     </span>
                   </td>
                   <td>{{ row.memberships }}</td>
+                  @if (category() === 'testing') {
+                    <td (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                      @if (confirmDelete() === row.id) {
+                        <div class="delete-actions">
+                          <span>Permanently delete this testing account?</span>
+                          <button type="button" class="pill danger" [disabled]="!!deleting()"
+                            (click)="deleteAccount(row)">
+                            {{ deleting() === row.id ? 'Deleting…' : 'Confirm delete' }}
+                          </button>
+                          <button type="button" class="pill" [disabled]="!!deleting()"
+                            (click)="confirmDelete.set(null)">Cancel</button>
+                        </div>
+                      } @else {
+                        <button type="button" class="pill danger"
+                          [disabled]="!!deleting() || row.is_staff"
+                          [attr.aria-label]="'Delete testing account ' + (row.display_name || row.email)"
+                          (click)="confirmDelete.set(row.id)">Delete</button>
+                      }
+                    </td>
+                  }
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="5" class="empty">No account matches.</td>
+                  <td [attr.colspan]="category() === 'testing' ? 6 : 5" class="empty">No account matches.</td>
                 </tr>
               }
             </tbody>
@@ -186,6 +231,11 @@ export class PlatformAccountsPage implements OnInit {
     { value: 'verified', label: 'Verified' },
   ];
 
+  readonly category = signal<'real' | 'testing'>('real');
+  readonly confirmDelete = signal<string | null>(null);
+  readonly deleting = signal<string | null>(null);
+  readonly deleteError = signal<string | null>(null);
+  private loadSequence = 0;
   readonly query = signal('');
   readonly filter = signal<AccountFilter>('all');
   readonly page = signal(1);
@@ -213,6 +263,41 @@ export class PlatformAccountsPage implements OnInit {
     this.search$.next(value.trim());
   }
 
+  setCategory(value: 'real' | 'testing'): void {
+    if (this.category() === value) return;
+    this.category.set(value);
+    this.page.set(1);
+    this.confirmDelete.set(null);
+    this.deleteError.set(null);
+    this.load();
+  }
+
+  deleteAccount(row: PlatformAccountRow): void {
+    if (this.category() !== 'testing' || this.deleting()) return;
+    this.deleting.set(row.id);
+    this.deleteError.set(null);
+    this.releases.deleteTestingAccount(row.id).subscribe({
+      next: () => {
+        this.deleting.set(null);
+        this.confirmDelete.set(null);
+        if (this.category() === 'testing') {
+          if (this.results().length === 1 && this.page() > 1) {
+            this.page.update((page) => page - 1);
+          }
+          this.load();
+        }
+        void this.toasts
+          .create({ message: 'Testing account deleted.', duration: 2400, color: 'success' })
+          .then((toast) => toast.present());
+      },
+      error: (err: unknown) => {
+        this.deleting.set(null);
+        this.confirmDelete.set(null);
+        this.deleteError.set(extractErrorMessage(err, 'Could not delete testing account.'));
+      },
+    });
+  }
+
   setFilter(value: AccountFilter): void {
     if (this.filter() === value) return;
     this.filter.set(value);
@@ -228,9 +313,12 @@ export class PlatformAccountsPage implements OnInit {
   private load(): void {
     this.loading.set(true);
     this.error.set(null);
+    this.confirmDelete.set(null);
+    const sequence = ++this.loadSequence;
     const filter = this.filter();
     this.releases
       .accounts({
+        category: this.category(),
         q: this.query(),
         active: filter === 'active' ? '1' : '',
         staff: filter === 'staff' ? '1' : '',
@@ -240,12 +328,14 @@ export class PlatformAccountsPage implements OnInit {
       })
       .subscribe({
         next: (payload) => {
+          if (sequence !== this.loadSequence) return;
           this.results.set(payload.results);
           this.count.set(payload.count);
           this.page.set(payload.page);
           this.loading.set(false);
         },
         error: async (err: unknown) => {
+          if (sequence !== this.loadSequence) return;
           this.loading.set(false);
           const message = extractErrorMessage(err, 'Could not load accounts.');
           this.error.set(message);

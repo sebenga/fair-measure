@@ -258,6 +258,20 @@ def _iso(value) -> str | None:
     return value.isoformat()
 
 
+def _testing_account_filter() -> Q:
+    """Demo accounts and placeholder email addresses used by testing and anonymised accounts."""
+    from apps.competitions.demo import DEMO_EMAIL_DOMAIN
+
+    return (
+        Q(is_demo=True)
+        | Q(email__iendswith=f"@{DEMO_EMAIL_DOMAIN}")
+        | Q(email__iendswith="@example.com")
+        | Q(email__iendswith=".example.com")
+        | Q(email__iendswith=".invalid")
+        | Q(email__iendswith="@invalid.fair-measure.local")
+    )
+
+
 def _account_row(user, *, memberships: int | None = None) -> dict:
     return {
         "id": str(user.id),
@@ -290,6 +304,7 @@ class AccountAdminListView(APIView):
         summary="Search accounts on the platform",
         parameters=[
             OpenApiParameter("q", str, description="Email, name or phone."),
+            OpenApiParameter("category", str, description="real (default) | testing"),
             OpenApiParameter("active", str, description="1 | 0"),
             OpenApiParameter("staff", str, description="1 | 0"),
             OpenApiParameter("verified", str, description="1 | 0"),
@@ -299,6 +314,16 @@ class AccountAdminListView(APIView):
     )
     def get(self, request: Request) -> Response:
         rows = User.objects.annotate(membership_total=Count("memberships", distinct=True))
+        category = (request.query_params.get("category") or "real").strip().lower()
+        if category == "testing":
+            rows = rows.filter(_testing_account_filter())
+        elif category == "real":
+            rows = rows.exclude(_testing_account_filter())
+        else:
+            return Response(
+                {"error": {"code": "validation_error", "message": "Unknown account category.", "detail": None}},
+                status=400,
+            )
         query = (request.query_params.get("q") or "").strip()
         if query:
             rows = rows.filter(
@@ -345,6 +370,34 @@ class AccountAdminListView(APIView):
 
 class AccountAdminDetailView(APIView):
     permission_classes = [IsPlatformAdmin]
+
+    @extend_schema(tags=["Platform"], summary="Delete a testing account")
+    def delete(self, request: Request, pk: str) -> Response:
+        from django.db import transaction
+        from django.db.models import ProtectedError, RestrictedError
+
+        def error(message: str, code: int) -> Response:
+            return Response(
+                {"error": {"code": "conflict" if code == 409 else "permission_denied",
+                           "message": message, "detail": None}},
+                status=code,
+            )
+
+        try:
+            with transaction.atomic():
+                user = get_object_or_404(User.objects.select_for_update(), pk=pk)
+                if not User.objects.filter(_testing_account_filter(), pk=user.pk).exists():
+                    return error("Only testing accounts can be deleted here.", 403)
+                if user.pk == request.user.pk or is_platform_admin(user):
+                    return error("Administrator accounts cannot be deleted here.", 403)
+                user.delete()
+        except (ProtectedError, RestrictedError):
+            return error(
+                "This testing account owns competitions or other linked records. "
+                "Remove or transfer those records before deleting the account.",
+                409,
+            )
+        return Response(status=204)
 
     @extend_schema(tags=["Platform"], summary="Account profile and competition memberships")
     def get(self, request: Request, pk: str) -> Response:
