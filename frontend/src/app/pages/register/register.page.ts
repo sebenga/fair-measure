@@ -114,6 +114,7 @@ export class RegisterPage {
     'assets/landing/hero.jpg',
     'assets/landing/gov-cleanup.jpg',
     'assets/landing/corp-kpi.jpg',
+    'assets/landing/family-poster.jpg',
   ];
 
   constructor() {

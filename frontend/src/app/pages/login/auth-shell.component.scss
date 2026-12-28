@@ -177,17 +177,31 @@ h1 {
     gap: 18px;
   }
 
+  .story {
+    display: grid;
+    height: auto;
+  }
+
   .story-copy {
+    height: auto;
     padding: 40px 36px;
   }
 
   .perks {
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
   }
 
   .panel {
     align-self: stretch;
     padding: 40px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .perks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

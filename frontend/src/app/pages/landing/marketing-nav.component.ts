@@ -6,6 +6,7 @@ import { LANDING_STATE } from '../../core/auth.guard';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { extractErrorMessage } from '../../core/error-message';
+import { ReleasesService } from '../../core/releases.service';
 import { AppHeaderComponent } from '../../shared/app-header.component';
 
 /**
@@ -79,6 +80,7 @@ import { AppHeaderComponent } from '../../shared/app-header.component';
     .links a,
     .links button {
       padding: 0;
+      white-space: nowrap;
     }
     .end {
       display: flex;
@@ -196,7 +198,7 @@ import { AppHeaderComponent } from '../../shared/app-header.component';
     .mobile-inbox {
       display: grid;
     }
-    @media (min-width: 880px) {
+    @media (min-width: 1320px) {
       .links {
         display: flex;
       }
@@ -224,6 +226,9 @@ import { AppHeaderComponent } from '../../shared/app-header.component';
         <button type="button" (click)="goLanding()">Home</button>
         <button type="button" (click)="goHomeSection('try')">Demos</button>
         <button type="button" (click)="goHomeSection('public')">Who uses it</button>
+        @if (releases.isOpen('kids')) {
+          <a routerLink="/child-development">Child development</a>
+        }
         <a routerLink="/corporate">Corporate</a>
         <a routerLink="/government">Government</a>
         <a routerLink="/sponsors">Sponsors</a>
@@ -269,6 +274,9 @@ import { AppHeaderComponent } from '../../shared/app-header.component';
         <button type="button" class="nav-item" (click)="menuGoLanding()">Home</button>
         <button type="button" class="nav-item" (click)="menuGoSection('try')">Demos</button>
         <button type="button" class="nav-item" (click)="menuGoSection('public')">Who uses it</button>
+        @if (releases.isOpen('kids')) {
+          <a routerLink="/child-development" (click)="closeMenu()">Child development</a>
+        }
         <a routerLink="/corporate" (click)="closeMenu()">Corporate</a>
         <a routerLink="/government" (click)="closeMenu()">Government</a>
         <a routerLink="/sponsors" (click)="closeMenu()">Sponsors</a>
@@ -304,6 +312,7 @@ export class MarketingNavComponent {
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastController);
   readonly auth = inject(AuthService);
+  readonly releases = inject(ReleasesService);
 
   /** Home page can scroll in place; other pages navigate home then land on the section. */
   readonly homeMode = input(false);

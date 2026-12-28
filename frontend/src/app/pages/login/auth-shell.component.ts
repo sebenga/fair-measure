@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, afterNextRender, inject, input, signal } from '@angular/core';
 import { IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { briefcaseOutline, chatbubblesOutline, footballOutline } from 'ionicons/icons';
+import { briefcaseOutline, chatbubblesOutline, footballOutline, schoolOutline } from 'ionicons/icons';
 
 import { LegalFooterComponent } from '../../shared/legal-footer.component';
 import { MarketingFooterLinksComponent } from '../landing/marketing-footer-links.component';
@@ -40,6 +40,10 @@ const FADE_EVERY_MS = 5000;
                 <span class="icon"><ion-icon name="briefcase-outline" aria-hidden="true" /></span>
                 <span><strong>Work</strong><small>KPI leagues, reports and an audit trail</small></span>
               </li>
+              <li>
+                <span class="icon"><ion-icon name="school-outline" aria-hidden="true" /></span>
+                <span><strong>Child development</strong><small>Daily habits, school growth and rewards</small></span>
+              </li>
             </ul>
           </div>
         </aside>
@@ -65,11 +69,12 @@ export class AuthShellComponent {
     `${MEDIA}/moment-fans.jpg`,
     `${MEDIA}/hero.jpg`,
     `${MEDIA}/moment-office.jpg`,
+    `${MEDIA}/family-poster.jpg`,
   ]);
   readonly shown = signal(0);
 
   constructor() {
-    addIcons({ briefcaseOutline, chatbubblesOutline, footballOutline });
+    addIcons({ briefcaseOutline, chatbubblesOutline, footballOutline, schoolOutline });
     afterNextRender(() => {
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
       const timer = setInterval(() => {

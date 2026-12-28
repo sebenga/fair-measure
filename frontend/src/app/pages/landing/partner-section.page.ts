@@ -140,7 +140,7 @@ const KIDS_OFFERS: Offer[] = [
   },
   {
     title: 'Approve & reward',
-    body: 'Children tick what they did; a parent approves. Points become rewards in a shop you choose.',
+    body: 'Children tick what they did; a parent approves. Teachers and coaches can tick school measures. Points become rewards in a shop you choose.',
   },
   {
     title: 'PIN child mode',
@@ -308,6 +308,61 @@ const KIDS_STEPS: Step[] = [
       height: 100%;
       object-fit: cover;
       display: block;
+    }
+    .child-dev {
+      display: grid;
+      gap: 14px;
+      margin-top: 8px;
+      padding: 12px;
+      border-radius: 18px;
+      background: var(--fm-surface);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+    }
+    .child-dev-media {
+      margin: 0;
+      overflow: hidden;
+      border-radius: 14px;
+      background: #0b1220;
+    }
+    .child-dev-media img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+    }
+    .child-dev-copy {
+      display: grid;
+      align-content: center;
+      gap: 10px;
+      padding: 4px 4px 6px;
+    }
+    .child-dev-copy .eyebrow,
+    .child-dev-copy h1 {
+      margin: 0;
+    }
+    .child-dev-copy h1 {
+      font-weight: 750;
+    }
+    .child-dev-copy ul {
+      display: grid;
+      gap: 4px;
+      margin: 0;
+      padding-left: 1.1rem;
+      color: var(--ion-color-medium);
+      line-height: 1.45;
+    }
+    .child-dev-copy .hero-actions {
+      margin-top: 6px;
+    }
+    @media (min-width: 880px) {
+      .child-dev {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 28px;
+      }
+      .child-dev-copy {
+        padding: 16px 16px 16px 0;
+      }
     }
     fm-story-tiles {
       display: block;
@@ -655,14 +710,22 @@ const KIDS_STEPS: Step[] = [
           }
 
           @case ('kids') {
-            <section class="hero">
-              <div>
-                <p class="eyebrow">Fair Measure Kids</p>
-                <h1>A family board of measures — chores, school and character, with rewards.</h1>
+            <section class="child-dev">
+              <figure class="child-dev-media">
+                <img src="assets/landing/family-poster.jpg" alt="" width="1280" height="720" decoding="async" />
+              </figure>
+              <div class="child-dev-copy">
+                <p class="eyebrow">Child development</p>
+                <h1>Daily habits, school growth and rewards</h1>
                 <p class="lede">
-                  Children tick what they did, a parent approves, and points become rewards on a shop
-                  you choose. Each child grows on their own wheel. No sibling ranking.
+                  Children tick what they did each day, a parent approves, and points become rewards
+                  you choose. Each child grows on their own wheel, with no sibling ranking.
                 </p>
+                <ul>
+                  <li>Chores, learning, extra-mural activities and character at home</li>
+                  <li>A school track that teachers and coaches can tick</li>
+                  <li>PIN child mode, levels and a weekly growth report</li>
+                </ul>
                 <div class="hero-actions">
                   <button
                     type="button"
@@ -672,23 +735,16 @@ const KIDS_STEPS: Step[] = [
                   >
                     @if (demoBusy() === 'kids') {
                       <ion-spinner name="crescent" />
-                      Building…
+                      Starting…
                     } @else {
                       Try the family board
                     }
                   </button>
-                  <button type="button" class="ghost" (click)="goRegister()">Sign up free</button>
+                  @if (!auth.isAuthenticated()) {
+                    <button type="button" class="ghost" (click)="goRegister()">Sign up free</button>
+                  }
                 </div>
               </div>
-              <figure class="hero-media">
-                <img
-                  src="assets/landing/family-poster.jpg"
-                  alt=""
-                  width="900"
-                  height="675"
-                  decoding="async"
-                />
-              </figure>
             </section>
 
             <section class="section">
@@ -779,7 +835,7 @@ const KIDS_STEPS: Step[] = [
 })
 export class PartnerSectionPage {
   private readonly api = inject(ApiService);
-  private readonly auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastController);

@@ -52,8 +52,9 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/landing/partner-section.page').then((m) => m.PartnerSectionPage),
   },
+  { path: 'kids', redirectTo: 'child-development', pathMatch: 'full' },
   {
-    path: 'kids',
+    path: 'child-development',
     data: { section: 'kids' },
     loadComponent: () =>
       import('./pages/landing/partner-section.page').then((m) => m.PartnerSectionPage),
