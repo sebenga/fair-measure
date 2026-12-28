@@ -10,7 +10,14 @@
   --line: var(--fm-line);
 }
 
+:host.ion-page {
+  display: flex;
+  flex-direction: column;
+}
+
 .top-competitions-header {
+  position: relative;
+  flex: 0 0 auto;
   box-shadow: none;
   background: var(--bg);
 }
@@ -29,6 +36,8 @@ ion-content {
   --padding-end: 0;
   --padding-top: 0;
   --padding-bottom: 0;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 ion-content::part(background),
