@@ -357,7 +357,7 @@ for _key, _rows in STAT_SCORE_TYPES.items():
 
 # Old word-challenge key — same data as scrabble, not offered on create.
 PRESETS["scrabble_words"] = {**PRESETS["scrabble"]}
-HIDDEN_PRESETS = frozenset({"scrabble_words"})
+HIDDEN_PRESETS = frozenset({"scrabble_words", "kpi"})
 
 PRESET_CHOICES = [(key, value["label"]) for key, value in PRESETS.items()]
 

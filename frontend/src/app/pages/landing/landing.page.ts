@@ -45,7 +45,7 @@ import {
         (tryDemo)="showDemo($event)"
       />
     </ion-header>
-    <ion-content [fullscreen]="false">
+    <ion-content [fullscreen]="false" [scrollY]="true" class="landing-scroll">
       <div class="landing">
         <section class="hero" id="top">
           <fm-hero-media (engage)="openThemed('sport')" />
