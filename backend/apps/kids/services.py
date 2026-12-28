@@ -319,7 +319,10 @@ def measure_income(meta: MeasureMeta) -> Decimal:
             meta.max_per_week, meta.max_per_month,
         )
         return Decimal(str(round(value, 2)))
-    value = catalogue.expected_weekly(meta.category.points, meta.frequency, meta.max_per_day)
+    if meta.expected_per_week is not None:
+        value = float(meta.category.points or 0) * float(meta.expected_per_week)
+    else:
+        value = catalogue.expected_weekly(meta.category.points, meta.frequency, meta.max_per_day)
     return Decimal(str(round(value, 2)))
 
 
@@ -808,7 +811,7 @@ def ensure_measure_meta(category: ScoringCategory, **defaults) -> MeasureMeta:
         category=category,
         defaults={
             "measure_category": defaults.get("measure_category", ""),
-            "frequency": defaults.get("frequency", MeasureMeta.Frequency.EACH),
+            "frequency": defaults.get("frequency", MeasureMeta.Frequency.DAILY),
         },
     )
     return meta
@@ -882,9 +885,9 @@ def create_measure(
     *,
     competition: Competition,
     name: str,
-    points: Decimal | str | float,
+    points: Decimal | str | float = catalogue.DEFAULT_POINTS,
     measure_category: str = "",
-    frequency: str = MeasureMeta.Frequency.EACH,
+    frequency: str = MeasureMeta.Frequency.DAILY,
     description: str = "",
     **extras,
 ) -> tuple[ScoringCategory, MeasureMeta]:
@@ -921,7 +924,7 @@ def create_measure(
     meta = MeasureMeta(
         category=category,
         measure_category=measure_category or "",
-        frequency=frequency or MeasureMeta.Frequency.EACH,
+        frequency=frequency or MeasureMeta.Frequency.DAILY,
         **values,
     )
     _settle_track(meta, name)
@@ -945,18 +948,22 @@ def update_measure(meta: MeasureMeta, data: dict) -> MeasureMeta:
         meta.measure_category = data["measure_category"]
         cat.measure_group = (data["measure_category"] or "").strip()
     cat.save()
+    was_school = is_school(meta)
     for field in ("frequency", "archived", *MEASURE_FIELDS):
         if field in data:
             setattr(meta, field, data[field])
     if "child_ids" in data:
         meta.child_ids = _check_child_ids(competition, data["child_ids"])
-    if "frequency" in data or "max_per_week" in data or "max_per_month" in data:
+    if was_school and not is_school(meta) and meta.expected_per_week is None:
+        meta.expected_per_week = round(school_catalogue.school_weekly(
+            1, meta.frequency, None, meta.max_per_week, meta.max_per_month), 2)
+    elif is_school(meta) and (
+        not was_school or "frequency" in data or "max_per_week" in data or "max_per_month" in data
+    ):
         meta.expected_per_week = None
     _settle_track(meta, cat.name)
-    if "points" in data and "effort_tier" not in data:
-        tier = catalogue.EFFORT_TIERS.get(meta.effort_tier)
-        if tier is None or not tier["min"] <= float(cat.points) <= tier["max"]:
-            meta.effort_tier = catalogue.tier_for(cat.points)
+    if "points" in data and meta.effort_tier not in catalogue.EFFORT_TIERS:
+        meta.effort_tier = catalogue.tier_for(cat.points)
     meta.parent_edited = True
     meta.save()
     refresh_goals(competition)
@@ -1065,7 +1072,7 @@ def _event_taken(child: ChildProfile, key: str, *, exclude=None) -> bool:
 def measure_active(meta: MeasureMeta, child: ChildProfile, day: date) -> bool:
     if is_school(meta):
         return school_calendar.measure_active(meta, child, day)
-    return catalogue.frequency_active(meta.frequency, day)
+    return True
 
 
 def _over_long_cap(meta: MeasureMeta, ticks: list[TaskTick], day: date) -> bool:
@@ -1355,10 +1362,8 @@ def _update_streak(child: ChildProfile, day: date | None = None) -> None:
     if last is None:
         child.streak_days = 1
     else:
-        school_based = any(
-            meta.frequency in (MeasureMeta.Frequency.SCHOOL_DAYS, MeasureMeta.Frequency.TERM_TIME)
-            for meta in child_measures(child)
-        )
+        # Weekends and school holidays never break a streak.
+        school_based = True
         missed = []
         excused = _excused_days(child, last, today)
         cursor = last + timedelta(days=1)

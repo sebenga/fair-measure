@@ -66,7 +66,7 @@ class SchoolTrackView(APIView):
         if "assessment_window" in data:
             school.raise_assessment_window(child, bool(data["assessment_window"]))
         if "measure" in data:
-            school.adjust_measure(child, data["measure"], str(data.get("action") or ""))
+            school.adjust_measure(child, data["measure"], str(data.get("action") or ""), data.get("points"))
         return Response(school.catalogue_payload(child))
 
 

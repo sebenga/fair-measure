@@ -158,11 +158,11 @@ def test_witness_tick_is_auto_approved_and_moves_only_the_school_wheel(api, user
     assert api.get(f"{base}/approvals").data["ticks"] == []
 
     child = api.get(f"{base}/family").data["children"][0]
-    assert Decimal(child["balance"]) == 4
+    assert Decimal(child["balance"]) == 1
     assert [row["key"] for row in child["growth_wheel"]] == ["chores", "education", "sport", "character"]
     assert all(Decimal(row["points"]) == 0 for row in child["growth_wheel"])
     extra = next(row for row in child["school_wheel"] if row["key"] == "extra_mural")
-    assert Decimal(extra["points"]) == 4
+    assert Decimal(extra["points"]) == 1
     assert child["celebrate"]["witness_label"] == "Coach Sipho"
 
     weekly = api.get(f"{base}/weekly-report").data["children"][0]
@@ -320,6 +320,9 @@ def test_calendar_cadences_and_caps(api, user, clock):
     rows = _measures(api, base, "school")
     practice = _find(rows, "-practice")
     test = _find(rows, "-test-passed")
+    for row, value in ((practice, 4), (_find(rows, "-pe"), 5)):
+        assert api.patch(f"{base}/measures/{row['meta_id']}", {"points": value},
+                         format="json").status_code == 200
     assert client.post(f"{url}/ticks", {"measure_id": test["id"]}, format="json").status_code == 400
     client.post(f"{url}/settings", {"assessment_window": True}, format="json")
     assert client.post(f"{url}/ticks", {"measure_id": test["id"], "subject": "Maths"},
@@ -372,3 +375,22 @@ def test_moving_a_shared_measure_only_moves_it_for_one_child(api, user, clock):
     assert any(m.category.name == shared["name"] and not services.is_school(m)
                for m in services.child_measures(one))
     assert any(m.category.name == shared["name"] for m in school.school_measures(two))
+
+
+def test_school_points_start_at_one_and_edit_for_one_child(api, user, clock):
+    base = _board(api)
+    first = _school_child(api, base)
+    second = _school_child(api, base, name="Lerato Mokoena")
+    rows = _measures(api, base, "school")
+    assert {Decimal(row["points"]) for row in rows} == {Decimal(1)}
+    shared = _find(rows, "-practice")
+    url = f"{base}/children/{first['id']}/school-track"
+    assert api.patch(url, {"measure": shared["meta_id"], "action": "points", "points": 0},
+                     format="json").status_code == 400
+    res = api.patch(url, {"measure": shared["meta_id"], "action": "points", "points": 6}, format="json")
+    assert res.status_code == 200, res.data
+    for kid, expected in ((first, 6), (second, 1)):
+        child = ChildProfile.objects.get(pk=kid["id"])
+        meta = next(m for m in school.school_measures(child) if m.category.name == shared["name"])
+        assert meta.category.points == expected
+        assert meta.effort_tier == shared["effort_tier"]

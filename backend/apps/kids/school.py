@@ -90,11 +90,18 @@ def set_extra_mural(child: ChildProfile, key: str, on: bool) -> MeasureMeta:
 
 
 @transaction.atomic
-def adjust_measure(child: ChildProfile, meta_id, action: str) -> None:
-    """Move or remove one measure for this child only, leaving siblings' lists alone."""
+def adjust_measure(child: ChildProfile, meta_id, action: str, points=None) -> None:
+    """Move, remove or rescore one measure for this child only, leaving siblings' lists alone."""
 
-    if action not in ("home", "school", "remove"):
-        raise ValidationError({"action": "Choose home, school or remove."})
+    if action not in ("home", "school", "remove", "points"):
+        raise ValidationError({"action": "Choose home, school, remove or points."})
+    if action == "points":
+        try:
+            points = Decimal(str(points)).quantize(Decimal("0.01"))
+        except (ArithmeticError, ValueError):
+            raise ValidationError({"points": "Enter a number of points."}) from None
+        if not points.is_finite() or points <= 0 or points >= 1_000_000:
+            raise ValidationError({"points": "Measures only add points. Use a value above 0."})
     competition = child.participant.competition
     meta = next((row for row in services.child_measures(child) if str(row.id) == str(meta_id)), None)
     if meta is None:
@@ -115,7 +122,9 @@ def adjust_measure(child: ChildProfile, meta_id, action: str) -> None:
             _, meta = services.copy_measure(meta, [str(child.id)])
     elif action == "remove":
         services.archive_measure(meta)
-    if action != "remove":
+    if action == "points":
+        services.update_measure(meta, {"points": points})
+    elif action != "remove":
         services.update_measure(meta, {"track": action})
         if action == "school" and meta.phase != phase_of(child):
             meta.phase = phase_of(child)
@@ -124,12 +133,12 @@ def adjust_measure(child: ChildProfile, meta_id, action: str) -> None:
 
 
 def extra_mural_choices(child: ChildProfile) -> list[dict]:
-    chosen = {meta.category.code for meta in school_measures(child)}
+    chosen = {meta.category.code: meta for meta in school_measures(child)}
     return [
         {
             "key": row["key"],
             "label": row["label"],
-            "points": row["value"],
+            "points": float(chosen[row["key"]].category.points) if row["key"] in chosen else row["value"],
             "frequency": row["frequency"],
             "max_per_week": row["max_per_week"],
             "max_per_month": row["max_per_month"],

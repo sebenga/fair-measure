@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from django.utils import timezone
 from rest_framework import serializers
 
-from .catalogue import EFFORT_TIERS
+from .catalogue import DEFAULT_POINTS, EFFORT_TIERS
 from .school_catalogue import SPOKE_LABELS
 from .pin import valid_pin
 
@@ -302,10 +302,10 @@ class _MeasureExtras(serializers.Serializer):
 
 class MeasureWriteSerializer(_MeasureExtras):
     name = serializers.CharField(max_length=120)
-    points = serializers.DecimalField(max_digits=8, decimal_places=2)
+    points = serializers.DecimalField(max_digits=8, decimal_places=2, default=DEFAULT_POINTS)
     measure_category = serializers.CharField(required=False, allow_blank=True, max_length=40)
     frequency = serializers.ChoiceField(
-        choices=MeasureMeta.Frequency.choices, required=False, default=MeasureMeta.Frequency.EACH
+        choices=MeasureMeta.Frequency.choices, required=False, default=MeasureMeta.Frequency.DAILY
     )
     description = serializers.CharField(required=False, allow_blank=True)
 

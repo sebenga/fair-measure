@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from .catalogue import EFFORT_TIERS, PRESET_VERSION, tier_for
+from .catalogue import DEFAULT_POINTS, EFFORT_TIERS, PRESET_VERSION, tier_for
 
 PHASES = {
     "foundation": {"label": "Foundation Phase", "min_grade": 0, "max_grade": 3},
@@ -123,7 +123,7 @@ def _s(
     return {
         "key": key,
         "label": label,
-        "value": value,
+        "value": DEFAULT_POINTS,
         "affects_score": True,
         "description": f"{SPOKE_LABELS[spoke]} · school",
         "category": SPOKE_TO_HOME[spoke],
@@ -267,7 +267,7 @@ def _leadership(phase: str) -> list[dict]:
     }[phase]
     mentor = "Reading buddy" if phase in ("foundation", "intermediate") else "Mentored a younger learner"
     return [
-        _s("duty", duty, 9, "leadership", "weekly", 0.5,
+        _s("duty", duty, 9, "leadership", "weekly", 1,
            "Did the class job given this week.",
            "Handing out books or tidying the classroom", child_label="Class duty", week=1),
         _s("buddy", mentor, 5, "leadership", "each", 1,
@@ -484,9 +484,10 @@ def fairness_problem(text: str) -> str:
 def validate_school_catalogue() -> list[str]:
     problems: list[str] = []
     for row in all_school_measures():
-        tier = EFFORT_TIERS.get(row["effort_tier"])
-        if tier is None or not tier["min"] <= row["value"] <= tier["max"]:
-            problems.append(f"{row['key']}: {row['value']} is outside {row['effort_tier']}")
+        if row["effort_tier"] not in EFFORT_TIERS:
+            problems.append(f"{row['key']}: unknown effort tier {row['effort_tier']}")
+        if row["value"] != DEFAULT_POINTS:
+            problems.append(f"{row['key']}: starts at {row['value']} points")
         if len(row["child_label"].split()) > 3:
             problems.append(f"{row['key']}: child label is longer than three words")
         if not row["no_cost_alternative"]:

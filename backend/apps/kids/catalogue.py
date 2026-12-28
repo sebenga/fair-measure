@@ -9,8 +9,10 @@ from datetime import date, timedelta
 
 PRESET_VERSION = 2
 DEFAULT_BAND = "explorer"
+# Every measure starts at one point until a parent edits its score.
+DEFAULT_POINTS = 1
 
-# 1 point is about five minutes of effort.
+# Effort tiers describe the kind of habit. Scores are set separately.
 EFFORT_TIERS = {
     "quick": {"label": "Quick", "min": 1, "max": 2, "effort": "Under 5 minutes"},
     "small": {"label": "Small", "min": 3, "max": 5, "effort": "5 to 15 minutes"},
@@ -30,7 +32,13 @@ WEEKLY_OCCURRENCES = {
     "once": 0,
 }
 
-MAX_DAILY_PER_CHILD = 4
+def expected_weekly(points, frequency: str, max_per_day: int = 1) -> float:
+    times = WEEKLY_OCCURRENCES.get(frequency, 0)
+    if frequency in ("daily", "school_days", "weekends"):
+        times *= max(1, int(max_per_day or 1))
+    return float(points or 0) * times
+
+
 GOAL_SHARE = 0.6
 LEVEL_WEEKS = (
     ("seedling", "Seedling", 0),
@@ -86,16 +94,18 @@ def _m(
     return {
         "key": key,
         "label": label,
-        "value": value,
+        "value": DEFAULT_POINTS,
         "affects_score": True,
-        "description": f"{_CATEGORY_LABELS[category]} · {_FREQUENCY_LABELS[frequency]}",
+        "description": f"{_CATEGORY_LABELS[category]} · {_FREQUENCY_LABELS['daily']}",
         "category": category,
-        "frequency": frequency,
+        "frequency": "daily",
+        # Goals stay calibrated to how often the habit is realistically expected.
+        "expected_per_week": expected_weekly(1, frequency, max_per_day),
         "definition": definition,
         "child_label": child_label or label,
         "icon": icon,
         "effort_tier": tier or tier_for(value),
-        "max_per_day": max_per_day,
+        "max_per_day": 1,
         "evidence": evidence,
         "exclusive_group": exclusive_group,
         "preset_version": PRESET_VERSION,
@@ -276,7 +286,8 @@ TEMPLATES = {
     },
 }
 
-# Sprout prices; other bands scale with their expected weekly income.
+# Prices for a 67-point week; each band scales them to its expected weekly income.
+REWARD_BASE_INCOME = 67
 REWARD_IDEAS = [
     {"name": "Pocket money", "cost": 20, "kind": "rand", "max_per_week": 1},
     {"name": "Screen time", "cost": 25, "kind": "screen_time", "max_per_week": 3},
@@ -332,37 +343,30 @@ def catalogue_entry(code: str) -> dict | None:
     return None
 
 
-def expected_weekly(points, frequency: str, max_per_day: int = 1) -> float:
-    times = WEEKLY_OCCURRENCES.get(frequency, 0)
-    if frequency in ("daily", "school_days", "weekends"):
-        times *= max(1, int(max_per_day or 1))
-    return float(points or 0) * times
-
-
 def band_income(value) -> float:
     return sum(
-        expected_weekly(row["value"], row["frequency"], row["max_per_day"])
+        float(row["value"]) * row["expected_per_week"]
         for row in BANDS[band_key(value)]["measures"]
     )
 
 
 def reward_ideas(value) -> list[dict]:
-    scale = band_income(value) / band_income("sprout")
+    scale = band_income(value) / REWARD_BASE_INCOME
     ideas = []
     for row in REWARD_IDEAS:
-        cost = row["cost"] if band_key(value) == "sprout" else max(5, int(round(row["cost"] * scale / 5) * 5))
-        ideas.append({**row, "cost": cost})
+        ideas.append({**row, "cost": max(1, round(row["cost"] * scale))})
     return ideas
 
 
 def validate_catalogue() -> list[str]:
-    """Every catalogue measure sits in its effort tier, and every band is sized right."""
+    """Every catalogue measure starts at one point, and every band is sized right."""
 
     problems: list[str] = []
     for row in all_catalogue_measures():
-        tier = EFFORT_TIERS.get(row["effort_tier"])
-        if tier is None or not tier["min"] <= row["value"] <= tier["max"]:
-            problems.append(f"{row['key']}: {row['value']} is outside {row['effort_tier']}")
+        if row["effort_tier"] not in EFFORT_TIERS:
+            problems.append(f"{row['key']}: unknown effort tier {row['effort_tier']}")
+        if row["value"] != DEFAULT_POINTS:
+            problems.append(f"{row['key']}: starts at {row['value']} points")
         if len(row["child_label"].split()) > 3:
             problems.append(f"{row['key']}: child label is longer than three words")
         if not row["definition"]:
@@ -371,9 +375,8 @@ def validate_catalogue() -> list[str]:
         measures = band["measures"]
         if not 7 <= len(measures) <= 9:
             problems.append(f"{key}: {len(measures)} measures")
-        daily = sum(1 for row in measures if row["frequency"] == "daily")
-        if daily > MAX_DAILY_PER_CHILD:
-            problems.append(f"{key}: {daily} daily measures")
+        if any(row["frequency"] != "daily" or row["max_per_day"] != 1 for row in measures):
+            problems.append(f"{key}: home measures must be once a day")
     return problems
 
 

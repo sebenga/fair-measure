@@ -259,7 +259,7 @@ class MeasuresListCreateView(APIView):
             name=data["name"],
             points=data["points"],
             measure_category=data.get("measure_category", ""),
-            frequency=data.get("frequency", MeasureMeta.Frequency.EACH),
+            frequency=data.get("frequency", MeasureMeta.Frequency.DAILY),
             description=data.get("description", ""),
             **{key: data[key] for key in MEASURE_EXTRA_FIELDS if key in data},
         )

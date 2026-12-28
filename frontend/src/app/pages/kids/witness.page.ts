@@ -119,8 +119,7 @@ type View = 'tick' | 'support' | 'report';
                           <small>Done</small>
                         } @else {
                           <span class="actions end">
-                          <ion-button size="small" [disabled]="busy()" [attr.aria-label]="'Tick ' + m.name" (click)="tick(m)">Tick</ion-button>
-                          <ion-button size="small" fill="clear" [disabled]="busy()" [attr.aria-label]="'Tick with note ' + m.name" (click)="tickWithNote(m)">Note</ion-button>
+                          <ion-button size="small" [disabled]="busy()" [attr.aria-label]="'Tick ' + m.name" (click)="tickWithNote(m)">Tick</ion-button>
                           @if (m.excused) {
                             <small>Excused</small>
                           } @else {
@@ -406,10 +405,17 @@ export class WitnessPage implements OnInit {
     }, `${m.name} ticked`);
   }
 
-  private async ask(header: string, placeholder: string, confirm: string): Promise<string | null> {
+  private async ask(header: string, placeholder: string, confirm: string, comment = false): Promise<string | null> {
     const alert = await this.alerts.create({
       header,
-      inputs: [{ name: 'text', type: 'text', placeholder, attributes: { maxlength: 280 } }],
+      inputs: [
+        {
+          name: 'text',
+          type: comment ? 'textarea' : 'text',
+          placeholder,
+          attributes: { maxlength: comment ? 140 : 280 },
+        },
+      ],
       buttons: [
         { text: 'Cancel', role: 'cancel' },
         { text: confirm, role: 'confirm' },
@@ -422,7 +428,7 @@ export class WitnessPage implements OnInit {
   }
 
   async tickWithNote(m: WitnessMeasure): Promise<void> {
-    const note = await this.ask(m.name, 'A short note', 'Tick');
+    const note = await this.ask(m.name, 'Add a comment (optional)', 'Tick', true);
     if (note !== null) await this.tick(m, note);
   }
 

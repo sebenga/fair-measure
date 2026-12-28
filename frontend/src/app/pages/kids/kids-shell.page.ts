@@ -445,6 +445,9 @@ interface PinPrompt {
                     <span class="text">
                       <strong>{{ tick.child_name }} · {{ tick.category_name }}</strong>
                       <small>+{{ points(tick.points) }} pts · {{ ago(tick.reviewed_at || tick.created_at) }}@if (tick.approved_by === 'witness') { · ticked by {{ tick.witness_label }} }</small>
+                      @if (tick.note && tick.note !== tick.category_name) {
+                        <small class="quote">“{{ tick.note }}”</small>
+                      }
                     </span>
                     <ion-button size="small" fill="clear" color="medium" [disabled]="busy()"
                       (click)="retractTick(tick)">Undo</ion-button>
@@ -1754,10 +1757,23 @@ export class KidsShellPage implements OnInit {
     await alert.present();
     const { role, data } = await alert.onDidDismiss();
     if (role !== 'confirm' || !data?.values) return;
+    const comment = await this.alerts.create({
+      header: 'Add a comment',
+      message: measure.name,
+      inputs: [{ name: 'note', type: 'textarea', placeholder: 'Optional', attributes: { maxlength: 140 } }],
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Award', role: 'confirm' },
+      ],
+    });
+    await comment.present();
+    const said = await comment.onDidDismiss();
+    if (said.role !== 'confirm') return;
     await this.act(async () => {
       const tick = await firstValueFrom(
         this.api.kidsTick(this.competitionId(), {
           category_id: measure.id,
+          note: String(said.data?.values?.note ?? '').trim(),
           child_id: String(data.values),
           witnessed: true,
         }),

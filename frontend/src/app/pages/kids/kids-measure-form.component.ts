@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonButton, IonInput, IonItem, IonList, IonSelect, IonSelectOption } from '@ionic/angular/standalone';
+import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption } from '@ionic/angular/standalone';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { extractErrorMessage } from '../../core/error-message';
-import { KIDS_FREQUENCIES, KIDS_TIERS, kidsFieldErrors } from '../../core/kids-ui';
+import { KIDS_TIERS, kidsFieldErrors } from '../../core/kids-ui';
 import type { KidsDashboard, KidsMeasure } from '../../core/kids.models';
 import { NEW_MEASURE_GROUP_VALUE, type MeasureGroupOption } from '../../core/models';
 
@@ -13,7 +13,7 @@ import { NEW_MEASURE_GROUP_VALUE, type MeasureGroupOption } from '../../core/mod
 @Component({
   selector: 'fm-kids-measure-form',
   standalone: true,
-  imports: [FormsModule, IonButton, IonInput, IonItem, IonList, IonSelect, IonSelectOption],
+  imports: [FormsModule, IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-list inset="true">
@@ -36,7 +36,7 @@ import { NEW_MEASURE_GROUP_VALUE, type MeasureGroupOption } from '../../core/mod
           (ionChange)="pickTier($any($event).detail.value)">
           @for (row of tiers; track row.key) {
             <ion-select-option [value]="row.key">
-              {{ row.label }} · {{ row.min }}–{{ row.max }} pts · {{ row.effort }}
+              {{ row.label }} · {{ row.effort }}
             </ion-select-option>
           }
         </ion-select>
@@ -46,7 +46,6 @@ import { NEW_MEASURE_GROUP_VALUE, type MeasureGroupOption } from '../../core/mod
           [(ngModel)]="points" name="measure-points" />
       </ion-item>
       @if (errors()['points']) { <p class="err">{{ errors()['points'] }}</p> }
-      @if (tierWarning()) { <p class="warn">{{ tierWarning() }}</p> }
       @if (groupsEnabled()) {
         <ion-item>
           <ion-select label="Group" labelPlacement="stacked" [value]="group()"
@@ -59,27 +58,11 @@ import { NEW_MEASURE_GROUP_VALUE, type MeasureGroupOption } from '../../core/mod
         </ion-item>
       }
       <ion-item>
-        <ion-select label="How often" labelPlacement="stacked" [(ngModel)]="frequency">
-          @for (row of frequencies; track row.key) {
-            <ion-select-option [value]="row.key">{{ row.label }}</ion-select-option>
-          }
-        </ion-select>
+        <ion-label>
+          <p>How often</p>
+          <h3>Once a day, every day</h3>
+        </ion-label>
       </ion-item>
-      @if (frequency !== 'weekly' && frequency !== 'once') {
-        <ion-item>
-          <ion-select label="Times a day" labelPlacement="stacked" [(ngModel)]="maxPerDay">
-            <ion-select-option [value]="1">Once a day</ion-select-option>
-            <ion-select-option [value]="2">Twice a day</ion-select-option>
-            <ion-select-option [value]="3">Three times a day</ion-select-option>
-          </ion-select>
-        </ion-item>
-        @if (maxPerDay > 1) {
-          <ion-item>
-            <ion-input label="Minutes between ticks" labelPlacement="stacked" type="number" min="0"
-              [(ngModel)]="cooldown" name="measure-cooldown" />
-          </ion-item>
-        }
-      }
       <ion-item>
         <ion-select label="Who confirms it" labelPlacement="stacked" [(ngModel)]="evidence">
           <ion-select-option value="none">Child ticks it</ion-select-option>
@@ -134,9 +117,6 @@ export class KidsMeasureFormComponent implements OnInit {
   readonly newGroup = output<(key: string) => void>();
 
   readonly tiers = KIDS_TIERS;
-  readonly frequencies = Object.entries(KIDS_FREQUENCIES)
-    .filter(([key]) => key !== 'holidays')
-    .map(([key, label]) => ({ key, label }));
   readonly newGroupValue = NEW_MEASURE_GROUP_VALUE;
   readonly busy = signal(false);
   readonly errors = signal<Record<string, string>>({});
@@ -146,11 +126,8 @@ export class KidsMeasureFormComponent implements OnInit {
   childLabel = '';
   definition = '';
   tier = 'small';
-  points: number | string | null = 3;
+  points: number | string | null = 1;
   readonly group = signal('chores');
-  frequency = 'daily';
-  maxPerDay = 1;
-  cooldown: number | string | null = 0;
   evidence = 'none';
   childIds: string[] = [];
 
@@ -164,18 +141,12 @@ export class KidsMeasureFormComponent implements OnInit {
     this.tier = m.effort_tier || 'small';
     this.points = Number(m.points);
     this.group.set(m.measure_category || this.group());
-    this.frequency = m.frequency;
-    this.maxPerDay = m.max_per_day || 1;
-    this.cooldown = m.cooldown_minutes || 0;
     this.evidence = m.evidence || 'none';
     this.childIds = [...(m.child_ids ?? [])];
   }
 
   pickTier(key: string): void {
     this.tier = key;
-    const tier = KIDS_TIERS.find((row) => row.key === key);
-    const value = Number(this.points);
-    if (tier && (value < tier.min || value > tier.max)) this.points = tier.min;
   }
 
   pickGroup(value: string): void {
@@ -184,13 +155,6 @@ export class KidsMeasureFormComponent implements OnInit {
       return;
     }
     this.group.set(value);
-  }
-
-  tierWarning(): string {
-    const tier = KIDS_TIERS.find((row) => row.key === this.tier);
-    const value = Number(this.points);
-    if (!tier || !value || (value >= tier.min && value <= tier.max)) return '';
-    return `${tier.label} measures are usually ${tier.min}–${tier.max} points.`;
   }
 
   async save(): Promise<void> {
@@ -208,9 +172,7 @@ export class KidsMeasureFormComponent implements OnInit {
       name: this.name.trim(),
       points,
       measure_category: this.group(),
-      frequency: this.frequency,
-      max_per_day: this.maxPerDay,
-      cooldown_minutes: this.maxPerDay > 1 ? Number(this.cooldown) || 0 : 0,
+      frequency: 'daily',
       effort_tier: this.tier,
       definition: this.definition.trim(),
       evidence: this.evidence,

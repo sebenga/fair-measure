@@ -126,6 +126,24 @@ class MeasureMeta(BaseModel):
     def competition(self):
         return self.category.competition
 
+    def save(self, *args, **kwargs):
+        if self.track == self.Track.HOME:
+            from .catalogue import expected_weekly
+
+            # Every home measure can be ticked once a day, every day.
+            if self.expected_per_week is None:
+                self.expected_per_week = expected_weekly(1, self.frequency, self.max_per_day)
+            self.frequency = self.Frequency.DAILY
+            self.max_per_day = 1
+            self.cooldown_minutes = 0
+            self.max_per_week = None
+            self.max_per_month = None
+            fields = kwargs.get("update_fields")
+            if fields is not None:
+                kwargs["update_fields"] = {*fields, "frequency", "max_per_day", "cooldown_minutes",
+                                           "max_per_week", "max_per_month", "expected_per_week"}
+        super().save(*args, **kwargs)
+
     def __str__(self) -> str:
         return f"{self.category.name} ({self.frequency})"
 

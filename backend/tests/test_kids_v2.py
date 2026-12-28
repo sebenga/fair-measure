@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.kids import catalogue, services
@@ -102,7 +103,7 @@ def test_weekly_goal_persists_on_create_and_patch(api, user):
     _approve(api, base, _tick(api, base, kid["id"], _measure(api, base, "make-bed")).data)
     goal = api.get(f"{base}/family").data["children"][0]["weekly_goal"]
     assert goal["target_points"] == "30"
-    assert goal["progress"] == pytest.approx(2 / 30)
+    assert goal["progress"] == pytest.approx(1 / 30)
 
     too_big = api.patch(f"{base}/children/{kid['id']}", {"weekly_goal": 1001}, format="json")
     assert too_big.status_code == 400
@@ -169,25 +170,27 @@ def test_device_locked_session_stays_on_its_device(api, user):
     assert device.get(f"{base}/today").status_code == 401
 
 
-def test_each_measure_is_capped_per_day(api, user):
+def test_every_home_measure_is_once_a_day(api, user):
     base = _board(api)
     kid = _child(api, base)
-    dishes = _measure(api, base, "wash-dishes")
-    assert dishes["frequency"] == "each" and dishes["max_per_day"] == 1
-    first = _tick(api, base, kid["id"], dishes)
+    rows = api.get(f"{base}/measures").data
+    assert all(row["frequency"] == "daily" and row["max_per_day"] == 1 for row in rows)
+    today = api.get(f"{base}/today", {"child_id": kid["id"]}).data["tasks"]
+    assert {row["code"] for row in today} == {row["code"] for row in rows}
+
+    room = _measure(api, base, "clean-room")
+    api.patch(f"{base}/measures/{room['meta_id']}",
+              {"frequency": "weekly", "max_per_day": 2}, format="json")
+    first = _tick(api, base, kid["id"], room)
     assert first.status_code == 201
     _approve(api, base, first.data)
-    second = _tick(api, base, kid["id"], dishes)
+    second = _tick(api, base, kid["id"], room)
     assert second.status_code == 400
     assert "category" in second.data["error"]["detail"]
 
-    api.patch(f"{base}/measures/{dishes['meta_id']}", {"max_per_day": 2}, format="json")
-    again = _tick(api, base, kid["id"], dishes)
-    assert again.status_code == 201
-    assert again.data["ordinal_today"] == 2
-    assert api.patch(
-        f"{base}/measures/{dishes['meta_id']}", {"max_per_day": 4}, format="json"
-    ).status_code == 400
+    TaskTick.objects.filter(pk=first.data["id"]).update(
+        created_at=timezone.now() - timedelta(days=1))
+    assert _tick(api, base, kid["id"], room).status_code == 201
 
 
 def test_daily_duplicate_is_rejected(api, user):
@@ -272,7 +275,7 @@ def test_protea_is_four_weeks_of_expected_income(api, user):
     dash = api.get(f"{base}/children/{kid['id']}/dashboard").data
     income = float(dash["expected_income"])
     assert dash["level_progress"]["next"]["min_points"] == income * 4
-    assert 240 <= dash["level_progress"]["next"]["min_points"] <= 320
+    assert dash["level_progress"]["next"]["min_points"] == catalogue.band_income("sprout") * 4
 
 
 def test_one_small_chore_is_a_sliver_of_the_wheel(api, user):
@@ -283,13 +286,26 @@ def test_one_small_chore_is_a_sliver_of_the_wheel(api, user):
     assert 0 < max(spoke["percent"] for spoke in wheel) < 15
 
 
-def test_seed_data_matches_effort_tiers():
+def test_seed_data_starts_at_one_point():
     assert catalogue.validate_catalogue() == []
+    assert {row["value"] for row in catalogue.all_catalogue_measures()} == {1}
     room = catalogue.catalogue_entry("clean-room")
-    assert room["value"] == 10 and room["frequency"] == "weekly"
-    for key, target in (("sprout", 42), ("explorer", 50), ("trailblazer", 60)):
-        goal = catalogue.band_income(key) * catalogue.GOAL_SHARE
-        assert abs(goal - target) <= 6, (key, goal)
+    assert room["effort_tier"] == "big" and room["frequency"] == "daily"
+
+
+def test_measure_points_stay_at_one_until_edited(api, user):
+    base = _board(api)
+    kid = _child(api, base)
+    assert {float(row["points"]) for row in api.get(f"{base}/measures").data} == {1}
+    made = api.post(f"{base}/measures", {"name": "Water plants"}, format="json")
+    assert made.status_code == 201 and float(made.data["points"]) == 1
+    room = _measure(api, base, "clean-room")
+    edited = api.patch(f"{base}/measures/{room['meta_id']}", {"points": 5}, format="json")
+    assert edited.status_code == 200 and float(edited.data["points"]) == 5
+    _child(api, base, name="Sipho")
+    assert float(_measure(api, base, "clean-room")["points"]) == 5
+    _approve(api, base, _tick(api, base, kid["id"], room).data)
+    assert float(api.get(f"{base}/children/{kid['id']}/dashboard").data["balance"]) == 5
 
 
 @pytest.mark.parametrize("band", list(catalogue.BANDS))
@@ -354,7 +370,7 @@ def test_rejection_and_retraction_carry_reasons(api, user):
     again = _tick(api, base, kid["id"], bed).data
     _approve(api, base, again)
     dash = api.get(f"{base}/children/{kid['id']}/dashboard").data
-    assert float(dash["celebrate"]["awarded"]) == 2
+    assert float(dash["celebrate"]["awarded"]) == 1
     api.post(f"{base}/children/{kid['id']}/session", {"celebration_seen": True}, format="json")
     assert api.get(f"{base}/children/{kid['id']}/dashboard").data["celebrate"] is None
 
@@ -373,6 +389,7 @@ def test_points_cannot_be_spent_twice(api, user):
     base = _board(api)
     kid = _child(api, base)
     room = _measure(api, base, "clean-room")
+    api.patch(f"{base}/measures/{room['meta_id']}", {"points": 10}, format="json")
     _approve(api, base, _tick(api, base, kid["id"], room).data)
     one = api.post(f"{base}/rewards", {"name": "One", "cost": 8}, format="json").data
     two = api.post(f"{base}/rewards", {"name": "Two", "cost": 8}, format="json").data

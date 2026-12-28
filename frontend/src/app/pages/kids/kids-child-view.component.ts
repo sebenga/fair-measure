@@ -114,6 +114,9 @@ const IDLE_MS = 3 * 60 * 1000;
                       · {{ t('approvedBy') }} {{ row.reviewed_by_name }}
                     }
                   </small>
+                  @if (row.note && row.note !== row.category_name) {
+                    <small class="reason">“{{ row.note }}”</small>
+                  }
                   @if (isNo(row.status)) {
                     <small class="reason">{{ noLine(row.review_reason) }}</small>
                   }
@@ -203,6 +206,7 @@ const IDLE_MS = 3 * 60 * 1000;
                       class="tick"
                       [name]="task.done ? statusIcon(task.tick_status) : 'ellipse-outline'"
                       aria-hidden="true"
+                      (click)="quickTick(task, $event)"
                     />
                   </button>
                 </li>
@@ -286,9 +290,9 @@ const IDLE_MS = 3 * 60 * 1000;
             }
             @if (task.tick_status === 'approved' && task.approved_by === 'witness') {
               <em class="ok">{{ task.witness_label }} {{ t('tickedThis') }}</em>
-              @if (task.note) {
-                <p class="muted">“{{ task.note }}”</p>
-              }
+            }
+            @if (task.note && task.tick_status && task.note !== task.name) {
+              <p class="muted">“{{ task.note }}”</p>
             }
             @if (isNo(task.tick_status)) {
               <p class="reason">{{ noLine(task.review_reason) }}</p>
@@ -300,19 +304,7 @@ const IDLE_MS = 3 * 60 * 1000;
                 <p class="muted">{{ task.excused ? t('excused') : t('witnessTicks') }}</p>
               }
             } @else if (canTick(task)) {
-              <input
-                class="note-input"
-                [(ngModel)]="note"
-                maxlength="280"
-                [placeholder]="t('note')"
-                [attr.aria-label]="t('note')"
-              />
-              <button
-                type="button"
-                class="go"
-                [disabled]="busy() || (task.evidence === 'note' && !note.trim())"
-                (click)="tick(task)"
-              >
+              <button type="button" class="go" [disabled]="busy()" (click)="askComment(task)">
                 <ion-icon name="checkmark-circle" aria-hidden="true" />
                 {{ t('done') }} · +{{ points(task.points) }}
               </button>
@@ -321,6 +313,40 @@ const IDLE_MS = 3 * 60 * 1000;
                 {{ task.cooldown_until && !task.done ? t('later') : statusLabel(task.tick_status) }}
               </button>
             }
+            <button type="button" class="plain" (click)="close()">{{ t('close') }}</button>
+          </section>
+        </dialog>
+      }
+
+      @if (commenting(); as task) {
+        <dialog fmTopLayer class="overlay" (click)="close()" (cancel)="$event.preventDefault(); close()">
+          <section class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="t('comment')"
+            (click)="$event.stopPropagation()">
+            <h2>{{ t('comment') }}</h2>
+            <p class="muted">
+              {{ label(task.name, task.child_label) }} · +{{ points(task.points) }} {{ t('points') }}
+              @if (task.evidence !== 'note') {
+                · {{ t('optional') }}
+              }
+            </p>
+            <textarea
+              class="note-input"
+              rows="3"
+              [(ngModel)]="note"
+              maxlength="140"
+              [placeholder]="t('commentHint')"
+              [attr.aria-label]="t('comment')"
+            ></textarea>
+            <small class="muted count">{{ note.length }}/140</small>
+            <button
+              type="button"
+              class="go"
+              [disabled]="busy() || (task.evidence === 'note' && !note.trim())"
+              (click)="tick(task)"
+            >
+              <ion-icon name="checkmark-circle" aria-hidden="true" />
+              {{ t('done') }} · +{{ points(task.points) }}
+            </button>
             <button type="button" class="plain" (click)="close()">{{ t('close') }}</button>
           </section>
         </dialog>
@@ -662,10 +688,16 @@ const IDLE_MS = 3 * 60 * 1000;
         font-size: 1.05rem;
         line-height: 1.45;
       }
+      .count {
+        justify-self: end;
+        font-size: 0.75rem;
+      }
       .note-input {
         width: 100%;
-        min-height: 64px;
-        padding: 0 14px;
+        box-sizing: border-box;
+        min-height: 96px;
+        resize: none;
+        padding: 12px 14px;
         border-radius: 14px;
         border: 1px solid var(--fm-line);
         background: var(--fm-chip-bg);
@@ -736,6 +768,7 @@ export class KidsChildViewComponent {
   /** Set when nothing could be loaded at all, so the screen is not left on a spinner. */
   readonly failed = signal<string | null>(null);
   readonly opened = signal<KidsTask | null>(null);
+  readonly commenting = signal<KidsTask | null>(null);
   readonly celebration = signal<KidsCelebrate | null>(null);
   readonly language = signal<KidsLanguage>('en');
   readonly queued = signal<Set<string>>(new Set());
@@ -769,7 +802,7 @@ export class KidsChildViewComponent {
     });
     this.wake();
     const poll = setInterval(() => {
-      if (!this.busy() && !this.opened() && document.visibilityState === 'visible') void this.load();
+      if (!this.busy() && !this.opened() && !this.commenting() && document.visibilityState === 'visible') void this.load();
     }, 30000);
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.idleTimer);
@@ -857,8 +890,22 @@ export class KidsChildViewComponent {
     this.opened.set(task);
   }
 
+  quickTick(task: KidsTask, event: Event): void {
+    if (!this.canTick(task)) return;
+    event.stopPropagation();
+    this.askComment(task);
+  }
+
+  askComment(task: KidsTask): void {
+    this.note = '';
+    this.opened.set(null);
+    this.commenting.set(task);
+    setTimeout(() => document.querySelector<HTMLTextAreaElement>('fm-kids-child-view textarea.note-input')?.focus(), 50);
+  }
+
   close(): void {
     this.opened.set(null);
+    this.commenting.set(null);
   }
 
   requested(rewardId: string): boolean {

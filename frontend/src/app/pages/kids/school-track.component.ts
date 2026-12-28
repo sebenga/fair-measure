@@ -275,6 +275,10 @@ type View = 'overview' | 'witnesses' | 'measures' | 'report';
                           </small>
                           @if (m.no_cost_alternative) { <small>Free option: {{ m.no_cost_alternative }}</small> }
                         </span>
+                        <ion-button size="small" fill="clear" type="button" [disabled]="busy()"
+                          [attr.aria-label]="'Edit points for ' + m.name" (click)="editPoints(m)">
+                          <ion-icon slot="icon-only" name="create-outline" aria-hidden="true" />
+                        </ion-button>
                         <ion-button size="small" fill="clear" [disabled]="busy()" (click)="move(m, 'home')">Move home</ion-button>
                         <ion-button size="small" fill="clear" color="danger" type="button" [disabled]="busy()"
                           [attr.aria-label]="'Delete ' + m.name" (click)="remove(m)">
@@ -400,7 +404,7 @@ export class SchoolTrackComponent {
   readonly frequencies = ['school_days', 'term_time', 'weekly', 'each', 'once'];
   newName = '';
   newSpoke = 'learning';
-  newPoints = 4;
+  newPoints = 1;
   newFrequency = 'weekly';
 
   readonly points = kidsPoints;
@@ -598,6 +602,28 @@ export class SchoolTrackComponent {
       this.track.set(await this.api.track(this.boardId(), this.childId()));
       this.changed.emit();
     }, 'School measure added');
+  }
+
+  async editPoints(m: KidsMeasure): Promise<void> {
+    const alert = await this.alerts.create({
+      header: `Points for ${m.name}`,
+      inputs: [{ name: 'points', type: 'number', min: 1, value: Number(m.points), attributes: { step: 'any' } }],
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Save', role: 'confirm' },
+      ],
+    });
+    await alert.present();
+    const { role, data } = await alert.onDidDismiss();
+    if (role !== 'confirm') return;
+    const points = Number(data?.values?.points);
+    if (points === Number(m.points)) return;
+    await this.run(async () => {
+      this.track.set(
+        await this.api.updateTrack(this.boardId(), this.childId(), { measure: m.meta_id, action: 'points', points }),
+      );
+      this.changed.emit();
+    }, 'Points saved');
   }
 
   async remove(m: KidsMeasure): Promise<void> {

@@ -327,7 +327,9 @@ def test_points_added_from_the_scoring_screen_count_towards_the_level(api, user)
     cid, child_id = _family_with_child(api)
     competition = Competition.objects.get(pk=cid)
     child = ChildProfile.objects.get(pk=child_id)
-    category = competition.scoring_categories.get(code="clean-room")  # 10 pts
+    category = competition.scoring_categories.get(code="clean-room")
+    category.points = 10
+    category.save(update_fields=["points"])
     from apps.kids.services import levels_for
 
     protea = levels_for(competition, child)[1]["min_points"]
