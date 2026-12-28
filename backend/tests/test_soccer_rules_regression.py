@@ -194,8 +194,8 @@ def test_set_status_cannot_complete_unplayed_fixture(api, soccer_league):
     assert fixture.status == Fixture.Status.SCHEDULED
 
 
-def test_only_appointed_referee_can_confirm_and_only_at_full_time(api, soccer_league):
-    """BUG-3: confirm is the referee's signature at full time only."""
+def test_only_referee_or_admin_can_confirm_and_only_at_full_time(api, soccer_league):
+    """BUG-3: confirm is the referee's (or an admin's) signature at full time only."""
 
     competition = soccer_league["competition"]
     referee = soccer_league["referee"]
@@ -203,8 +203,11 @@ def test_only_appointed_referee_can_confirm_and_only_at_full_time(api, soccer_le
     _appoint(fixture, referee, soccer_league["owner"])
     _submit_sheets(api, competition, fixture)
 
-    owner_blocked = api.post(f"{_base(competition, fixture)}/confirm", {}, format="json")
-    assert owner_blocked.status_code == 403
+    member = _ref_api(soccer_league["fan"])
+    member_blocked = member.post(f"{_base(competition, fixture)}/confirm", {}, format="json")
+    assert member_blocked.status_code == 403
+    owner_too_soon = api.post(f"{_base(competition, fixture)}/confirm", {}, format="json")
+    assert owner_too_soon.status_code == 400
 
     ref = _ref_api(referee)
     too_soon = ref.post(f"{_base(competition, fixture)}/confirm", {}, format="json")

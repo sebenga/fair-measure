@@ -195,7 +195,7 @@ def candidates(competition) -> tuple[list[Candidate], dict]:
         .prefetch_related("sports", "teams")
     }
 
-    finished = [Fixture.Status.COMPLETED, Fixture.Status.FORFEIT]
+    finished = [Fixture.Status.COMPLETED, Fixture.Status.CONFIRMED, Fixture.Status.FORFEIT]
     records: dict[object, dict[str, int]] = {}
     for side in FixtureSide.objects.filter(
         fixture__competition=competition, fixture__status__in=finished

@@ -6,7 +6,7 @@ import { LANDING_STATE } from '../../core/auth.guard';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { extractErrorMessage } from '../../core/error-message';
-import { InboxTrayComponent } from '../../shared/inbox-tray.component';
+import { AppHeaderComponent } from '../../shared/app-header.component';
 
 /**
  * Same top navigation on the home page, offering pages, auth, and in-app tabs
@@ -16,7 +16,7 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
 @Component({
   selector: 'fm-marketing-nav',
   standalone: true,
-  imports: [RouterLink, IonIcon, IonSpinner, InboxTrayComponent],
+  imports: [RouterLink, IonIcon, IonSpinner, AppHeaderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -212,6 +212,9 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
     }
   `,
   template: `
+    @if (auth.isAuthenticated()) {
+      <fm-app-header />
+    } @else {
     <header class="nav">
       <button type="button" class="brand" (click)="closeMenu(); goLanding()">
         <span class="logo" aria-hidden="true"><span></span></span>
@@ -228,10 +231,7 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
       </nav>
       <div class="end">
         <div class="auth">
-          @if (auth.isAuthenticated()) {
-            <fm-inbox-tray />
-            <a class="primary" routerLink="/tabs/competitions">My leagues</a>
-          } @else {
+          @if (!auth.isAuthenticated()) {
             @if (showDemoCta()) {
               <button
                 type="button"
@@ -250,9 +250,6 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
             <a class="ghost" routerLink="/register">Sign up free</a>
           }
         </div>
-        @if (auth.isAuthenticated()) {
-          <fm-inbox-tray class="mobile-inbox" />
-        }
         <button
           type="button"
           class="menu-btn"
@@ -277,9 +274,7 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
         <a routerLink="/sponsors" (click)="closeMenu()">Sponsors</a>
         <a routerLink="/contact" (click)="closeMenu()">Contact</a>
         <div class="actions">
-          @if (auth.isAuthenticated()) {
-            <a class="primary" routerLink="/tabs/competitions" (click)="closeMenu()">My leagues</a>
-          } @else {
+          @if (!auth.isAuthenticated()) {
             @if (showDemoCta()) {
               <button
                 type="button"
@@ -300,6 +295,7 @@ import { InboxTrayComponent } from '../../shared/inbox-tray.component';
           }
         </div>
       </nav>
+    }
     }
   `,
 })

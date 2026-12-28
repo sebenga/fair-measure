@@ -272,6 +272,9 @@ def _normalize_deduction_points(attrs: dict, *, instance=None) -> dict:
     )
     if "is_deduction" in attrs:
         is_deduction = bool(attrs["is_deduction"])
+    elif instance is None and attrs.get("points") is not None:
+        # A negative value sent without the flag is a deduction.
+        is_deduction = Decimal(str(attrs["points"])) < 0
     attrs["is_deduction"] = bool(is_deduction)
     if "points" in attrs or is_deduction:
         raw = attrs.get("points")
@@ -354,7 +357,7 @@ class ScoringCategoryWriteSerializer(serializers.Serializer):
     affects_score = serializers.BooleanField(default=True)
     code = serializers.SlugField(max_length=60, required=False, allow_blank=True)
     measure_group = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
-    is_deduction = serializers.BooleanField(required=False, default=False)
+    is_deduction = serializers.BooleanField(required=False)
 
     def validate_max_points_per_award(self, value):
         from apps.competitions.scoring_limits import normalize_category_max_points
@@ -1575,6 +1578,8 @@ class CompetitionListSerializer(serializers.ModelSerializer):
 class CompetitionSponsorSerializer(serializers.ModelSerializer):
     contact = UserSummarySerializer(source="contact_user", read_only=True)
     contact_user_id = serializers.UUIDField(required=False, allow_null=True, write_only=True)
+    # CharField so bare domains reach validate_href before URL checks run.
+    href = serializers.CharField(required=False, allow_blank=True, max_length=200)
 
     class Meta:
         model = CompetitionSponsor
@@ -1595,6 +1600,25 @@ class CompetitionSponsorSerializer(serializers.ModelSerializer):
         if not name:
             raise serializers.ValidationError("Give the sponsor a name.")
         return name
+
+    def validate_href(self, value: str) -> str:
+        href = (value or "").strip()
+        if not href:
+            return ""
+        if "://" not in href:
+            href = f"https://{href}"
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from django.core.validators import URLValidator
+
+        try:
+            URLValidator()(href)
+            if len(href) > 200:
+                raise DjangoValidationError("Too long.")
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(
+                "Enter a website such as example.com or https://example.com."
+            ) from exc
+        return href
 
     def validate_contact_user_id(self, value):
         if value is None:
@@ -1997,12 +2021,13 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         preset_key = attrs.get("preset") or (
             (self.initial_data or {}).get("preset") if not self.instance else None
         )
-        if self.instance is None and preset_key == "kids" and "is_private" not in (self.initial_data or {}):
-            # Family boards default private; a public board is an explicit choice.
+        family_board = self._is_kids(attrs)
+        if family_board:
+            # Family boards are always private, whatever the request asks for.
             attrs["is_private"] = True
             attrs["show_on_landing"] = False
 
-        if payments_enabled():
+        if payments_enabled() and not family_board:
             was_private = bool(getattr(self.instance, "is_private", False)) if self.instance else False
             was_landing = (
                 bool(getattr(self.instance, "show_on_landing", False)) if self.instance else False
@@ -2254,6 +2279,19 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
                     merged["scoring_locked"] = True
                 validated_data["settings_json"] = merged
             else:
+                if current.get("preset") == "kids" or current.get("kids"):
+                    # A family board stays a family board, so it can never be published.
+                    stored_kids = dict(current.get("kids") or {})
+                    incoming_kids = incoming.get("kids")
+                    incoming["kids"] = {
+                        **stored_kids,
+                        **(incoming_kids if isinstance(incoming_kids, dict) else {}),
+                        "deductions_enabled": False,
+                        "sibling_compare": False,
+                        "show_on_discover": False,
+                    }
+                    if current.get("preset") == "kids":
+                        incoming["preset"] = "kids"
                 validated_data["settings_json"] = incoming
         cup_entries = self.context.get("cup_entries") if cups is not None else None
         if cups is None and isinstance(validated_data.get("settings_json"), dict):
@@ -2324,6 +2362,17 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
         else:
             PointsPolicy.objects.create(competition=competition)
 
+        if custom_categories is not None and preset_key == "kids":
+            from apps.kids.catalogue import DEFAULT_BAND, band_measures
+
+            default_names = {row["label"] for row in band_measures(DEFAULT_BAND)}
+            sent_names = {item.get("name") for item in custom_categories}
+            if sent_names == default_names or not custom_categories:
+                custom_categories = None
+            else:
+                custom_categories = [
+                    item for item in custom_categories if float(item.get("points") or 0) > 0
+                ]
         if custom_categories is not None and preset_key == "clean_and_proud":
             # Template categories stay on the challenge scoreboard. Setup/create
             # edits land on ScoringCategory rows (with measure groups), like KPI.
@@ -2349,6 +2398,7 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
                         affects_score=item.get("affects_score", True),
                         display_order=index,
                         measure_group=item.get("measure_group") or "",
+                        is_deduction=bool(item.get("is_deduction")),
                     )
                 )
             ScoringCategory.objects.bulk_create(rows)
@@ -2380,9 +2430,14 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
                         affects_score=affects,
                         display_order=index,
                         measure_group=item.get("measure_group") or "",
+                        is_deduction=bool(item.get("is_deduction")) and not (vote_count and affects),
                     )
                 )
             ScoringCategory.objects.bulk_create(rows)
+            if preset_key == "kids":
+                from apps.kids.services import seed_measure_meta
+
+                seed_measure_meta(competition)
 
         if scoring_basis and preset_key in (None, "custom"):
             settings = dict(competition.settings_json or {})

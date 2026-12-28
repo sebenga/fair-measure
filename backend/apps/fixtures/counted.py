@@ -26,6 +26,9 @@ def requires_match_card(competition: Competition) -> bool:
         return False
     if settings.get("require_match_card") is True:
         return True
+    # Result sheets are signed off by the official who finalises them.
+    if settings.get("result_type"):
+        return False
     preset = str(settings.get("preset") or "").lower()
     sport = str(getattr(competition, "sport", "") or settings.get("sport") or "").lower()
     family = str(settings.get("family") or "").lower()

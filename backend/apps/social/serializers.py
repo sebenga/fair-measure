@@ -272,6 +272,12 @@ class PostWriteSerializer(serializers.ModelSerializer):
         return attrs
 
     def validate_media_asset_ids(self, value: list) -> list:
+        competition = self.context.get("competition")
+        if value and competition is not None:
+            from apps.kids.services import is_kids_competition
+
+            if is_kids_competition(competition):
+                raise serializers.ValidationError("Family boards are text only.")
         return validate_attachments(
             value,
             user=self.context["request"].user,

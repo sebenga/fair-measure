@@ -393,12 +393,18 @@ def run_periodic() -> None:
 
     from apps.competitions.demo import purge_expired_demos
 
+    from apps.kids.school import send_school_report_prompts
+    from apps.kids.services import send_evening_digests
+    from apps.kids.witness import expire_witnesses
     from apps.notifications.channels import send_weekly_digests
 
     for label, task in (
         ("purge-demos", purge_expired_demos),
         ("saved-search-alerts", run_saved_search_alerts),
         ("weekly-message-digests", send_weekly_digests),
+        ("kids-evening-digests", send_evening_digests),
+        ("kids-witness-expiry", expire_witnesses),
+        ("kids-school-report-prompts", send_school_report_prompts),
     ):
         try:
             with transaction.atomic():

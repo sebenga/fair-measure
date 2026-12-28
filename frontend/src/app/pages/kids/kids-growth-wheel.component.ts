@@ -17,8 +17,8 @@ interface Arc {
 }
 
 /**
- * A child's growth wheel: how their own points split across chores, education, sport
- * and character. It shows balance within one child, so it never ranks siblings.
+ * A child's growth wheel: each area fills towards that child's own target for it,
+ * so it never ranks siblings.
  */
 @Component({
   selector: 'fm-kids-growth-wheel',
@@ -59,7 +59,7 @@ interface Arc {
               <ion-icon [name]="look(slice.key).icon" aria-hidden="true" />
             </span>
             <span class="name">{{ slice.label }}</span>
-            <strong>{{ slice.percent }}%</strong>
+            <strong [attr.title]="slice.target ? slice.points + ' of ' + slice.target : null">{{ slice.percent }}%</strong>
           </li>
         }
       </ul>
@@ -159,9 +159,8 @@ interface Arc {
       .name {
         flex: 1 1 auto;
         min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        line-height: 1.2;
+        overflow-wrap: anywhere;
       }
 
       .legend strong {
@@ -189,22 +188,23 @@ export class KidsGrowthWheelComponent {
 
   readonly total = computed(() => kidsPoints(this.sum()));
 
+  /** Each spoke owns an equal share of the ring and fills towards its own target. */
   readonly arcs = computed<Arc[]>(() => {
-    const sum = this.sum();
-    if (sum <= 0) return [];
-    const earning = this.slices().filter((slice) => Number(slice.points) > 0);
-    const gap = earning.length > 1 ? GAP : 0;
-    let start = 0;
-    return earning.map((slice) => {
-      const length = (Number(slice.points) / sum) * CIRCUMFERENCE;
-      const arc: Arc = {
-        key: slice.key,
-        color: kidsCategoryLook(slice.key).color,
-        dash: `${Math.max(length - gap, 0.5)} ${CIRCUMFERENCE}`,
-        offset: -start,
-      };
-      start += length;
-      return arc;
+    const slices = this.slices();
+    if (!slices.length) return [];
+    const share = CIRCUMFERENCE / slices.length;
+    return slices.flatMap((slice, index) => {
+      const percent = Math.min(Math.max(Number(slice.percent) || 0, 0), 100);
+      if (percent <= 0) return [];
+      const length = Math.max(((share - GAP) * percent) / 100, 1.5);
+      return [
+        {
+          key: slice.key,
+          color: kidsCategoryLook(slice.key).color,
+          dash: `${length} ${CIRCUMFERENCE}`,
+          offset: -(index * share),
+        },
+      ];
     });
   });
 

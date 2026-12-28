@@ -1011,3 +1011,7 @@ def reopen_results(challenge: Challenge, user) -> Challenge:
     Award.objects.filter(challenge=challenge).update(winner=None, winning_value=None)
     audit(challenge, user, "results.reopened", "Results reopened for changes")
     return challenge
+
+
+def is_cleanup_competition(competition) -> bool:
+    return (competition.settings_json or {}).get("preset") == "clean_and_proud"

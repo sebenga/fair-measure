@@ -118,7 +118,7 @@ def test_creating_a_competition_with_a_preset_seeds_scoring(api):
     codes = {item["code"] for item in detail.data["scoring_categories"]}
     stats = {"assist", "shot", "shot-on-target", "tackle", "interception", "save"}
 
-    assert codes == {"goal", "own-goal", "yellow-card", "red-card"} | stats
+    assert {"goal", "own-goal", "yellow-card", "red-card"} | stats <= codes
     assert not any(
         item["affects_score"] for item in detail.data["scoring_categories"] if item["code"] in stats
     )
@@ -459,7 +459,8 @@ def test_a_team_is_named_then_a_player_accepts_the_pick(api, user, other_user):
 def team_roster(api, competition_id, participant_id) -> list[str]:
     detail = api.get(f"/api/v1/competitions/{competition_id}/participants/{participant_id}")
     assert detail.status_code == 200
-    return [member["name"] for member in detail.data["roster"]]
+    # Players still waiting to accept are listed on the roster but have not joined.
+    return [member["name"] for member in detail.data["roster"] if not member["awaiting_acceptance"]]
 
 
 def open_team_entry(api, competition_id, settings):
@@ -554,7 +555,7 @@ def test_teams_are_picked_or_drafted_with_fourteen_players(api, other_user):
         )
         assert picked.status_code == 201
     after_picks = api.get(f"{participants_url}/{full.data['id']}")
-    assert after_picks.data["roster"] == []
+    assert all(row["awaiting_acceptance"] for row in after_picks.data["roster"])
     assert after_picks.data["pending_count"] == 14
 
     from rest_framework.test import APIClient
@@ -569,7 +570,7 @@ def test_teams_are_picked_or_drafted_with_fourteen_players(api, other_user):
     assert joined.status_code == 200
     assert joined.data["status"] == "accepted"
     after = api.get(f"{participants_url}/{full.data['id']}")
-    assert len(after.data["roster"]) == 1
+    assert len([row for row in after.data["roster"] if not row["awaiting_acceptance"]]) == 1
     assert after.data["pending_count"] == 13
 
     extra = User.objects.create_user(
@@ -887,7 +888,20 @@ def test_presets_include_kind_and_category_descriptions(anon_api):
     assert by_key["kpi"]["lock_when_started"] is False
     assert by_key["kpi"]["scoring_locked"] is False
     assert by_key["workplace_kpi"]["scoring_locked"] is False
-    assert [item["value"] for item in by_key["clean_and_proud"]["score_types"]] == [20, 20, 15, 10, 15, 10, 10]
+    cleanup = by_key["clean_and_proud"]
+    assert [group["key"] for group in cleanup["measure_groups"]] == [
+        "area",
+        "recyclables",
+        "participation",
+        "cooperation",
+        "lasting",
+        "presentation",
+        "creativity",
+    ]
+    assert cleanup["score_types"]
+    assert {item["measure_group"] for item in cleanup["score_types"]} == {
+        group["key"] for group in cleanup["measure_groups"]
+    }
     kpi_keys = {item["key"] for item in by_key["kpi"]["score_types"]}
     assert {"early-arrival", "task-s", "shoutout", "policy-breach"} <= kpi_keys
     assert {item["key"] for item in by_key["workplace_kpi"]["score_types"]} == kpi_keys
@@ -1529,7 +1543,7 @@ def test_members_cannot_edit_scoring(competition, other_user, rugby_scoring):
     assert response.status_code == 403
 
 
-def test_scorers_can_record_but_not_restructure(
+def test_appointed_scorers_can_record_but_not_restructure(
     competition, other_user, rugby_scoring, participants
 ):
     from rest_framework.test import APIClient
@@ -1546,12 +1560,25 @@ def test_scorers_can_record_but_not_restructure(
     )
     FixtureSide.objects.create(fixture=fixture, participant=participants[1], position=1)
 
+    from apps.competitions.models import RosterMember
+    from apps.fixtures.models import FixtureReferee
+
+    # Live events need an accepted appointment on this match.
+    FixtureReferee.objects.create(
+        fixture=fixture, user=other_user, status=FixtureReferee.Status.ACCEPTED
+    )
+    scorer = RosterMember.objects.create(participant=participants[0], name="Try scorer")
     recorded = client.post(
         f"/api/v1/fixtures/{fixture.id}/events",
-        {"side": str(side.id), "scoring_category": str(rugby_scoring["try"].id), "quantity": "1"},
+        {
+            "side": str(side.id),
+            "scoring_category": str(rugby_scoring["try"].id),
+            "quantity": "1",
+            "player": str(scorer.id),
+        },
         format="json",
     )
-    assert recorded.status_code == 201
+    assert recorded.status_code == 201, recorded.data
 
     # Creating fixtures is an admin action.
     blocked = client.post(

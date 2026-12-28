@@ -58,7 +58,7 @@ def league_record(profile: PlayerProfile, viewer) -> list[dict]:
         .select_related("participant__competition")
         .order_by("-participant__competition__created_at")
     )
-    finished = [Fixture.Status.COMPLETED, Fixture.Status.FORFEIT]
+    finished = [Fixture.Status.COMPLETED, Fixture.Status.CONFIRMED, Fixture.Status.FORFEIT]
     rows: list[dict] = []
     seen: set = set()
     for entry in entries:

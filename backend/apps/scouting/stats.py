@@ -29,7 +29,7 @@ LOWER_RESULT_TYPES = {
     "penalty_total_lowest",
     "faults_then_time",
 }
-COUNTED = ("completed", "forfeit")
+COUNTED = ("completed", "confirmed", "forfeit")
 
 
 def _number(value) -> float | None:

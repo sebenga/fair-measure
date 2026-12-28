@@ -40,7 +40,12 @@ from .models import (
 
 TAG = ["Match raters"]
 MIN_RATERS = 2
-RATEABLE = {Fixture.Status.LIVE, Fixture.Status.COMPLETED, Fixture.Status.FORFEIT}
+RATEABLE = {
+    Fixture.Status.LIVE,
+    Fixture.Status.COMPLETED,
+    Fixture.Status.CONFIRMED,
+    Fixture.Status.FORFEIT,
+}
 
 
 def player_stat_codes(competition) -> set[str]:
@@ -181,6 +186,7 @@ def _stat_lines(fixture: Fixture) -> dict[object, list[dict]]:
     """Each player's match sheet: minutes plus every scoring and player-stat category."""
 
     categories = list(fixture.competition.scoring_categories.order_by("name"))
+    recordable = player_stat_codes(fixture.competition)
     counts: dict[object, dict] = {}
     events = ScoreEvent.objects.filter(fixture=fixture, player__isnull=False).select_related(
         "scoring_category"
@@ -204,14 +210,14 @@ def _stat_lines(fixture: Fixture) -> dict[object, list[dict]]:
         stats = [_stat_item("minutes", "Minutes", minutes.get(player_id, 0), "minutes")]
         got = counts.get(player_id, {})
         for category in categories:
-            stats.append(
-                _stat_item(
-                    category.code,
-                    category.name,
-                    got.get(category.id, Decimal("0")),
-                    _kind(category),
-                )
+            item = _stat_item(
+                category.code,
+                category.name,
+                got.get(category.id, Decimal("0")),
+                _kind(category),
             )
+            item["editable"] = category.code in recordable
+            stats.append(item)
         result[player_id] = stats
     return result
 

@@ -154,7 +154,7 @@ ion-header.comp-sticky-header {
 }
 
 @media (min-width: 900px) {
-  :is(fm-competition-detail, fm-competition-setup, fm-competition-score, fm-team-profile, fm-player-profile, fm-fixture-detail, fm-league-squad.competition-layout).ion-page {
+  :is(fm-competition-detail, fm-competition-setup, fm-competition-score, fm-team-profile, fm-player-profile, fm-fixture-detail, fm-league-squad.competition-layout, fm-kids-shell.family-layout).ion-page {
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -189,8 +189,13 @@ ion-header.comp-sticky-header {
       min-height: 0;
     }
 
-    > :not(ion-header):not(ion-content):not(ion-footer) {
+    > :not(ion-header):not(ion-content):not(ion-footer):not(.family-side-nav):not(.overlay):not(fm-kids-pin-pad) {
       grid-area: main;
+    }
+
+    > .overlay,
+    > fm-kids-pin-pad {
+      grid-area: 1 / 1 / -1 / -1;
     }
 
     > ion-footer {

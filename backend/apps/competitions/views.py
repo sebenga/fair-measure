@@ -94,6 +94,10 @@ def released_competitions() -> Q:
     from apps.releases.services import hidden_sports
 
     released = Q(is_private=False, platform_hidden=False)
+    family_boards = Competition.objects.filter(
+        Q(settings_json__preset="kids") | Q(settings_json__has_key="kids") | Q(sport__iexact="kids")
+    ).values("pk")
+    released &= ~Q(pk__in=family_boards)
     hidden = hidden_sports()
     if hidden:
         # A subquery on the primary key: negating the JSON lookup directly
@@ -217,13 +221,7 @@ class CompetitionViewSet(viewsets.ModelViewSet):
                 queryset = queryset.filter(member_of(self.request.user))
         if self.action == "list":
             # Discover cards deep-link into live games; prefetch once per page.
-            queryset = queryset.annotate(
-                live_count=Count(
-                    "fixtures",
-                    filter=Q(fixtures__status=Fixture.Status.LIVE),
-                    distinct=True,
-                )
-            ).prefetch_related(
+            queryset = queryset.prefetch_related(
                 Prefetch(
                     "fixtures",
                     queryset=Fixture.objects.filter(status=Fixture.Status.LIVE)
@@ -860,13 +858,25 @@ class ScoringCategoryViewSet(CompetitionScopedViewSet):
         if scoring_is_locked(self.get_competition()):
             raise PermissionDenied(SCORING_LOCKED_MESSAGE)
 
+    def _assert_kids_points(self, serializer) -> None:
+        from apps.kids.services import is_kids_competition
+
+        if not is_kids_competition(self.get_competition()):
+            return
+        data = serializer.validated_data
+        points = data.get("points")
+        if data.get("is_deduction") or (points is not None and points < 0):
+            raise ValidationError({"points": "Family measures only add points."})
+
     def perform_create(self, serializer) -> None:
         self._assert_scoring_editable()
+        self._assert_kids_points(serializer)
         super().perform_create(serializer)
         self._sync_kids_measure_meta(serializer.instance)
 
     def perform_update(self, serializer) -> None:
         self._assert_scoring_editable()
+        self._assert_kids_points(serializer)
         super().perform_update(serializer)
         self._sync_kids_measure_meta(serializer.instance)
 
@@ -880,9 +890,12 @@ class ScoringCategoryViewSet(CompetitionScopedViewSet):
 
         group = (category.measure_group or "").strip()
         meta = ensure_measure_meta(category, measure_category=group)
-        if meta.measure_category != group:
-            meta.measure_category = group
-            meta.save(update_fields=["measure_category", "updated_at"])
+        meta.measure_category = group
+        meta.parent_edited = True
+        meta.save(update_fields=["measure_category", "parent_edited", "updated_at"])
+        from apps.kids.services import refresh_goals
+
+        refresh_goals(competition)
 
     def perform_destroy(self, instance: ScoringCategory) -> None:
         self._assert_can_write()

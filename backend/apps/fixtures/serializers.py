@@ -18,6 +18,18 @@ def _award_points(category: ScoringCategory, quantity: Decimal) -> Decimal:
     return quantity * category.points
 
 
+def _require_counts_toward_table(category: ScoringCategory) -> None:
+    if not category.affects_score:
+        raise serializers.ValidationError(
+            {
+                "scoring_category": (
+                    f"“{category.name}” does not count toward the table. "
+                    "Turn on “Counts toward the table” in Setup, or pick another criterion."
+                )
+            }
+        )
+
+
 def _enforce_max_points_per_award(competition, category: ScoringCategory, quantity: Decimal) -> None:
     ceiling = max_points_per_award(competition, category)
     if ceiling is None:
@@ -731,6 +743,7 @@ class ScoreAssistSerializer(serializers.Serializer):
                 raise serializers.ValidationError("That scoring criterion belongs to another competition.")
             if attrs["quantity"] == 0:
                 raise serializers.ValidationError({"quantity": "Enter what was achieved."})
+            _require_counts_toward_table(category)
             _enforce_max_points_per_award(competition, category, attrs["quantity"])
         elif kind == "criterion_round":
             settings = competition.settings_json or {}
@@ -755,6 +768,7 @@ class ScoreAssistSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     "That scoring criterion belongs to another competition."
                 )
+            _require_counts_toward_table(category)
             if not attrs.get("note", "").strip():
                 raise serializers.ValidationError(
                     {"note": "Describe how these points were accumulated."}

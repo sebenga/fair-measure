@@ -38,6 +38,7 @@ from .models import (
     Substitution,
     SubstitutionRequest,
 )
+from .sheet_layouts import NUMBER_LAYOUTS, discipline_style, layout_defaults
 
 TAG = ["Match day"]
 FREE_FORM = {
@@ -60,7 +61,6 @@ BEFORE_KICKOFF = {Fixture.Status.SCHEDULED, Fixture.Status.POSTPONED}
 def team_sheet_config(competition) -> dict | None:
     """Team-sheet rules for every team competition. None only when entrants are not teams."""
 
-    from apps.competitions.catalog import RUGBY_13_SHEET, RUGBY_15_SHEET
     from apps.competitions.presets import PRESETS
 
     settings = competition.settings_json or {}
@@ -73,12 +73,7 @@ def team_sheet_config(competition) -> dict | None:
         raw = {}
     config = {**FREE_FORM, **raw}
     if not config.get("number_layout"):
-        family = str(settings.get("family") or "")
-        preset = str(settings.get("preset") or "")
-        if family == "rugby_union" or preset == "rugby_union":
-            config = {**config, **RUGBY_15_SHEET}
-        elif family == "rugby_league" or preset == "rugby_league":
-            config = {**config, **RUGBY_13_SHEET}
+        config = {**config, **layout_defaults(settings)}
     return config
 
 
@@ -88,8 +83,7 @@ DEFAULT_SHEET_MINIMUM = 11
 def team_sheet_minimum(config: dict) -> int:
     """How many named players a side must list before the game can start.
 
-    Rugby uses ``min_squad`` (for example 17). Association football uses the
-    starter count when no squad minimum is set.
+    Uses ``min_squad`` (for example 17) when set, otherwise the starter count.
     """
 
     for key in ("min_squad", "starters"):
@@ -189,46 +183,9 @@ def formation_slots(formation: str, config: dict) -> list[dict]:
 
 
 def number_layout_slots(config: dict) -> list[dict]:
-    """Fixed rugby shirt positions: numbers on the pitch, not a soccer formation."""
+    """Fixed shirt positions: numbers on the pitch instead of a formation."""
 
-    layout = str(config.get("number_layout") or "")
-    # (jersey, row, column, columns_in_row) — higher rows render toward the far try-line.
-    if layout == "rugby_15":
-        places = [
-            (15, 5, 0, 1),
-            (14, 4, 0, 4),
-            (13, 4, 1, 4),
-            (12, 4, 2, 4),
-            (11, 4, 3, 4),
-            (10, 3, 0, 2),
-            (9, 3, 1, 2),
-            (8, 2, 0, 3),
-            (7, 2, 1, 3),
-            (6, 2, 2, 3),
-            (5, 1, 0, 2),
-            (4, 1, 1, 2),
-            (1, 0, 0, 3),
-            (2, 0, 1, 3),
-            (3, 0, 2, 3),
-        ]
-    elif layout == "rugby_13":
-        places = [
-            (1, 5, 0, 1),
-            (5, 4, 0, 4),
-            (4, 4, 1, 4),
-            (3, 4, 2, 4),
-            (2, 4, 3, 4),
-            (6, 3, 0, 2),
-            (7, 3, 1, 2),
-            (13, 2, 0, 3),
-            (12, 2, 1, 3),
-            (11, 2, 2, 3),
-            (10, 1, 0, 2),
-            (8, 1, 1, 2),
-            (9, 0, 0, 1),
-        ]
-    else:
-        return []
+    places = NUMBER_LAYOUTS.get(str(config.get("number_layout") or ""), [])
     return [
         {
             "index": index,
@@ -243,7 +200,7 @@ def number_layout_slots(config: dict) -> list[dict]:
 
 
 def _display_slots(formation: str, starter_count: int, config: dict) -> list[dict]:
-    """Slots for the pitch graphic. Rugby uses fixed shirt numbers; soccer uses formations."""
+    """Slots for the pitch graphic: fixed shirt numbers when set, otherwise a formation."""
 
     numbered = number_layout_slots(config)
     if numbered:
@@ -565,8 +522,6 @@ def match_day(fixture: Fixture, user, *, as_of_minute: int | None = None) -> dic
     config = team_sheet_config(fixture.competition)
     if config is None:
         return {"enabled": False}
-    from .cards import is_rugby_competition
-
     subs = _subs(fixture)
     sides = list(
         fixture.sides.select_related("participant", "lineup", "lineup__captain").order_by(
@@ -611,7 +566,7 @@ def match_day(fixture: Fixture, user, *, as_of_minute: int | None = None) -> dic
         },
         "formations": formation_rows,
         "status": fixture.status,
-        "discipline_style": "rugby" if is_rugby_competition(fixture.competition) else "association",
+        "discipline_style": discipline_style(fixture.competition),
         "sides": side_rows,
         "substitutions": [_sub_row(sub) for sub in subs],
         "substitution_requests": _request_rows(

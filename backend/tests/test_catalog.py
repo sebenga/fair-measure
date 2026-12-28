@@ -844,7 +844,7 @@ def test_yahtzee_upper_bonus(api):
     assert _order(competition)[0] == "Ada"
 
 
-def test_kpi_locks_after_start_and_uses_recent_activity(api):
+def test_kpi_stays_editable_after_start_and_uses_recent_activity(api):
     created = api.post(
         "/api/v1/competitions",
         {
@@ -880,12 +880,12 @@ def test_kpi_locks_after_start_and_uses_recent_activity(api):
         format="json",
     )
     assert started.status_code == 200
-    locked = api.patch(
+    later = api.patch(
         f"/api/v1/competitions/{competition.id}/scoring-categories/{by_code['sale-closed']['id']}",
         {"points": "4"},
         format="json",
     )
-    assert locked.status_code == 403
+    assert later.status_code == 200
 
 
 def test_soccer_variants_set_how_many_start_and_the_minimum_squad(api):
@@ -1050,6 +1050,8 @@ def test_locked_preset_refuses_scoring_edits(api, key):
     created = api.post("/api/v1/competitions", {"name": key, "preset": key}, format="json")
     assert created.status_code == 201, created.data
     competition_id = created.data["id"]
+    if CATALOG[key].get("lock_when_started"):
+        Competition.objects.filter(pk=competition_id).update(status="active")
     edited = api.patch(
         f"/api/v1/competitions/{competition_id}/points-policy",
         {"win_points": "9"},

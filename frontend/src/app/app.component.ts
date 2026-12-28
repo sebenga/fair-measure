@@ -137,13 +137,15 @@ import { RealtimeService } from './core/realtime.service';
         <button type="button" (click)="reload()">Reload</button>
       </div>
       <div class="app-chrome">
-        <div class="app-nav">
-          <fm-marketing-nav [homeMode]="homeMode()" [showDemoCta]="showDemoCta()" />
-        </div>
+        @if (!childDevice()) {
+          <div class="app-nav">
+            <fm-marketing-nav [homeMode]="homeMode()" [showDemoCta]="showDemoCta()" />
+          </div>
+        }
         <div class="app-main">
           <ion-router-outlet />
         </div>
-        @if (auth.isAuthenticated()) {
+        @if (auth.isAuthenticated() && !childDevice()) {
           <fm-bottom-nav [global]="true" />
         }
       </div>
@@ -221,6 +223,10 @@ export class AppComponent {
   /** Eagerly track prior routes so back returns to the exact previous screen. */
   private readonly backNav = inject(BackNavigationService);
   private readonly currentUrl = signal(this.router.url);
+
+  readonly childDevice = computed(() =>
+    /^(\/family\/[^/]+\/child|\/witness(\/|$))/.test(this.currentUrl().split('?')[0]),
+  );
 
   readonly homeMode = computed(() => {
     const path = this.currentUrl().split('?')[0].split('#')[0];

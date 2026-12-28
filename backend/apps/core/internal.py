@@ -132,4 +132,13 @@ def recompute_player_stats(request: Request) -> Response:
 def run_saved_search_alerts(request: Request) -> Response:
     """The scheduled job: tell scouts about players newly matching their saved searches."""
 
-    return Response(jobs.run_saved_search_alerts())
+    from apps.kids.services import send_evening_digests
+
+    result = jobs.run_saved_search_alerts()
+    result["kids_digests"] = send_evening_digests()
+    from apps.kids.school import send_school_report_prompts
+    from apps.kids.witness import expire_witnesses
+
+    result["kids_witnesses_expired"] = expire_witnesses()
+    result["kids_school_prompts"] = send_school_report_prompts()
+    return Response(result)

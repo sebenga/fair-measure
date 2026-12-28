@@ -503,7 +503,9 @@ def _award_table_bonuses(row: Row, side, sides, fixture, settings: dict, policy:
 
 
 def _is_cleanup(competition: Competition) -> bool:
-    return (competition.settings_json or {}).get("preset") == "clean_and_proud"
+    from apps.cleanup.services import is_cleanup_competition
+
+    return is_cleanup_competition(competition)
 
 
 def cleanup_breakdown(competition: Competition) -> dict[str, list[dict]]:

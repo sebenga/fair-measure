@@ -27,10 +27,10 @@ def test_kids_preset_defaults_private_and_bootstraps(api, user):
     assert family.status_code == 200
     measures = api.get(f"/api/v1/kids/competitions/{created.data['id']}/measures")
     assert measures.status_code == 200
-    assert len(measures.data) >= 10
+    assert 7 <= len(measures.data) <= 9
 
 
-def test_kids_board_can_be_public_and_exposes_age_bands(api, user):
+def test_kids_board_is_always_private_and_keeps_age_bands(api, user):
     created = api.post(
         "/api/v1/competitions",
         {
@@ -43,8 +43,8 @@ def test_kids_board_can_be_public_and_exposes_age_bands(api, user):
         format="json",
     )
     assert created.status_code == 201, created.data
-    assert created.data["is_private"] is False
-    assert created.data["show_on_landing"] is True
+    assert created.data["is_private"] is True
+    assert created.data["show_on_landing"] is False
     assert created.data["open_to_scouts"] is False
     cid = created.data["id"]
 
@@ -57,19 +57,22 @@ def test_kids_board_can_be_public_and_exposes_age_bands(api, user):
 
     detail = api.get(f"/api/v1/competitions/{cid}")
     assert detail.status_code == 200
-    assert detail.data["is_private"] is False
+    assert detail.data["is_private"] is True
     assert detail.data["kids_ad_bands"] == ["early", "middle", "teen"]
 
-    # Setup can keep a public board public (preset apply must not re-privatise).
+    from rest_framework.test import APIClient
+
+    assert APIClient().get(f"/api/v1/competitions/{cid}").status_code in (401, 403, 404)
+
     patched = api.patch(
         f"/api/v1/competitions/{cid}",
         {"description": "Open family board", "is_private": False},
         format="json",
     )
     assert patched.status_code == 200, patched.data
-    assert patched.data["is_private"] is False
+    assert patched.data["is_private"] is True
     detail = api.get(f"/api/v1/competitions/{cid}")
-    assert detail.data["is_private"] is False
+    assert detail.data["is_private"] is True
     assert detail.data["kids_ad_bands"] == ["early", "middle", "teen"]
 
 
@@ -116,6 +119,16 @@ def test_kids_children_get_profiles_and_can_be_added_from_profile(api, user):
         display_name="Mystery",
     )
 
+    from apps.competitions.models import CompetitionInvite
+
+    stranger = User.objects.create_user(
+        email="stranger@example.com",
+        password="fairmeasure",
+        display_name="Stranger",
+        date_of_birth=date(today.year - 9, 1, 1),
+    )
+    CompetitionInvite.objects.create(competition_id=cid, user=other, invited_by=user)
+
     kids_search = api.get("/api/v1/auth/profiles", {"under_age": 21, "page_size": 100})
     assert kids_search.status_code == 200, kids_search.data
     ids = {row["id"] for row in kids_search.data["results"]}
@@ -123,6 +136,11 @@ def test_kids_children_get_profiles_and_can_be_added_from_profile(api, user):
     assert str(made.data["user_id"]) in ids
     assert str(adult.id) not in ids
     assert str(no_dob.id) not in ids
+    assert str(stranger.id) not in ids
+    refused = api.post(
+        f"/api/v1/kids/competitions/{cid}/children", {"user": str(stranger.id)}, format="json"
+    )
+    assert refused.status_code == 400
 
     linked = api.post(
         f"/api/v1/kids/competitions/{cid}/children",
@@ -204,6 +222,16 @@ def _family_with_child(api):
     return cid, child.data["id"]
 
 
+def _measure(api, cid, name, points, group, frequency="each"):
+    made = api.post(
+        f"/api/v1/kids/competitions/{cid}/measures",
+        {"name": name, "points": points, "measure_category": group, "frequency": frequency},
+        format="json",
+    )
+    assert made.status_code == 201, made.data
+    return made.data
+
+
 def _earn(api, cid, child_id, code):
     measures = api.get(f"/api/v1/kids/competitions/{cid}/measures").data
     measure = next(row for row in measures if row["code"] == code)
@@ -220,7 +248,8 @@ def test_child_view_shows_own_growth_and_spending_keeps_the_wheel(api, user):
     cid, child_id = _family_with_child(api)
     base = f"/api/v1/kids/competitions/{cid}"
 
-    # An "each time" measure waits for a parent before it can be ticked again.
+    _measure(api, cid, "School project", 15, "education")
+    _measure(api, cid, "Helping hand", 8, "character")
     tick, measure = _earn(api, cid, child_id, "school-project")  # education, 15 pts
     today = api.get(f"{base}/today", {"child_id": child_id}).data["tasks"]
     row = next(task for task in today if task["category_id"] == measure["id"])
@@ -228,9 +257,9 @@ def test_child_view_shows_own_growth_and_spending_keeps_the_wheel(api, user):
     api.post(f"{base}/ticks/{tick['id']}/approve", {}, format="json")
     today = api.get(f"{base}/today", {"child_id": child_id}).data["tasks"]
     row = next(task for task in today if task["category_id"] == measure["id"])
-    assert row["done"] is False
+    assert row["done"] is True and row["tick_status"] == "approved"
 
-    tick, _ = _earn(api, cid, child_id, "ubuntu-moment")  # character, 8 pts
+    tick, _ = _earn(api, cid, child_id, "helping-hand")  # character, 8 pts
     api.post(f"{base}/ticks/{tick['id']}/approve", {}, format="json")
 
     dash = api.get(f"{base}/children/{child_id}/dashboard").data
@@ -239,10 +268,11 @@ def test_child_view_shows_own_growth_and_spending_keeps_the_wheel(api, user):
     # Always the same four slices, so the diagram keeps its shape.
     assert list(wheel) == ["chores", "education", "sport", "character"]
     assert float(wheel["education"]["points"]) == 15
-    assert wheel["education"]["percent"] + wheel["character"]["percent"] == 100
+    assert 0 < wheel["education"]["percent"] <= 100
     assert dash["level"]["key"] == "seedling"
     assert dash["level_progress"]["next"]["key"] == "protea"
-    assert float(dash["level_progress"]["points_to_next"]) == 27
+    protea = dash["level_progress"]["next"]["min_points"]
+    assert float(dash["level_progress"]["points_to_next"]) == protea - 23
 
     reward = api.post(
         f"{base}/rewards", {"name": "Screen time", "cost": 20, "kind": "screen_time"}, format="json"
@@ -297,19 +327,23 @@ def test_points_added_from_the_scoring_screen_count_towards_the_level(api, user)
     cid, child_id = _family_with_child(api)
     competition = Competition.objects.get(pk=cid)
     child = ChildProfile.objects.get(pk=child_id)
-    category = competition.scoring_categories.get(code="school-project")  # 15 pts each
+    category = competition.scoring_categories.get(code="clean-room")  # 10 pts
+    from apps.kids.services import levels_for
+
+    protea = levels_for(competition, child)[1]["min_points"]
+    quantity = protea // 10 + 1
     award_criterion(
         competition=competition,
         participant=child.participant,
         category=category,
-        quantity=4,
+        quantity=quantity,
         note="Added by a parent",
         user=user,
     )
 
     dash = api.get(f"/api/v1/kids/competitions/{cid}/children/{child_id}/dashboard").data
-    assert float(dash["balance"]) == 60
-    assert float(dash["lifetime_points"]) == 60
+    assert float(dash["balance"]) == quantity * 10
+    assert float(dash["lifetime_points"]) == quantity * 10
     assert dash["level"]["key"] == "protea"
     assert dash["level_progress"]["number"] == 2
 

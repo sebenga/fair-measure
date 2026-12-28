@@ -164,21 +164,28 @@ def test_the_whole_scouting_journey_and_its_privacy(settings):
     goal = league.scoring_categories.get(code="goal")
     for days in (14, 7):
         fixture = Fixture.objects.create(
-            competition=league, status=Fixture.Status.LIVE, scheduled_at=timezone.now() - timedelta(days=days)
+            competition=league,
+            status=Fixture.Status.LIVE,
+            phase="second_half",
+            duration_minutes=90,
+            scheduled_at=timezone.now() - timedelta(days=days),
         )
         home = FixtureSide.objects.create(fixture=fixture, participant=hawks, position=0, is_home=True)
         FixtureSide.objects.create(fixture=fixture, participant=owls, position=1)
-        FixtureReferee.objects.create(fixture=fixture, user=referee)
+        FixtureReferee.objects.create(
+            fixture=fixture, user=referee, status=FixtureReferee.Status.ACCEPTED
+        )
         tagged = _client(referee).post(
             f"/api/v1/fixtures/{fixture.id}/events",
             {"side": str(home.id), "scoring_category": str(goal.id), "quantity": "1", "player": str(member.id), "minutes": 90},
             format="json",
         )
         assert tagged.status_code == 201, tagged.data
-        done = _client(owner).post(
-            f"/api/v1/competitions/{league.id}/fixtures/{fixture.id}/set-status", {"status": "completed"}, format="json"
-        )
+        base = f"/api/v1/competitions/{league.id}/fixtures/{fixture.id}"
+        done = _client(referee).post(f"{base}/phase", {"action": "end_game"}, format="json")
         assert done.status_code == 200, done.data
+        signed = _client(referee).post(f"{base}/confirm", {}, format="json")
+        assert signed.status_code == 200, signed.data
     # The stats job (the worker calls this endpoint after results change).
     settings.INTERNAL_API_TOKEN = "journey-token"
     job = APIClient().post(

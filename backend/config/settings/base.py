@@ -93,6 +93,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.core.security.SecurityHeadersMiddleware",
     "apps.core.spa.SpaFallbackMiddleware",
+    "apps.kids.witness_auth.WitnessScopeMiddleware",
     "apps.core.jobs.PeriodicJobsMiddleware",
     "apps.releases.middleware.FeatureReleaseMiddleware",
 ]
@@ -277,7 +278,7 @@ CORS_ALLOWED_ORIGINS = env_list(
 CORS_ALLOW_CREDENTIALS = True
 # The Kids child view sends its PIN session in this header; without it a browser on
 # another origin (the dev server, a native shell) is refused at the preflight.
-CORS_ALLOW_HEADERS = (*default_headers, "x-child-token")
+CORS_ALLOW_HEADERS = (*default_headers, "x-child-token", "x-child-device", "x-witness-token")
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 
 # --- Object storage ---------------------------------------------------------

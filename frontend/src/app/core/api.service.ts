@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { childHeaders, kidsDeviceId } from './kids-session';
 import { Injectable, inject } from '@angular/core';
 import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
 
@@ -1280,10 +1281,10 @@ export class ApiService {
     );
   }
 
-  kidsBootstrap(competitionId: string) {
-    return this.http.post<{ ok: boolean }>(
+  kidsBootstrap(competitionId: string, band?: string) {
+    return this.http.post<{ ok: boolean; band?: string }>(
       `${this.base}/kids/competitions/${competitionId}/bootstrap`,
-      {},
+      band ? { band } : {},
     );
   }
 
@@ -1301,7 +1302,9 @@ export class ApiService {
       age?: number | null;
       grade?: string;
       pin?: string;
-      weekly_goal?: Record<string, unknown>;
+      pin_kind?: string;
+      weekly_goal?: Record<string, unknown> | number | null;
+      school_track?: boolean;
     },
   ) {
     return this.http.post<import('./kids.models').KidsChild>(
@@ -1317,7 +1320,9 @@ export class ApiService {
       name: string;
       age: number | null;
       grade: string;
-      weekly_goal: Record<string, unknown>;
+      weekly_goal: Record<string, unknown> | number | null;
+      device_lock: boolean;
+      language: string;
     }>,
   ) {
     return this.http.patch<import('./kids.models').KidsChild>(
@@ -1330,19 +1335,25 @@ export class ApiService {
     return this.http.delete(`${this.base}/kids/competitions/${competitionId}/children/${childId}`);
   }
 
-  kidsSetPin(competitionId: string, childId: string, pin: string) {
-    return this.http.post<{ ok: boolean; has_pin: boolean }>(
+  kidsSetPin(competitionId: string, childId: string, pin: string, pinKind = 'digits') {
+    return this.http.post<{ ok: boolean; has_pin: boolean; pin_kind?: string }>(
       `${this.base}/kids/competitions/${competitionId}/children/${childId}/pin`,
-      { pin },
+      { pin, pin_kind: pinKind },
     );
   }
 
-  kidsUnlock(competitionId: string, childId: string, pin: string) {
+  kidsUnlock(competitionId: string, childId: string, pin: string, deviceLock?: boolean) {
     return this.http.post<{
       child_token: string;
+      expires_in?: number;
+      device_lock?: boolean;
       child: import('./kids.models').KidsChild;
       dashboard: import('./kids.models').KidsDashboard;
-    }>(`${this.base}/kids/competitions/${competitionId}/children/${childId}/unlock`, { pin });
+    }>(`${this.base}/kids/competitions/${competitionId}/children/${childId}/unlock`, {
+      pin,
+      device_id: kidsDeviceId(),
+      ...(deviceLock === undefined ? {} : { device_lock: deviceLock }),
+    });
   }
 
   kidsMeasures(competitionId: string, archived = false) {
@@ -1360,6 +1371,15 @@ export class ApiService {
       measure_category?: string;
       frequency?: string;
       description?: string;
+      max_per_day?: number;
+      cooldown_minutes?: number;
+      effort_tier?: string;
+      definition?: string;
+      evidence?: string;
+      child_label?: string;
+      child_ids?: string[] | null;
+      track?: 'home' | 'school';
+      school_spoke?: string;
     },
   ) {
     return this.http.post<import('./kids.models').KidsMeasure>(
@@ -1379,10 +1399,10 @@ export class ApiService {
     );
   }
 
-  kidsCopyMeasure(competitionId: string, measureId: string) {
+  kidsCopyMeasure(competitionId: string, measureId: string, childIds?: string[]) {
     return this.http.post<import('./kids.models').KidsMeasure>(
       `${this.base}/kids/competitions/${competitionId}/measures/${measureId}/copy`,
-      {},
+      childIds ? { child_ids: childIds } : {},
     );
   }
 
@@ -1393,15 +1413,37 @@ export class ApiService {
     );
   }
 
+  kidsDuplicateMeasures(competitionId: string, fromId: string, toId: string) {
+    return this.http.post<{ copied: number }>(
+      `${this.base}/kids/competitions/${competitionId}/children/${fromId}/duplicate-measures`,
+      { to_child_id: toId },
+    );
+  }
+
+  kidsCatalogue(competitionId: string) {
+    return this.http.get<import('./kids.models').KidsCatalogue>(
+      `${this.base}/kids/competitions/${competitionId}/catalogue`,
+    );
+  }
+
+  kidsAddFromCatalogue(
+    competitionId: string,
+    body: { template?: string; band?: string; keys?: string[]; child_ids?: string[] | null },
+  ) {
+    return this.http.post<import('./kids.models').KidsMeasure[]>(
+      `${this.base}/kids/competitions/${competitionId}/catalogue`,
+      body,
+    );
+  }
+
   kidsToday(competitionId: string, opts: { childId?: string; childToken?: string }) {
-    const headers: Record<string, string> = {};
-    if (opts.childToken) headers['X-Child-Token'] = opts.childToken;
     return this.http.get<{
       child: import('./kids.models').KidsChild;
       tasks: import('./kids.models').KidsTask[];
+      device_lock?: boolean;
     }>(`${this.base}/kids/competitions/${competitionId}/today`, {
       params: toParams({ child_id: opts.childId }),
-      headers,
+      headers: childHeaders(opts.childToken),
     });
   }
 
@@ -1412,14 +1454,35 @@ export class ApiService {
       note?: string;
       child_token?: string;
       child_id?: string;
+      subject?: string;
+      client_ref?: string;
+      witnessed?: boolean;
     },
   ) {
-    const headers: Record<string, string> = {};
-    if (body.child_token) headers['X-Child-Token'] = body.child_token;
     return this.http.post<import('./kids.models').KidsTick>(
       `${this.base}/kids/competitions/${competitionId}/ticks`,
       body,
-      { headers },
+      { headers: childHeaders(body.child_token) },
+    );
+  }
+
+  kidsHistory(competitionId: string, childId: string, childToken?: string | null) {
+    return this.http.get<import('./kids.models').KidsTick[]>(
+      `${this.base}/kids/competitions/${competitionId}/children/${childId}/history`,
+      { headers: childHeaders(childToken) },
+    );
+  }
+
+  kidsSession(
+    competitionId: string,
+    childId: string,
+    body: { celebration_seen?: boolean; language?: string; push_token?: string },
+    childToken?: string | null,
+  ) {
+    return this.http.post<{ ok: boolean; language: string }>(
+      `${this.base}/kids/competitions/${competitionId}/children/${childId}/session`,
+      body,
+      { headers: childHeaders(childToken) },
     );
   }
 
@@ -1427,7 +1490,15 @@ export class ApiService {
     return this.http.get<{
       ticks: import('./kids.models').KidsTick[];
       redemptions: import('./kids.models').KidsRedemption[];
+      recent?: import('./kids.models').KidsTick[];
     }>(`${this.base}/kids/competitions/${competitionId}/approvals`);
+  }
+
+  kidsApproveAll(competitionId: string) {
+    return this.http.post<{ approved: number; awarded: string; failed: string[] }>(
+      `${this.base}/kids/competitions/${competitionId}/approvals/approve-all`,
+      {},
+    );
   }
 
   kidsApproveTick(competitionId: string, tickId: string) {
@@ -1438,17 +1509,24 @@ export class ApiService {
     }>(`${this.base}/kids/competitions/${competitionId}/ticks/${tickId}/approve`, {});
   }
 
-  kidsRejectTick(competitionId: string, tickId: string) {
+  kidsRejectTick(competitionId: string, tickId: string, reason = '') {
     return this.http.post<import('./kids.models').KidsTick>(
       `${this.base}/kids/competitions/${competitionId}/ticks/${tickId}/reject`,
-      {},
+      { reason },
     );
   }
 
-  kidsRewards(competitionId: string, activeOnly = true) {
+  kidsRetractTick(competitionId: string, tickId: string, reason: string) {
+    return this.http.post<import('./kids.models').KidsTick>(
+      `${this.base}/kids/competitions/${competitionId}/ticks/${tickId}/retract`,
+      { reason },
+    );
+  }
+
+  kidsRewards(competitionId: string, activeOnly = true, childToken?: string | null) {
     return this.http.get<import('./kids.models').KidsReward[]>(
       `${this.base}/kids/competitions/${competitionId}/rewards`,
-      { params: toParams({ active: activeOnly ? '1' : '0' }) },
+      { params: toParams({ active: activeOnly ? '1' : '0' }), headers: childHeaders(childToken) },
     );
   }
 
@@ -1459,6 +1537,8 @@ export class ApiService {
       cost: number | string;
       kind?: string;
       description?: string;
+      max_per_week?: number | null;
+      saving_goal?: boolean;
     },
   ) {
     return this.http.post<import('./kids.models').KidsReward>(
@@ -1483,12 +1563,10 @@ export class ApiService {
       child_id?: string;
     },
   ) {
-    const headers: Record<string, string> = {};
-    if (body.child_token) headers['X-Child-Token'] = body.child_token;
     return this.http.post<import('./kids.models').KidsRedemption>(
       `${this.base}/kids/competitions/${competitionId}/redeem`,
       body,
-      { headers },
+      { headers: childHeaders(body.child_token) },
     );
   }
 
@@ -1506,15 +1584,23 @@ export class ApiService {
     );
   }
 
-  kidsDashboard(competitionId: string, childId: string) {
+  kidsDashboard(competitionId: string, childId: string, childToken?: string | null) {
     return this.http.get<import('./kids.models').KidsDashboard>(
       `${this.base}/kids/competitions/${competitionId}/children/${childId}/dashboard`,
+      { headers: childHeaders(childToken) },
     );
   }
 
   kidsWeeklyReport(competitionId: string, childId?: string) {
     return this.http.get<import('./kids.models').KidsWeeklyReport>(
       `${this.base}/kids/competitions/${competitionId}/weekly-report`,
+      { params: toParams({ child_id: childId }) },
+    );
+  }
+
+  kidsTermReport(competitionId: string, childId?: string) {
+    return this.http.get<import('./kids.models').KidsTermReport>(
+      `${this.base}/kids/competitions/${competitionId}/term-report`,
       { params: toParams({ child_id: childId }) },
     );
   }
@@ -1527,14 +1613,14 @@ export class ApiService {
 
   kidsExamScore(
     competitionId: string,
-    body: { child_id: string; percent: number | string; subject?: string },
+    body: { child_id: string; percent: number | string; subject?: string; taken_on?: string },
   ) {
     return this.http.post<{
       band: string;
       band_points: string;
       improvement_bonus: string;
       awarded: string;
-      event_id: string;
+      event_id: string | null;
       celebrate: import('./kids.models').KidsCelebrate;
     }>(`${this.base}/kids/competitions/${competitionId}/exam-score`, body);
   }

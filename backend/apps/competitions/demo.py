@@ -184,6 +184,7 @@ DEMO_SHIRTS = [
     (14, "central-midfield"),
     (9, "striker"),
     (19, "striker"),
+    (15, "central-midfield"),
 ]
 
 
@@ -591,13 +592,13 @@ def _seed_kids_try_demo(competition: Competition, actor) -> dict:
     """Family board sample: children, rewards, pending ticks, a few awarded points."""
 
     from apps.fixtures.services import award_criterion
-    from apps.kids.models import ChildProfile, MeasureMeta, Reward, TaskTick
+    from apps.kids.models import ChildProfile, MeasureMeta, TaskTick
     from apps.kids.pin import hash_pin
-    from apps.kids.services import bootstrap_kids, create_reward
+    from apps.kids.services import bootstrap_kids, refresh_goals
     from apps.standings.services import refresh_standings
 
     bootstrap_kids(competition)
-    names = [("Thandi", 10, "Grade 4"), ("Liam", 8, "Grade 2"), ("Zoe", 12, "Grade 6")]
+    names = [("Thandi", 10, "4"), ("Liam", 8, "2"), ("Zoe", 9, "3")]
     children: list[ChildProfile] = []
     for name, age, grade in names:
         participant = Participant.objects.create(
@@ -613,34 +614,16 @@ def _seed_kids_try_demo(competition: Competition, actor) -> dict:
                 age=age,
                 grade=grade,
                 pin_hash=hash_pin("1234"),
-                weekly_goal={"target_points": 30, "label": "Weekly points goal"},
+                weekly_goal={"auto": True, "label": "Weekly goal"},
             )
         )
 
-    create_reward(
-        competition=competition,
-        name="30 minutes screen time",
-        cost=20,
-        kind=Reward.Kind.SCREEN_TIME,
-        description="Extra tablet or TV time.",
-    )
-    create_reward(
-        competition=competition,
-        name="Choose supper",
-        cost=35,
-        kind=Reward.Kind.SUPPER,
-        description="Pick tonight's meal.",
-    )
-    create_reward(
-        competition=competition,
-        name="Outing to the park",
-        cost=50,
-        kind=Reward.Kind.OUTING,
-        description="Family outing of their choice.",
-    )
-
+    refresh_goals(competition)
+    for child in children:
+        child.refresh_from_db()
     measures = list(
         MeasureMeta.objects.filter(category__competition=competition, archived=False)
+        .exclude(frequency__in=["school_days", "term_time", "weekends"])
         .select_related("category")
         .order_by("category__display_order")[:8]
     )
@@ -990,7 +973,9 @@ def _clear_demo(competition: Competition) -> dict:
         competition.open_to_scouts = False
         fields.append("open_to_scouts")
     competition.save(update_fields=fields)
-    _delete_orphan_demo_users(user_ids, competition)
+    # The shell stays, so its owner keeps their account and membership.
+    owner_id = str(competition.owner_id)
+    _delete_orphan_demo_users([uid for uid in user_ids if str(uid) != owner_id], competition)
     refresh_standings(competition)
     return {"teams": team_count, "fixtures": fixture_count}
 
@@ -1053,6 +1038,8 @@ def _delete_orphan_demo_users(user_ids, competition: Competition | None = None) 
             user__in=leftovers, competition__deleted_at__isnull=True
         ).values_list("user_id", flat=True)
     )
+    # Competition.owner is protected, so an account that still owns a board stays.
+    busy |= set(Competition.objects.filter(owner__in=leftovers).values_list("owner_id", flat=True))
     leftovers.exclude(pk__in=busy).delete()
 
 
@@ -1237,7 +1224,8 @@ def _squad_needed(competition: Competition) -> int:
     needed = max(2, squad_size_for(competition))
     config = team_sheet_config(competition)
     if config:
-        needed = max(needed, team_sheet_minimum(config))
+        # One reserve above the minimum, so a team can lose a player to injury or a ban.
+        needed = max(needed, team_sheet_minimum(config) + 1)
     return needed
 
 

@@ -160,7 +160,7 @@ export const KPI_MEASURE_GROUPS: MeasureGroupOption[] = [
 export const KIDS_MEASURE_GROUPS: MeasureGroupOption[] = [
   { key: 'chores', label: 'Chores' },
   { key: 'education', label: 'Education' },
-  { key: 'sport', label: 'Sport' },
+  { key: 'sport', label: 'Extra-mural activities' },
   { key: 'character', label: 'Character' },
 ];
 

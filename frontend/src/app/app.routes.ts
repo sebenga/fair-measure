@@ -177,10 +177,15 @@ export const routes: Routes = [
         pathMatch: 'full',
       },
       {
-        path: 'competitions/:id/kids',
+        path: 'family/:id',
         canActivate: [authGuard, featureGuard('kids')],
         loadComponent: () =>
           import('./pages/kids/kids-shell.page').then((m) => m.KidsShellPage),
+      },
+      {
+        path: 'competitions/:id/kids',
+        redirectTo: 'family/:id',
+        pathMatch: 'full',
       },
       {
         path: 'competitions/:id/teams/:participantId',
@@ -455,7 +460,23 @@ export const routes: Routes = [
     redirectTo: 'tabs/competitions/:id/partners',
     pathMatch: 'full',
   },
-  { path: 'competitions/:id/kids', redirectTo: 'tabs/competitions/:id/kids', pathMatch: 'full' },
+  { path: 'competitions/:id/kids', redirectTo: 'tabs/family/:id', pathMatch: 'full' },
+  { path: 'family/:id', redirectTo: 'tabs/family/:id', pathMatch: 'full' },
+  {
+    // A child's own device, signed in with a child session only.
+    path: 'family/:id/child',
+    loadComponent: () =>
+      import('./pages/kids/kids-child.page').then((m) => m.KidsChildPage),
+  },
+  {
+    // A school witness, signed in with a scoped witness token only.
+    path: 'witness/invite/:code',
+    loadComponent: () => import('./pages/kids/witness.page').then((m) => m.WitnessPage),
+  },
+  {
+    path: 'witness',
+    loadComponent: () => import('./pages/kids/witness.page').then((m) => m.WitnessPage),
+  },
   {
     path: 'competitions/:id/teams/:participantId',
     redirectTo: 'tabs/competitions/:id/teams/:participantId',

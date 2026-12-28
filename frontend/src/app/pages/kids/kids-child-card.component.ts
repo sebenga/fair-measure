@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { IonIcon } from '@ionic/angular/standalone';
 
+import { type KidsLanguage, type KidsString, kidsText } from '../../core/kids-i18n';
 import type { KidsDashboard } from '../../core/kids.models';
 import { kidsInitials, kidsPoints, registerKidsIcons } from '../../core/kids-ui';
 import { KidsGrowthWheelComponent } from './kids-growth-wheel.component';
@@ -23,98 +24,132 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
     <section class="hero" [attr.aria-label]="kid.name + ' progress'">
       <span class="stripes" aria-hidden="true"></span>
       <div class="who">
-        @if (kid.avatar_url) {
-          <img class="avatar photo" [src]="kid.avatar_url" [alt]="" />
-        } @else {
-          <span class="avatar" aria-hidden="true">{{ initials() }}</span>
-        }
+        <span class="avatar" aria-hidden="true">{{ initials() }}</span>
         <div class="names">
           <h2>{{ kid.name }}</h2>
-          <span class="level">
-            <ion-icon name="ribbon-outline" aria-hidden="true" />
-            {{ kid.level.label }} · Level {{ kid.level_progress.number }}
-            @if (kid.has_profile) {
-              · Profile
+          @if (started()) {
+            <span class="level">
+              <ion-icon name="ribbon-outline" aria-hidden="true" />
+              {{ kid.level.label }} · {{ t('level') }} {{ kid.level_progress.number }}
+            </span>
+          } @else if (about()) {
+            <span class="level">{{ about() }}</span>
+          }
+        </div>
+        @if (started()) {
+          <div class="balance">
+            <strong>{{ points(kid.balance) }}</strong>
+            <span>{{ own() ? t('points') : 'pts to spend' }}</span>
+          </div>
+        }
+      </div>
+      @if (started()) {
+        <div class="climb">
+          <div
+            class="bar"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="levelPercent()"
+            [attr.aria-label]="levelLine()"
+          >
+            @if (levelPercent() > 0) {
+              <span [style.width.%]="levelPercent()"></span>
             }
-          </span>
+          </div>
+          <p>{{ levelLine() }}</p>
         </div>
-        <div class="balance">
-          <strong>{{ points(kid.balance) }}</strong>
-          <span>pts to spend</span>
-        </div>
-      </div>
-      <div class="climb">
-        <div
-          class="bar"
-          role="progressbar"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          [attr.aria-valuenow]="levelPercent()"
-          [attr.aria-label]="levelLine()"
-        >
-          @if (levelPercent() > 0) {
-            <span [style.width.%]="levelPercent()"></span>
-          }
-        </div>
-        <p>{{ levelLine() }}</p>
-      </div>
+      }
     </section>
 
-    <div class="tiles">
-      <div class="tile fm-card">
-        <span class="badge flame"><ion-icon name="flame-outline" aria-hidden="true" /></span>
-        <div>
-          <strong>{{ kid.streak_days }} day streak</strong>
-          <small>{{ streakLine() }}</small>
-        </div>
-      </div>
-      <div class="tile fm-card">
-        <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
-          <circle class="ring-track" cx="32" cy="32" [attr.r]="ringRadius" />
-          @if (goalPercent() > 0) {
-            <circle
-              class="ring-fill"
-              cx="32"
-              cy="32"
-              [attr.r]="ringRadius"
-              transform="rotate(-90 32 32)"
-              [attr.stroke-dasharray]="goalDash()"
-            />
+    <div class="body" [class.compact]="compact()">
+      @if (started()) {
+        <div class="tiles" [class.single]="goalTarget() <= 0">
+          <div class="tile fm-card">
+            <span class="badge flame"><ion-icon name="flame-outline" aria-hidden="true" /></span>
+            <div>
+              <strong>{{ kid.streak_days }} {{ t('streak') }}</strong>
+              <small>{{ streakLine() }}</small>
+            </div>
+          </div>
+          @if (goalTarget() > 0) {
+            <div class="tile fm-card">
+              <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
+                <circle class="ring-track" cx="32" cy="32" [attr.r]="ringRadius" />
+                @if (goalPercent() > 0) {
+                  <circle
+                    class="ring-fill"
+                    cx="32"
+                    cy="32"
+                    [attr.r]="ringRadius"
+                    transform="rotate(-90 32 32)"
+                    [attr.stroke-dasharray]="goalDash()"
+                  />
+                }
+                <text x="32" y="36" text-anchor="middle">{{ goalPercent() }}%</text>
+              </svg>
+              <div>
+                <strong>{{ t('goal') }}</strong>
+                <small>{{ goalLine() }}</small>
+              </div>
+            </div>
           }
-          <text x="32" y="36" text-anchor="middle">{{ goalPercent() }}%</text>
-        </svg>
-        <div>
-          <strong>Weekly goal</strong>
-          <small>{{ goalLine() }}</small>
         </div>
-      </div>
+      }
+      @if (!own() && kid.weekly_goal.warning) {
+        <p class="warn">{{ kid.weekly_goal.warning }}</p>
+      }
+
+      <section class="fm-card block">
+        <h3>{{ wheelTitle() }}</h3>
+        @if (started()) {
+          <fm-kids-growth-wheel
+            [slices]="slices()"
+            [layout]="compact() ? 'side' : 'stack'"
+            [size]="compact() ? 120 : 168"
+            [unit]="t('thisWeek')"
+          />
+        } @else {
+          <fm-kids-growth-wheel
+            [slices]="slices()"
+            [layout]="compact() ? 'side' : 'stack'"
+            [size]="compact() ? 112 : 132"
+            [unit]="t('thisWeek')"
+          />
+          <p class="hint">{{ tip() }}</p>
+        }
+      </section>
+
+      @if (kid.school_track && kid.school_wheel?.length) {
+        <section class="fm-card block">
+          <h3>{{ t('school') }}@if (kid.school_streak_days) { · {{ kid.school_streak_days }} {{ t('streak') }} }</h3>
+          <fm-kids-growth-wheel
+            [slices]="kid.school_wheel ?? []"
+            [layout]="compact() ? 'side' : 'stack'"
+            [size]="compact() ? 120 : 168"
+            [unit]="t('thisWeek')"
+          />
+        </section>
+      }
+
+      @if (started() && (kid.badges.length || !compact())) {
+        <section class="fm-card block">
+          <h3>{{ t('badges') }}</h3>
+          @if (kid.badges.length) {
+            <ul class="badges">
+              @for (badge of kid.badges; track badge.key) {
+                <li>
+                  <ion-icon [name]="badge.icon || 'medal-outline'" aria-hidden="true" />
+                  {{ badge.name }}
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="hint plain">{{ t('noBadges') }}</p>
+          }
+        </section>
+      }
     </div>
-
-    <section class="fm-card block">
-      <h3>{{ wheelTitle() }}</h3>
-      @if (hasPoints()) {
-        <fm-kids-growth-wheel [slices]="kid.growth_wheel" />
-      } @else {
-        <fm-kids-growth-wheel [slices]="kid.growth_wheel" [size]="132" />
-        <p class="hint">No points yet. The first approved task starts the wheel.</p>
-      }
-    </section>
-
-    <section class="fm-card block">
-      <h3>Badges</h3>
-      @if (kid.badges.length) {
-        <ul class="badges">
-          @for (badge of kid.badges; track badge.key) {
-            <li>
-              <ion-icon [name]="badge.icon || 'medal-outline'" aria-hidden="true" />
-              {{ badge.name }}
-            </li>
-          }
-        </ul>
-      } @else {
-        <p class="hint plain">Badges appear here for streaks and big moments.</p>
-      }
-    </section>
   `,
   styles: [
     `
@@ -244,6 +279,21 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
         margin: 12px 16px 0;
       }
 
+      .tiles.single {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .tiles:empty {
+        display: none;
+      }
+
+      .warn {
+        margin: 8px 16px 0;
+        color: var(--ion-color-warning-shade);
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+
       .tile {
         margin: 0;
         padding: 12px;
@@ -362,6 +412,13 @@ export class KidsChildCardComponent {
   readonly child = input.required<KidsDashboard>();
   /** The child's own screen says "My growth wheel"; a parent's says "Growth wheel". */
   readonly own = input(false);
+  /** Tighter layout for the parent's Family tab. */
+  readonly compact = input(false);
+  readonly language = input<KidsLanguage>('en');
+
+  t(key: KidsString): string {
+    return kidsText(this.language(), key);
+  }
 
   readonly ringRadius = RING_RADIUS;
 
@@ -370,9 +427,32 @@ export class KidsChildCardComponent {
   }
 
   readonly initials = computed(() => kidsInitials(this.child().name));
-  readonly wheelTitle = computed(() => (this.own() ? 'My growth wheel' : 'Growth wheel'));
-  readonly hasPoints = computed(() =>
-    this.child().growth_wheel.some((slice) => Number(slice.points) > 0),
+  readonly wheelTitle = computed(() => (this.own() ? this.t('myWheel') : 'Growth wheel'));
+  /** The level ladder appears once the first points are approved. */
+  readonly started = computed(() => Number(this.child().lifetime_points) > 0);
+
+  readonly slices = computed(() => {
+    const rows = this.child().growth_wheel;
+    if (this.language() === 'en') return rows;
+    const known = ['chores', 'education', 'sport', 'character'];
+    return rows.map((row) =>
+      known.includes(row.key) ? { ...row, label: this.t(row.key as KidsString) } : row,
+    );
+  });
+
+  readonly about = computed(() => {
+    const kid = this.child();
+    if (this.language() !== 'en') return '';
+    const parts: string[] = [];
+    if (kid.age) parts.push(`${kid.age} years`);
+    if (kid.grade) parts.push(/^\d+$/.test(kid.grade) ? (kid.grade === '0' ? 'Grade R' : `Grade ${kid.grade}`) : kid.grade);
+    return parts.join(' · ');
+  });
+
+  readonly tip = computed(() =>
+    this.own()
+      ? this.t('firstTip')
+      : 'Approve the first task to start the wheel and unlock levels.',
   );
 
   readonly levelPercent = computed(() =>
@@ -382,17 +462,18 @@ export class KidsChildCardComponent {
   readonly levelLine = computed(() => {
     const kid = this.child();
     const next = kid.level_progress.next;
-    if (!next) return `${kidsPoints(kid.lifetime_points)} pts earned · top level reached`;
-    return `${kidsPoints(kid.lifetime_points)} / ${kidsPoints(next.min_points)} pts to ${next.label}`;
+    if (!next) return `${kidsPoints(kid.lifetime_points)} ${this.t('points')} · ${this.t('top')}`;
+    return `${kidsPoints(kid.lifetime_points)} / ${kidsPoints(next.min_points)} ${this.t('points')} ${this.t('to')} ${next.label}`;
   });
 
   readonly streakLine = computed(() => {
     const days = this.child().streak_days;
-    if (days <= 0) return 'Starts with the next task';
-    return this.own() ? 'Keep it going!' : 'Days in a row';
+    if (days <= 0) return this.t('startStreak');
+    if (this.child().streak_freeze_used) return this.t('freeze');
+    return this.own() ? this.t('keepGoing') : 'Days in a row';
   });
 
-  private readonly goalTarget = computed(() => Number(this.child().weekly_goal.target_points) || 0);
+  readonly goalTarget = computed(() => Number(this.child().weekly_goal.target_points) || 0);
 
   readonly goalPercent = computed(() =>
     this.goalTarget() > 0
@@ -407,7 +488,7 @@ export class KidsChildCardComponent {
   readonly goalLine = computed(() => {
     if (this.goalTarget() <= 0) return 'No goal set yet';
     const goal = this.child().weekly_goal;
-    return `${kidsPoints(goal.earned_points)} / ${kidsPoints(goal.target_points)} pts this week`;
+    return `${kidsPoints(goal.earned_points)} / ${kidsPoints(goal.target_points)} ${this.t('points')} ${this.t('thisWeek')}`;
   });
 
   points(value: string | number): string {

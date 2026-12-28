@@ -49,7 +49,7 @@ def test_an_incomplete_profile_is_hidden_from_scouts_and_lists_what_is_missing(p
     assert readiness["eligible"] is False
     assert readiness["total"] == len(ACCOUNT_FIELDS) + len(SCOUTING_FIELDS)
     missing = {row["key"] for row in readiness["missing"]}
-    assert {"id_number", "phone", "region", "school_or_club", "sport"} <= missing
+    assert {"id_number", "phone", "region", "city_or_club", "sport"} <= missing
     assert "website" not in missing
     assert "date_of_birth" not in missing
     assert mine["effective_visibility"] == "private"

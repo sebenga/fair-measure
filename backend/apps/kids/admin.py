@@ -49,3 +49,20 @@ class BadgeEarnAdmin(admin.ModelAdmin):
 @admin.register(models.WeeklySnapshot)
 class WeeklySnapshotAdmin(admin.ModelAdmin):
     list_display = ("child", "week_start", "competition")
+
+
+@admin.register(models.SchoolCalendar)
+class SchoolCalendarAdmin(admin.ModelAdmin):
+    list_display = ("country", "year", "term", "starts_on", "ends_on", "educator_ends_on")
+
+    def save_model(self, request, obj, form, change):
+        from .school_calendar import clear_cache
+
+        super().save_model(request, obj, form, change)
+        clear_cache()
+
+
+@admin.register(models.SchoolWitness)
+class SchoolWitnessAdmin(admin.ModelAdmin):
+    list_display = ("child", "role", "label", "status", "expires_at")
+    exclude = ("code_hash", "token_hash")

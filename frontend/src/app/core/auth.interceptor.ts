@@ -28,6 +28,10 @@ export function authInterceptor(
   const isOurApi = isApiUrl(request.url);
   const isPublic = PUBLIC_PATHS.some((path) => request.url.includes(path));
 
+  // A child session authenticates on its own; never mix in or refresh the parent's.
+  if (isOurApi && request.headers.has('X-Child-Token')) return next(request);
+  if (isOurApi && request.url.includes('/witness/')) return next(request);
+
   const token = auth.getAccessToken();
   const authorised =
     isOurApi && !isPublic && token ? withToken(request, token) : request;

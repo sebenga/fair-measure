@@ -18,6 +18,7 @@ import {
 } from '@angular/forms';
 import { IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToggle, IonToolbar, AlertController, NavController, IonBackButton } from '@ionic/angular/standalone';
 
+import { KIDS_BANDS } from '../../core/kids-ui';
 import { ApiService } from '../../core/api.service';
 import { ENTRY_POINT_KEY } from '../../core/funnel.service';
 import { competitionTabCommands } from '../../core/competition-id.guard';
@@ -1523,6 +1524,25 @@ function presetKind(preset: Preset): PresetKind {
           }
 
           @case ('visibility') {
+            @if (selectedPreset() === 'kids') {
+            <h3 id="create-visibility" class="fm-section-title">Age band</h3>
+            <p class="hint">Your family board starts with measures for this age. It stays private to your family.</p>
+            <div class="visibility" role="radiogroup" aria-label="Age band">
+              @for (band of kidsBands; track band.key) {
+                <button
+                  type="button"
+                  class="vis"
+                  role="radio"
+                  [attr.aria-checked]="kidsBand() === band.key"
+                  [class.selected]="kidsBand() === band.key"
+                  (click)="kidsBand.set(band.key)"
+                >
+                  <strong>{{ band.label }}</strong>
+                  <p>Ages {{ band.ages }}</p>
+                </button>
+              }
+            </div>
+            } @else {
             <h3 id="create-visibility" class="fm-section-title">Who can see it</h3>
             @if (pointsByVoting() && votingOpenTo() === 'public') {
               <p class="hint">
@@ -1577,6 +1597,7 @@ function presetKind(preset: Preset): PresetKind {
                 </button>
               }
             </div>
+            }
 
             @if (offersScouting()) {
               <h3 id="create-scouting" class="fm-section-title">
@@ -1821,6 +1842,8 @@ function presetKind(preset: Preset): PresetKind {
   `,
 })
 export class CompetitionCreatePage implements OnInit {
+  readonly kidsBands = KIDS_BANDS;
+  readonly kidsBand = signal('explorer');
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(ApiService);
   private readonly paystack = inject(PaystackService);
@@ -3325,6 +3348,13 @@ export class CompetitionCreatePage implements OnInit {
       }
     }
 
+    if (preset === 'kids') {
+      settingsJson['kids'] = {
+        ...((settingsJson['kids'] as Record<string, unknown> | undefined) ?? {}),
+        band: this.kidsBand(),
+      };
+    }
+
     const createFormat =
       preset === 'scrabble' || preset === 'scrabble_words' ? 'league' : raw.format;
 
@@ -3356,9 +3386,9 @@ export class CompetitionCreatePage implements OnInit {
           : {}),
         ...(Object.keys(settingsJson).length ? { settings_json: settingsJson } : {}),
         // When Paystack is on, create public/hidden first; Setup starts checkout from intent.
-        // Kids defaults to private on the form, but a public family board is allowed.
-        is_private: this.paymentsEnabled() && preset !== 'kids' ? false : raw.is_private,
-        show_on_landing: this.paymentsEnabled()
+        // Family boards are always private.
+        is_private: preset === 'kids' ? true : this.paymentsEnabled() ? false : raw.is_private,
+        show_on_landing: this.paymentsEnabled() || preset === 'kids'
           ? false
           : !raw.is_private && raw.show_on_landing,
         open_to_scouts: this.offersScouting() && raw.open_to_scouts,
@@ -3381,7 +3411,7 @@ export class CompetitionCreatePage implements OnInit {
             this.saving.set(false);
             this.progress.set('');
             if (preset === 'kids') {
-              void this.navCtrl.navigateForward(`/tabs/competitions/${competition.id}/kids`, {
+              void this.navCtrl.navigateForward(`/tabs/family/${competition.id}`, {
                 replaceUrl: true,
               });
               return;

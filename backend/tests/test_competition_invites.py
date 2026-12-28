@@ -50,7 +50,9 @@ def test_a_private_invite_notifies_and_only_accepting_joins(
     assert note.data["invite_id"] == invite["id"]
     assert "invited you to Fourways Winter League" in note.title
     assert "Accept or decline" in note.body
-    assert invitee.get(f"/api/v1/competitions/{competition.id}").status_code == 404
+    # The invitee can look at the private competition before deciding to join.
+    assert invitee.get(f"/api/v1/competitions/{competition.id}").status_code == 200
+    assert not Membership.objects.filter(competition=competition, user=other_user).exists()
 
     waiting = invitee.get("/api/v1/me/invites").data
     assert [row["id"] for row in waiting] == [invite["id"]]

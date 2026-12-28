@@ -136,7 +136,7 @@ const SPONSOR_STEPS: Step[] = [
 const KIDS_OFFERS: Offer[] = [
   {
     title: 'Measures, not rankings',
-    body: 'Chores, school, sport and character — each child grows on their own wheel. No sibling league table.',
+    body: 'Chores, school, extra-mural activities and character — each child grows on their own wheel. No sibling league table.',
   },
   {
     title: 'Approve & reward',
@@ -826,7 +826,7 @@ export class PartnerSectionPage {
         this.demoBusy.set(null);
         const path =
           kind === 'kids'
-            ? `/tabs/competitions/${payload.competition_id}/kids`
+            ? `/tabs/family/${payload.competition_id}`
             : kind === 'custom_points'
               ? `/tabs/competitions/${payload.competition_id}/score`
               : `/tabs/competitions/${payload.competition_id}/setup`;

@@ -320,7 +320,17 @@ class ProfileListView(generics.ListAPIView):
         qs = User.objects.filter(is_active=True, is_demo=False).exclude(
             email__iendswith="@fairmeasure.demo"
         )
+        from django.db.models import Q
+
+        from apps.kids.services import related_profile_ids
+
         raw = self.request.query_params.get("under_age")
+        if raw in (None, ""):
+            # Child profiles only ever appear to the family that looks after them.
+            qs = qs.exclude(
+                Q(email__iendswith="@kids.fairmeasure.app")
+                & ~Q(pk__in=related_profile_ids(self.request.user))
+            )
         if raw not in (None, ""):
             try:
                 limit = int(raw)
@@ -335,8 +345,25 @@ class ProfileListView(generics.ListAPIView):
                 # 29 Feb on a non-leap target year.
                 born_after = today.replace(year=today.year - limit, day=28)
             # Strictly under `limit`: birthday must be after (today − limit years).
-            qs = qs.filter(date_of_birth__isnull=False, date_of_birth__gt=born_after)
+            qs = qs.filter(
+                date_of_birth__isnull=False,
+                date_of_birth__gt=born_after,
+                pk__in=related_profile_ids(self.request.user),
+            )
         return qs.order_by("display_name", "email")
+
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        if request.query_params.get("under_age") not in (None, ""):
+            from apps.kids.services import is_demo_profile
+
+            rows = response.data.get("results", []) if isinstance(response.data, dict) else response.data
+            users = {str(user.pk): user for user in User.objects.filter(pk__in=[r["id"] for r in rows])}
+            for row in rows:
+                user = users.get(str(row["id"]))
+                row["avatar_url"] = ""
+                row["is_demo"] = bool(user and is_demo_profile(user))
+        return response
 
 
 # --- Identity documents (optional, owner-only) ---------------------------------

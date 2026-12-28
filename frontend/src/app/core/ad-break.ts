@@ -271,7 +271,7 @@ export const HOUSE_KIDS_ADS: Readonly<Record<KidsAdBand, readonly AdCreative[]>>
       theme: 'teal',
       title: 'Chores, school and character — your own wheel.',
       message:
-        'Fair Measure Kids shows how each child grows across chores, education, sport and character. One wheel, no rankings.',
+        'Fair Measure Kids shows how each child grows across chores, education, extra-mural activities and character. One wheel, no rankings.',
       highlights: ['Growth wheel', 'Weekly goals', 'Badges'],
       href: HOUSE_HREF,
       ctaLabel: HOUSE_CTA,
@@ -327,7 +327,7 @@ export const HOUSE_KIDS_ADS: Readonly<Record<KidsAdBand, readonly AdCreative[]>>
       theme: 'forest',
       title: 'Fair Measure Kids.',
       message:
-        'Family boards for chores, school, sport and character. Kids tick, parents approve, points become rewards.',
+        'Family boards for chores, school, extra-mural activities and character. Kids tick, parents approve, points become rewards.',
       highlights: ['Family boards', 'Parent approve', 'Rewards'],
       href: HOUSE_HREF,
       ctaLabel: HOUSE_CTA,

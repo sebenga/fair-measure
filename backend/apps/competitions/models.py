@@ -127,6 +127,20 @@ class Competition(SoftDeleteModel, BaseModel):
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = unique_slugify(self, self.name)
+        settings = self.settings_json if isinstance(self.settings_json, dict) else {}
+        if (
+            settings.get("preset") == "kids"
+            or settings.get("kids")
+            or str(self.sport or "").strip().lower() == "kids"
+        ):
+            self.is_private = True
+            self.show_on_landing = False
+            self.open_to_scouts = False
+            fields = kwargs.get("update_fields")
+            if fields is not None:
+                kwargs["update_fields"] = list(
+                    dict.fromkeys([*fields, "is_private", "show_on_landing", "open_to_scouts"])
+                )
         super().save(*args, **kwargs)
 
     def soft_delete(self) -> None:

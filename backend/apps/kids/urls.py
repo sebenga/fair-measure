@@ -1,6 +1,9 @@
 from django.urls import path
 
-from . import views
+from . import school_views, views
+
+_KID = "kids/competitions/<uuid:competition_id>/children/<uuid:child_id>"
+_WITNESS = "witness/children/<uuid:child_id>"
 
 urlpatterns = [
     path(
@@ -123,4 +126,29 @@ urlpatterns = [
         views.ExamScoreView.as_view(),
         name="kids-exam-score",
     ),
+    path("kids/competitions/<uuid:competition_id>/children/<uuid:child_id>/history", views.ChildHistoryView.as_view(), name="kids-child-history"),
+    path("kids/competitions/<uuid:competition_id>/children/<uuid:child_id>/session", views.ChildSessionView.as_view(), name="kids-child-session"),
+    path("kids/competitions/<uuid:competition_id>/children/<uuid:child_id>/duplicate-measures", views.ChildDuplicateMeasuresView.as_view(), name="kids-child-duplicate"),
+    path("kids/competitions/<uuid:competition_id>/approvals/approve-all", views.ApproveAllView.as_view(), name="kids-approve-all"),
+    path("kids/competitions/<uuid:competition_id>/ticks/<uuid:tick_id>/retract", views.TickRetractView.as_view(), name="kids-tick-retract"),
+    path("kids/competitions/<uuid:competition_id>/catalogue", views.CatalogueView.as_view(), name="kids-catalogue"),
+    path("kids/competitions/<uuid:competition_id>/term-report", views.TermReportView.as_view(), name="kids-term-report"),
+]
+
+urlpatterns += [
+    path(f"{_KID}/school-track", school_views.SchoolTrackView.as_view(), name="kids-school-track"),
+    path(f"{_KID}/witness-invites", school_views.WitnessInvitesView.as_view(), name="kids-witness-invites"),
+    path(f"{_KID}/witness-invites/<uuid:invite_id>", school_views.WitnessInviteDetailView.as_view(), name="kids-witness-invite"),
+    path(f"{_KID}/witness-activity", school_views.WitnessActivityView.as_view(), name="kids-witness-activity"),
+    path(f"{_KID}/support-flags/<uuid:flag_id>/resolve", school_views.SupportFlagResolveView.as_view(), name="kids-support-flag-resolve"),
+    path("kids/competitions/<uuid:competition_id>/school-report", school_views.SchoolReportView.as_view(), name="kids-school-report"),
+    path("witness/invites/<str:code>", school_views.WitnessInvitePreviewView.as_view(), name="witness-invite"),
+    path("witness/invites/<str:code>/accept", school_views.WitnessAcceptView.as_view(), name="witness-accept"),
+    path("witness/me/children", school_views.WitnessChildrenView.as_view(), name="witness-children"),
+    path(f"{_WITNESS}/measures", school_views.WitnessMeasuresView.as_view(), name="witness-measures"),
+    path(f"{_WITNESS}/ticks", school_views.WitnessTickView.as_view(), name="witness-ticks"),
+    path(f"{_WITNESS}/excuse", school_views.WitnessExcuseView.as_view(), name="witness-excuse"),
+    path(f"{_WITNESS}/flags", school_views.WitnessFlagView.as_view(), name="witness-flags"),
+    path(f"{_WITNESS}/settings", school_views.WitnessSettingsView.as_view(), name="witness-settings"),
+    path(f"{_WITNESS}/report", school_views.WitnessReportView.as_view(), name="witness-report"),
 ]

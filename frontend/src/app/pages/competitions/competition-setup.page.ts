@@ -2155,6 +2155,9 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
           }
           @case ('officials') {
             <h3 class="fm-section-title">Visibility</h3>
+            @if (isKidsCompetition()) {
+              <p class="hint">Family boards are always private. Only people you invite can see this one.</p>
+            } @else {
             <p class="hint">
               Public competitions can be found in the app. Private ones stay invite-only: people you
               invite get a notification and only join once they accept.
@@ -2231,6 +2234,7 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
             </ion-list>
             @if (comp.is_private) {
               <p class="hint">Private competitions stay off the landing page. Make it public first.</p>
+            }
             }
 
             <h3 class="fm-section-title">Programme</h3>

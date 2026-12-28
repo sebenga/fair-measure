@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import re
+
 from django.contrib.auth.hashers import check_password, make_password
 from django.core import signing
 
-CHILD_SESSION_MAX_AGE = 60 * 60 * 4  # 4 hours
+CHILD_SESSION_MAX_AGE = 60 * 60 * 12  # 12 hours
 _SALT = "fair-measure.kids.child-session.v1"
+_PIN = re.compile(r"^[0-9]{4}$")
+
+
+def valid_pin(pin: str) -> bool:
+    return bool(_PIN.match(str(pin or "").strip()))
 
 
 def hash_pin(pin: str) -> str:
@@ -19,11 +26,20 @@ def verify_pin(pin: str, pin_hash: str) -> bool:
     return check_password(str(pin).strip(), pin_hash)
 
 
-def issue_child_token(*, competition_id, child_id) -> str:
-    return signing.dumps(
-        {"c": str(competition_id), "k": str(child_id)},
-        salt=_SALT,
-    )
+def issue_child_token(
+    *,
+    competition_id,
+    child_id,
+    version: int = 0,
+    device_lock: bool = False,
+    device_id: str = "",
+) -> str:
+    payload = {"c": str(competition_id), "k": str(child_id), "v": int(version)}
+    if device_lock:
+        payload["l"] = 1
+        if device_id:
+            payload["d"] = str(device_id)[:64]
+    return signing.dumps(payload, salt=_SALT)
 
 
 def read_child_token(token: str) -> dict | None:

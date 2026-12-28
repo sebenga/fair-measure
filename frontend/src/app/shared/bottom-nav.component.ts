@@ -19,9 +19,12 @@ import { ReleasesService } from '../core/releases.service';
           <ion-label>Home</ion-label>
         </ion-tab-button>
 
-        <ion-tab-button tab="competitions" href="/tabs/competitions/new?entry=my_leagues">
+        <ion-tab-button
+          tab="competitions"
+          [href]="auth.isAuthenticated() ? '/tabs/competitions' : '/tabs/competitions/new?entry=my_leagues'"
+        >
           <ion-icon name="trophy-outline" aria-hidden="true" />
-          <ion-label>Create competitions</ion-label>
+          <ion-label>My boards</ion-label>
         </ion-tab-button>
 
         @if (releases.isOpen('football')) {
@@ -84,7 +87,9 @@ export class BottomNavComponent {
   readonly selectedTab = computed(() => {
     const path = this.currentUrl().split('?')[0].split('#')[0];
     const parts = path.split('/');
-    return parts[1] === 'tabs' ? parts[2] || 'competitions' : '';
+    if (parts[1] !== 'tabs') return '';
+    const tab = parts[2] || 'competitions';
+    return tab === 'family' ? 'competitions' : tab;
   });
 
   constructor() {

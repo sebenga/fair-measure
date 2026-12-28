@@ -54,7 +54,7 @@ RACKET = frozenset({"tennis", "squash", "badminton", "table_tennis", "padel"})
 GOLF = frozenset({"golf_stroke", "golf_stableford"})
 TARGET = frozenset({"darts_501", "snooker", "pool_8ball", "bowling", "archery"})
 BOARD = frozenset(
-    {"chess", "scrabble", "backgammon", "dominoes_fives", "quiz", "yahtzee"}
+    {"chess", "scrabble", "scrabble_words", "backgammon", "dominoes_fives", "quiz", "yahtzee"}
 )
 EQUESTRIAN = frozenset(
     {

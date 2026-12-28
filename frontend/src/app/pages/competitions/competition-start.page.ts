@@ -64,6 +64,7 @@ import {
 } from 'ionicons/icons';
 import { catchError, of, switchMap } from 'rxjs';
 
+import { KIDS_BANDS } from '../../core/kids-ui';
 import { ApiService } from '../../core/api.service';
 import { ENTRY_POINT_KEY, FunnelService } from '../../core/funnel.service';
 import { extractErrorMessage } from '../../core/error-message';
@@ -530,6 +531,28 @@ function categoryKey(preset: Preset): string {
         <p class="when">{{ whenLine() }}</p>
       </section>
 
+      @if (preset() === 'kids') {
+      <section id="visibility">
+        <h2>Which age band?</h2>
+        <p class="when">Your family board starts with measures for this age. It stays private to your family.</p>
+        <div class="visibility" role="radiogroup" aria-label="Age band">
+          @for (band of kidsBands; track band.key) {
+            <button
+              type="button"
+              class="vis"
+              role="radio"
+              [attr.aria-checked]="kidsBand() === band.key"
+              [class.selected]="kidsBand() === band.key"
+              [disabled]="saving()"
+              (click)="kidsBand.set(band.key)"
+            >
+              <strong>{{ band.label }}</strong>
+              <p>Ages {{ band.ages }}</p>
+            </button>
+          }
+        </div>
+      </section>
+      } @else {
       <section id="visibility">
         <h2>Who can see it?</h2>
         <div class="visibility" role="radiogroup" aria-label="Visibility">
@@ -555,6 +578,7 @@ function categoryKey(preset: Preset): string {
           </button>
         </div>
       </section>
+      }
 
       @if (error()) {
         <p class="err" role="alert">{{ error() }}</p>
@@ -584,6 +608,8 @@ export class CompetitionStartPage implements OnInit {
   readonly startsOn = signal(nextSaturday());
   /** Private = invite only; invitees accept from notifications. */
   readonly isPrivate = signal(false);
+  readonly kidsBands = KIDS_BANDS;
+  readonly kidsBand = signal('explorer');
   readonly draft = signal<CompetitionDetail | null>(null);
   readonly preset = signal('');
   readonly saving = signal(false);
@@ -902,8 +928,8 @@ export class CompetitionStartPage implements OnInit {
       ends_on: null,
       match_weekdays: [],
       timezone: localTimezone(),
-      is_private: this.isPrivate(),
-      ...(this.isPrivate() ? { show_on_landing: false } : {}),
+      is_private: this.isPrivate() || card.key === 'kids',
+      ...(this.isPrivate() || card.key === 'kids' ? { show_on_landing: false } : {}),
     };
     const previous = this.draft();
     const create = this.api.createCompetition(body);
@@ -924,7 +950,7 @@ export class CompetitionStartPage implements OnInit {
         const preset = this.preset();
         const commands =
           preset === 'kids'
-            ? ['/tabs/competitions', competition.id, 'kids']
+            ? ['/tabs/family', competition.id]
             : ['/tabs/competitions', competition.id, 'setup'];
         void this.router.navigate(commands, { replaceUrl: true });
       },
@@ -953,6 +979,10 @@ export class CompetitionStartPage implements OnInit {
       show_on_landing: false,
       is_private: this.isPrivate(),
     };
+    if (card.key === 'kids') {
+      body['is_private'] = true;
+      body['settings_json'] = { kids: { band: this.kidsBand() } };
+    }
     if (card.key === 'custom') {
       body['sport'] = 'Custom';
       const scoring = this.customScoring();

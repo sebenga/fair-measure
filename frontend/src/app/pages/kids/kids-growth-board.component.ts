@@ -141,6 +141,6 @@ export class KidsGrowthBoardComponent implements OnInit {
   }
 
   openFamily(): void {
-    void this.router.navigate(['/tabs/competitions', this.competitionId(), 'kids']);
+    void this.router.navigate(['/tabs/family', this.competitionId()]);
   }
 }

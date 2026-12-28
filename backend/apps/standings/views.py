@@ -61,13 +61,22 @@ class StandingsView(APIView):
                 "participant"
             )
 
+        from apps.kids.services import is_kids_competition
+
         basis = scoring_basis(competition)
+        if is_kids_competition(competition):
+            # Family boards never rank children against each other.
+            table = StandingRowSerializer(rows.order_by("participant__name"), many=True).data
+            for row in table:
+                row["position"] = 0
+        else:
+            table = StandingRowSerializer(rows, many=True).data
         return Response(
             {
                 "competition_id": str(competition.id),
                 "stage_id": str(stage.id) if stage else None,
                 "scoring_basis": basis,
                 "breakdown": criteria_breakdown(competition) if basis == "criteria" else {},
-                "rows": StandingRowSerializer(rows, many=True).data,
+                "rows": table,
             }
         )

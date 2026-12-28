@@ -378,7 +378,7 @@ export class LandingPage {
         this.demoBusy.set(null);
         const path =
           kind === 'kids'
-            ? `/tabs/competitions/${payload.competition_id}/kids`
+            ? `/tabs/family/${payload.competition_id}`
             : kind === 'custom_points'
               ? `/tabs/competitions/${payload.competition_id}/score`
               : `/tabs/competitions/${payload.competition_id}/setup`;

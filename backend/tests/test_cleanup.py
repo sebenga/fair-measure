@@ -241,11 +241,12 @@ def test_create_form_can_edit_the_starter_measures(api):
         format="json",
     )
     assert created.status_code == 201, created.data
-    measures = {item["key"]: item for item in api.get(f"{BASE}/{created.data['id']}/home").data["measures"]}
+    detail = api.get(f"/api/v1/competitions/{created.data['id']}").data
+    measures = {item["code"]: item for item in detail["scoring_categories"]}
     assert set(measures) == {"area", "water-saving"}
-    assert measures["area"]["points"] == 18
-    assert measures["area"]["how"] == "Before and after from the same spot."
-    assert measures["water-saving"]["points"] == 8
+    assert float(measures["area"]["points"]) == 18
+    assert measures["area"]["description"] == "Before and after from the same spot."
+    assert float(measures["water-saving"]["points"]) == 8
     assert "creativity" not in measures
 
 

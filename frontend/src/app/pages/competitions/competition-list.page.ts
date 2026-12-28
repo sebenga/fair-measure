@@ -33,9 +33,8 @@ import { ReleasesService } from '../../core/releases.service';
 import { ApiService } from '../../core/api.service';
 import { InvitesService } from '../../core/invites.service';
 import { extractErrorMessage } from '../../core/error-message';
-import type { Competition } from '../../core/models';
+import { type Competition, isKidsBoard } from '../../core/models';
 import { CompetitionCardComponent } from '../../shared/competition-card.component';
-import { InboxTrayComponent } from '../../shared/inbox-tray.component';
 import { PageHeroComponent } from '../../shared/page-hero.component';
 
 const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
@@ -44,7 +43,6 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
   selector: 'fm-competition-list',
   standalone: true,
   imports: [
-    InboxTrayComponent,
     NgTemplateOutlet,
     PageHeroComponent,
     DatePipe,
@@ -69,18 +67,10 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
     <ion-header translucent="true">
       <ion-toolbar>
         <ion-title>
-          <a
-            class="title-link"
-            [routerLink]="auth.isAuthenticated() ? '/tabs/competitions/new' : '/login'"
-            [queryParams]="auth.isAuthenticated() ? { entry: 'my_leagues' } : null"
-            routerDirection="forward"
-          >
-            Create competitions
-          </a>
+          My boards
         </ion-title>
         <ion-buttons slot="end">
           @if (auth.isAuthenticated()) {
-            <fm-inbox-tray />
             @if (releases.isOpen('games')) {
               <ion-button type="button" routerLink="/tabs/games" routerDirection="forward">
                 <ion-icon slot="start" name="trophy-outline" aria-hidden="true" />
@@ -200,7 +190,8 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
             expandable
             shortcuts
             [showMenu]="true"
-            (open)="openCompetition(competition.id)"
+            [actionLabel]="isFamily(competition) ? 'Open family board' : ''"
+            (open)="openCompetition(competition.id, competition)"
             (menuClick)="openMenu(competition)"
           />
         }
@@ -251,7 +242,7 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
             <p class="demo-eyebrow">Deleted</p>
             <h3>Restore a competition</h3>
             <p class="demo-hidden">
-              These are hidden from Create competitions. Scores, fixtures and the feed are still kept.
+              These are hidden from My boards. Scores, fixtures and the feed are still kept.
             </p>
             @for (competition of deleted(); track competition.id) {
               <div class="deleted-row">
@@ -294,7 +285,7 @@ const SHOW_DEMOS_KEY = 'fm.my-leagues.show-demos';
 
       <ng-template #createBanner>
         <fm-page-hero
-          [eyebrow]="'Create competitions'"
+          [eyebrow]="'My boards'"
           [title]="auth.isAuthenticated() ? 'Your competitions, live.' : 'See how a competition runs.'"
           subtitle="Run as many competitions as you need, each with its own scoring, table and feed."
           image="assets/landing/moment-fans.jpg"
@@ -623,8 +614,13 @@ export class CompetitionListPage {
     this.competitionInvites.refresh();
   }
 
-  openCompetition(id: string): void {
-    void this.router.navigate(['/tabs/competitions', id]);
+  isFamily(competition: Competition): boolean {
+    return isKidsBoard(competition) && this.releases.isOpen('kids');
+  }
+
+  openCompetition(id: string, competition?: Competition): void {
+    const family = competition && this.isFamily(competition);
+    void this.router.navigate([family ? '/tabs/family' : '/tabs/competitions', id]);
   }
 
   async openMenu(competition: Competition): Promise<void> {
@@ -658,7 +654,7 @@ export class CompetitionListPage {
       next: () => {
         this.deleted.update((current) => current.filter((item) => item.id !== competition.id));
         this.load(false);
-        void this.toast(`${competition.name} is back on Create competitions.`, 'success');
+        void this.toast(`${competition.name} is back on My boards.`, 'success');
       },
       error: (err: unknown) => {
         void this.toast(extractErrorMessage(err, 'Could not restore that competition.'), 'danger');

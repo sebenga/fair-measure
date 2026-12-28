@@ -847,6 +847,17 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
         : of([] as TeamPick[]),
     }).subscribe({
       next: ({ competition, picks }) => {
+        const demo = competition.settings_json?.['demo_league'] as { active?: boolean } | undefined;
+        if (
+          isKidsBoard(competition) &&
+          !demo?.active &&
+          competition.my_role &&
+          this.auth.isAuthenticated() &&
+          this.releases.isOpen('kids')
+        ) {
+          void this.router.navigate(['/tabs/family', competition.id], { replaceUrl: true });
+          return;
+        }
         this.competition.set(competition);
         this.publishAd();
         this.maybeOfferGuide();
@@ -1290,7 +1301,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
       buttons.push({ text: 'Setup', handler: () => this.openSetup() });
     }
     if (this.isKidsBoard() && this.releases.isOpen('kids')) {
-      buttons.push({ text: 'Kids', handler: () => this.openKids() });
+      buttons.push({ text: 'Family', handler: () => this.openKids() });
     }
     if (this.canManage() && this.scoutingAvailable()) {
       buttons.push({
@@ -1426,7 +1437,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
   }
 
   openKids(): void {
-    void this.router.navigate(['/tabs/competitions', this.competitionId, 'kids']);
+    void this.router.navigate(['/tabs/family', this.competitionId]);
   }
 
   openSquad(): void {

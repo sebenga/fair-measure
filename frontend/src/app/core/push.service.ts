@@ -80,6 +80,12 @@ export class PushService {
     }
   }
 
+  /** This device's push token without registering it to the signed-in account. */
+  async deviceToken(): Promise<string | null> {
+    if (!this.supported()) return null;
+    return Capacitor.isNativePlatform() ? this.nativeToken() : this.webToken();
+  }
+
   private async register(token: string): Promise<void> {
     const platform = Capacitor.isNativePlatform()
       ? (Capacitor.getPlatform() as 'ios' | 'android')

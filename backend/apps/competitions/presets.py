@@ -340,10 +340,17 @@ from .stat_types import STAT_SCORE_TYPES
 for _key, _rows in STAT_SCORE_TYPES.items():
     if _key in PRESETS:
         _have = {item["key"] for item in PRESETS[_key].get("score_types") or []}
+        _stats = {row["key"] for row in _rows}
         PRESETS[_key] = {
             **PRESETS[_key],
             "score_types": [
-                *(PRESETS[_key].get("score_types") or []),
+                # A preset that lists a player stat itself still records it as a stat.
+                *(
+                    {**item, "stat": True}
+                    if item["key"] in _stats and not item.get("affects_score")
+                    else item
+                    for item in PRESETS[_key].get("score_types") or []
+                ),
                 *(row for row in _rows if row["key"] not in _have),
             ],
         }
@@ -514,7 +521,7 @@ def kids_measure_groups() -> list[dict]:
     return [
         {"key": "chores", "label": "Chores"},
         {"key": "education", "label": "Education"},
-        {"key": "sport", "label": "Sport"},
+        {"key": "sport", "label": "Extra-mural activities"},
         {"key": "character", "label": "Character"},
     ]
 
@@ -675,11 +682,23 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
         raise ValueError(f"Unknown preset '{preset_key}'.")
     preset = with_unit_count(preset, unit_count)
     score_types = preset_score_types(preset_key, preset)
+    kids_existing = False
+    if preset_key == "kids":
+        from apps.kids.catalogue import band_measures
+
+        stored = dict(competition.settings_json or {})
+        stored_kids = dict(stored.get("kids") or {})
+        kids_existing = stored.get("preset") == "kids" and competition.scoring_categories.exists()
+        if kids_existing:
+            # A catalogue update never overwrites a family's own measures.
+            score_types = list(stored.get("score_types") or [])
+        else:
+            score_types = band_measures(stored_kids.get("band"))
 
     # Re-applying a preset updates categories it already added instead of
     # stacking a second copy of every score type.
     desired_codes = set()
-    for index, item in enumerate(_categories(score_types)):
+    for index, item in enumerate([] if kids_existing else _categories(score_types)):
         desired_codes.add(item["code"])
         values = {
             "name": item["name"],
@@ -827,13 +846,6 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
                 "deductions_enabled": False,
                 "sibling_compare": False,
                 "show_on_discover": False,
-                "levels": [
-                    {"key": "seedling", "label": "Seedling", "min_points": 0},
-                    {"key": "protea", "label": "Protea", "min_points": 50},
-                    {"key": "springbok", "label": "Springbok", "min_points": 150},
-                    {"key": "baobab", "label": "Baobab", "min_points": 350},
-                    {"key": "big-five", "label": "Big Five", "min_points": 700},
-                ],
                 "improvement_bonus": 10,
                 "categories": (
                     [
@@ -844,16 +856,27 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
                     or [
                         {"key": "chores", "label": "Chores"},
                         {"key": "education", "label": "Education"},
-                        {"key": "sport", "label": "Sport and extramurals"},
+                        {"key": "sport", "label": "Extra-mural activities"},
                         {"key": "character", "label": "Character"},
                     ]
                 ),
             },
             **dict(settings.get("kids") or {}),
         }
-        # Family boards stay off scouting. Privacy is the creator's choice (default
-        # private on the create form); do not force private here so Setup can open one.
+        from apps.kids.catalogue import BANDS, PRESET_VERSION, band_key
+
+        kids = settings["kids"]
+        if not kids_existing:
+            kids["band_chosen"] = kids.get("band") in BANDS
+            kids["band"] = band_key(kids.get("band"))
+            kids["preset_version"] = PRESET_VERSION
+        kids["deductions_enabled"] = False
+        kids["sibling_compare"] = False
+        kids["show_on_discover"] = False
+        # Family boards are always private and stay off scouting.
         competition.open_to_scouts = False
+        competition.is_private = True
+        competition.show_on_landing = False
     competition.settings_json = settings
     update_fields = ["settings_json", "updated_at"]
     # League-only presets (e.g. Scrabble word challenge) cannot keep a cup format.
@@ -862,7 +885,7 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
         competition.format = "league"
         update_fields.append("format")
     if preset_key == "kids":
-        update_fields.append("open_to_scouts")
+        update_fields.extend(["open_to_scouts", "is_private", "show_on_landing"])
     competition.save(update_fields=update_fields)
     if preset_key == "kids":
         from apps.kids.services import bootstrap_kids

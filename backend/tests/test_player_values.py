@@ -96,7 +96,7 @@ def test_injured_and_suspended_players_cannot_be_named_on_a_team_sheet(api):
     team = Participant.objects.create(competition=competition, name="Home XI", kind="team")
     squad = [
         RosterMember.objects.create(participant=team, name=f"Player {index}", number=index)
-        for index in range(1, 15)
+        for index in range(1, 16)
     ]
     away = Participant.objects.create(competition=competition, name="Away XI", kind="team")
     fixture = Fixture.objects.create(competition=competition, label="Round 1", duration_minutes=90)
