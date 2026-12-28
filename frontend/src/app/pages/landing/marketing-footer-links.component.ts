@@ -19,8 +19,8 @@ import { ReleasesService } from '../../core/releases.service';
       display: flex;
       flex-wrap: wrap;
       gap: 10px 14px;
-      margin: 22px 0 8px;
-      padding: 0 2px;
+      margin: 28px 0 12px;
+      padding: 16px 2px 8px;
     }
     a,
     button {

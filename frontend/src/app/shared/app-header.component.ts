@@ -13,9 +13,11 @@ import { addIcons } from 'ionicons';
 import { chevronDownOutline, logOutOutline, personCircleOutline } from 'ionicons/icons';
 import { filter } from 'rxjs';
 
+import { LANDING_STATE } from '../core/auth.guard';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { type Competition, isKidsBoard } from '../core/models';
+import { ReleasesService } from '../core/releases.service';
 import { InboxTrayComponent } from './inbox-tray.component';
 
 const BOARD_PATH = /^\/tabs\/(?:competitions|family)\/([0-9a-f-]{36})/i;
@@ -65,6 +67,17 @@ const BOARD_PATH = /^\/tabs\/(?:competitions|family)\/([0-9a-f-]{36})/i;
           </div>
         }
       </div>
+
+      <nav class="links" aria-label="Site">
+        <button type="button" (click)="goHome()">Home</button>
+        @if (releases.isOpen('kids')) {
+          <a routerLink="/child-development" (click)="close()">Kids</a>
+        }
+        <a routerLink="/corporate" (click)="close()">Corporate</a>
+        <a routerLink="/government" (click)="close()">Government</a>
+        <a routerLink="/sponsors" (click)="close()">Sponsors</a>
+        <a routerLink="/contact" (click)="close()">Contact</a>
+      </nav>
 
       <div class="end">
         <fm-inbox-tray />
@@ -152,6 +165,22 @@ const BOARD_PATH = /^\/tabs\/(?:competitions|family)\/([0-9a-f-]{36})/i;
     }
     .switcher {
       flex: 0 1 auto;
+    }
+    .links {
+      display: none;
+      flex: 1 1 auto;
+      min-width: 0;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      color: var(--ion-color-medium);
+      font-size: 0.88rem;
+    }
+    .links a,
+    .links button {
+      padding: 0;
+      white-space: nowrap;
+      font-weight: 650;
     }
     .switch {
       display: inline-flex;
@@ -254,6 +283,14 @@ const BOARD_PATH = /^\/tabs\/(?:competitions|family)\/([0-9a-f-]{36})/i;
       z-index: 1;
       cursor: default;
     }
+    @media (min-width: 880px) {
+      .links {
+        display: flex;
+      }
+      .switch span {
+        max-width: 140px;
+      }
+    }
     @media (max-width: 640px) {
       .brand-name {
         display: none;
@@ -272,6 +309,7 @@ export class AppHeaderComponent {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   readonly auth = inject(AuthService);
+  readonly releases = inject(ReleasesService);
 
   private readonly url = signal(this.router.url);
   readonly boards = signal<Competition[]>([]);
@@ -321,6 +359,11 @@ export class AppHeaderComponent {
 
   close(): void {
     this.open.set(null);
+  }
+
+  goHome(): void {
+    this.close();
+    void this.router.navigateByUrl('/tabs/home', { state: LANDING_STATE });
   }
 
   signOut(): void {

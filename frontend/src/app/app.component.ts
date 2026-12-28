@@ -162,7 +162,8 @@ import { RealtimeService } from './core/realtime.service';
       }
       .app-nav {
         flex: 0 0 auto;
-        z-index: 100;
+        position: relative;
+        z-index: 200;
         padding: 10px 12px 8px;
         background: var(--ion-background-color, #f6f7f8);
       }

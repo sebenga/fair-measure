@@ -33,6 +33,7 @@ import { AppHeaderComponent } from '../../shared/app-header.component';
       border-radius: 999px;
       background: var(--fm-surface);
       box-shadow: 0 8px 24px rgb(15 23 42 / 6%);
+      overflow: visible;
     }
     .brand,
     .ghost,
@@ -73,7 +74,11 @@ import { AppHeaderComponent } from '../../shared/app-header.component';
     }
     .links {
       display: none;
-      gap: 18px;
+      flex: 1 1 auto;
+      min-width: 0;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 14px;
       color: var(--ion-color-medium);
       font-size: 0.92rem;
     }
@@ -198,7 +203,7 @@ import { AppHeaderComponent } from '../../shared/app-header.component';
     .mobile-inbox {
       display: grid;
     }
-    @media (min-width: 1320px) {
+    @media (min-width: 880px) {
       .links {
         display: flex;
       }
@@ -227,7 +232,7 @@ import { AppHeaderComponent } from '../../shared/app-header.component';
         <button type="button" (click)="goHomeSection('try')">Demos</button>
         <button type="button" (click)="goHomeSection('public')">Who uses it</button>
         @if (releases.isOpen('kids')) {
-          <a routerLink="/child-development">Child development</a>
+          <a routerLink="/child-development">Kids</a>
         }
         <a routerLink="/corporate">Corporate</a>
         <a routerLink="/government">Government</a>

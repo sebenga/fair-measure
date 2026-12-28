@@ -1,6 +1,6 @@
 :host {
-  display: block;
-  min-height: 100%;
+  display: flex;
+  flex-direction: column;
   background: var(--ion-background-color, #f6f7f8);
   --bg: var(--ion-background-color, #f6f7f8);
   --ink: var(--fm-ink);
@@ -10,14 +10,8 @@
   --line: var(--fm-line);
 }
 
-:host.ion-page {
-  display: flex;
-  flex-direction: column;
-}
-
 .top-competitions-header {
   position: relative;
-  flex: 0 0 auto;
   box-shadow: none;
   background: var(--bg);
 }
@@ -31,13 +25,13 @@
 }
 
 ion-content {
+  flex: 1 1 auto;
+  min-height: 0;
   --background: var(--bg);
   --padding-start: 0;
   --padding-end: 0;
   --padding-top: 0;
   --padding-bottom: 0;
-  flex: 1 1 auto;
-  min-height: 0;
 }
 
 ion-content::part(background),
@@ -49,13 +43,8 @@ ion-content::part(scroll) {
   box-sizing: border-box;
   width: 100%;
   min-height: 100%;
-  padding: 10px 12px 28px;
+  padding: 10px 12px calc(32px + env(safe-area-inset-bottom, 0px));
   color: var(--ink);
-}
-
-/* Keep the last sections clear of the bottom tab bar when Home is inside tabs. */
-:host-context(ion-tabs) .landing {
-  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
 }
 
 .nav,
