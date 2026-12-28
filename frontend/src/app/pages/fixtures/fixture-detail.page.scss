@@ -122,6 +122,35 @@
       overflow-wrap: anywhere;
     }
 
+    .sheet-team {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 8px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      text-decoration: none;
+      cursor: pointer;
+
+      small {
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: rgb(255 255 255 / 0.18);
+        font-size: 0.68rem;
+        font-weight: 600;
+      }
+
+      .name {
+        flex: 0 1 auto;
+      }
+    }
+
     .score {
       font-size: 1.7rem;
       font-weight: 750;

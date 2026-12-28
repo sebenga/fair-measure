@@ -1,4 +1,5 @@
 import { CompetitionNavComponent } from './competition-nav.component';
+import { TeamProfileSheetComponent } from './team-profile-sheet.component';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -29,7 +30,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
 @Component({
   selector: 'fm-team-profile',
   standalone: true,
-  imports: [CompetitionNavComponent, BackHrefPipe, IonBackButton,
+  imports: [CompetitionNavComponent, TeamProfileSheetComponent, BackHrefPipe, IonBackButton,
     FormsModule,
     RouterLink,
     IonHeader,
@@ -76,102 +77,6 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
         @if (current.kind !== 'team') {
           <p class="hint">This entrant is not a team. Name a team from Setup, then pick profiles here.</p>
         } @else {
-          <h3 class="fm-section-title">About</h3>
-          @if (canManage()) {
-            <ion-list inset="true">
-              <ion-item>
-                <ion-textarea
-                  label="Description"
-                  labelPlacement="stacked"
-                  [(ngModel)]="description"
-                  [autoGrow]="true"
-                  maxlength="500"
-                />
-              </ion-item>
-            </ion-list>
-            <ion-button expand="block" class="action" fill="outline" (click)="saveAbout()" [disabled]="busy()">
-              Save
-            </ion-button>
-          } @else if (current.description) {
-            <p class="hint">{{ current.description }}</p>
-          }
-
-          <h3 class="fm-section-title">Team admins ({{ (current.admins ?? []).length }})</h3>
-          <p class="hint">
-            Team admins submit this team's match-day sheet before kickoff. After the match starts, only the
-            referee or a competition owner/admin can change the sheet.
-          </p>
-          @if ((current.admins ?? []).length === 0) {
-            <div class="fm-empty compact">
-              <p>No team admins yet. Assign at least one so someone can pick the team sheet.</p>
-            </div>
-          } @else {
-            <ion-list inset="true">
-              @for (admin of current.admins ?? []; track admin.id) {
-                <ion-item>
-                  <ion-label>
-                    <h2>{{ admin.display_name }}</h2>
-                    <p>Team admin</p>
-                  </ion-label>
-                  @if (canAssignAdmins()) {
-                    <ion-button
-                      slot="end"
-                      size="small"
-                      fill="clear"
-                      color="danger"
-                      [disabled]="busy()"
-                      (click)="removeAdmin(admin.id)"
-                    >
-                      Remove
-                    </ion-button>
-                  }
-                </ion-item>
-              }
-            </ion-list>
-          }
-          @if (canAssignAdmins()) {
-            <p class="hint">
-              Search members and add as many team admins as you need. There is no admin cap.
-            </p>
-            <ion-searchbar
-              placeholder="Search members to add as admin"
-              [debounce]="150"
-              [value]="adminQuery()"
-              (ionInput)="adminQuery.set($any($event.detail.value) ?? '')"
-            />
-            <ion-list inset="true">
-              @for (member of adminCandidates(); track member.id) {
-                <ion-item>
-                  <ion-label>
-                    <h2>{{ member.user.display_name }}</h2>
-                    <p>{{ member.member_email || member.role }}</p>
-                  </ion-label>
-                  <ion-button
-                    slot="end"
-                    size="small"
-                    fill="outline"
-                    [disabled]="busy()"
-                    (click)="addAdmin(member.user.id)"
-                  >
-                    Add admin
-                  </ion-button>
-                </ion-item>
-              } @empty {
-                <ion-item>
-                  <ion-label>
-                    <p>
-                      @if (adminQuery().trim()) {
-                        No matching members.
-                      } @else {
-                        Every competition member who can be a team admin is already assigned.
-                      }
-                    </p>
-                  </ion-label>
-                </ion-item>
-              }
-            </ion-list>
-          }
-
           <h3 class="fm-section-title">Members ({{ current.roster.length }})</h3>
           @if (usesHandicap()) {
             <p class="hint">
@@ -298,6 +203,10 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
             </div>
           }
 
+          @if (canManage() && competition(); as league) {
+            <fm-team-profile-sheet [competitionId]="league.id" [team]="current" />
+          }
+
           @if (pendingPicks().length) {
             <h3 class="fm-section-title">Waiting to accept</h3>
             <ion-list inset="true">
@@ -324,8 +233,9 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
             </ion-list>
           }
 
+          <section class="add-team-players" aria-label="Add players">
           @if (canManage() && entryOpen()) {
-            <h3 class="fm-section-title">{{ teamEntry() === 'draft' ? 'Add a player' : 'Pick a profile' }}</h3>
+            <h3 class="fm-section-title">Add a player to {{ current.name }}</h3>
             <p class="hint" [class.below-min]="belowSquadMinimum()">
               A team needs at least {{ squadSize() }} to start. You can add more than that at any time.
               @if (belowSquadMinimum()) {
@@ -333,7 +243,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
               }
             </p>
             <ion-searchbar
-              placeholder="Search profiles"
+              placeholder="Search player profiles"
               [debounce]="150"
               (ionInput)="profileQuery.set($any($event.detail.value) ?? '')"
             />
@@ -350,7 +260,7 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
                     [disabled]="profileBlocked(profile.id) || busy()"
                     (click)="$event.stopPropagation(); $event.preventDefault(); pickProfile(profile)"
                   >
-                    {{ teamEntry() === 'draft' ? 'Add' : 'Pick' }}
+                    Add
                   </ion-button>
                 </ion-item>
               }
@@ -388,6 +298,114 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
               }
             </ion-note>
 
+          }
+          </section>
+
+          @if (canManage() && !entryOpen()) {
+            <p class="hint">
+              Finish naming the teams on Setup before adding players to {{ current.name }}.
+              @if (canAssignAdmins()) {
+                <a [routerLink]="backHref()" [queryParams]="{ section: 'entrants' }">Open Setup</a>
+              }
+            </p>
+          }
+
+          <h3 class="fm-section-title">About</h3>
+          @if (canManage()) {
+            <ion-list inset="true">
+              <ion-item>
+                <ion-textarea
+                  label="Description"
+                  labelPlacement="stacked"
+                  [(ngModel)]="description"
+                  [autoGrow]="true"
+                  maxlength="500"
+                />
+              </ion-item>
+            </ion-list>
+            <ion-button expand="block" class="action" fill="outline" (click)="saveAbout()" [disabled]="busy()">
+              Save
+            </ion-button>
+          } @else if (current.description) {
+            <p class="hint">{{ current.description }}</p>
+          }
+
+          <h3 class="fm-section-title">Team admins ({{ (current.admins ?? []).length }})</h3>
+          <p class="hint">
+            Team admins create this team's sheet here and link it to fixtures before kickoff.
+          </p>
+          @if ((current.admins ?? []).length === 0) {
+            <p class="hint">No team admins yet. Search members below to assign someone.</p>
+          } @else {
+            @if ((current.admins ?? []).length > 1) {
+              <ion-searchbar
+                class="admin-search"
+                placeholder="Search team admins"
+                [debounce]="150"
+                [value]="assignedAdminQuery()"
+                (ionInput)="assignedAdminQuery.set($any($event.detail.value) ?? '')"
+              />
+            }
+            <div class="admin-list" role="list">
+              @for (admin of visibleAdmins(); track admin.id) {
+                <div class="admin-row" role="listitem">
+                  <span class="admin-name">{{ admin.display_name }}</span>
+                  @if (canAssignAdmins()) {
+                    <button
+                      type="button"
+                      class="admin-action danger"
+                      [disabled]="busy()"
+                      (click)="removeAdmin(admin.id)"
+                    >
+                      Remove
+                    </button>
+                  }
+                </div>
+              } @empty {
+                <p class="admin-empty">No matching admins.</p>
+              }
+            </div>
+          }
+          @if (canAssignAdmins()) {
+            <p class="hint">
+              Search members and add as many team admins as you need. There is no admin cap.
+            </p>
+            <ion-searchbar
+              class="admin-search"
+              placeholder="Search members to add as admin"
+              [debounce]="150"
+              [value]="adminQuery()"
+              (ionInput)="adminQuery.set($any($event.detail.value) ?? '')"
+            />
+            <div class="admin-list" role="list">
+              @for (member of adminCandidates(); track member.id) {
+                <div class="admin-row" role="listitem">
+                  <span class="admin-name">
+                    {{ member.user.display_name }}
+                    <small>{{ member.member_email || member.role }}</small>
+                  </span>
+                  <button
+                    type="button"
+                    class="admin-action"
+                    [disabled]="busy()"
+                    (click)="addAdmin(member.user.id)"
+                  >
+                    Add admin
+                  </button>
+                </div>
+              } @empty {
+                <p class="admin-empty">
+                  @if (adminQuery().trim()) {
+                    No matching members.
+                  } @else {
+                    Every competition member who can be a team admin is already assigned.
+                  }
+                </p>
+              }
+            </div>
+          }
+
+          @if (canManage() && entryOpen()) {
             <h3 class="fm-section-title">Create a player (no phone)</h3>
             <p class="hint">
               Owners, league admins and team admins can create a profile for someone with no Fair Measure
@@ -746,6 +764,14 @@ export class TeamProfilePage implements OnInit {
   });
 
   readonly adminQuery = signal('');
+  readonly assignedAdminQuery = signal('');
+
+  readonly visibleAdmins = computed(() => {
+    const query = this.assignedAdminQuery().trim().toLowerCase();
+    const admins = this.team()?.admins ?? [];
+    if (!query) return admins;
+    return admins.filter((admin) => admin.display_name.toLowerCase().includes(query));
+  });
 
   readonly adminCandidates = computed(() => {
     const taken = new Set((this.team()?.admins ?? []).map((admin) => admin.id));

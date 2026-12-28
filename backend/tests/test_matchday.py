@@ -184,7 +184,7 @@ def test_team_admins_pick_before_kickoff_and_lock_out_after(api, league, other_u
         _url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json"
     ).status_code == 200
 
-    # Accepted referee can edit the sheet once the match is live.
+    # An accepted referee can substitute but cannot create or edit a team sheet.
     ref = User.objects.create_user(email="sheet-ref@example.com", password="pass-pass-pass")
     Membership.objects.create(competition=competition, user=ref, role=Role.MEMBER)
     _accept_referee(fixture, ref)
@@ -192,7 +192,29 @@ def test_team_admins_pick_before_kickoff_and_lock_out_after(api, league, other_u
     referee.force_authenticate(ref)
     assert referee.put(
         _url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json"
-    ).status_code == 200
+    ).status_code == 403
+    assert referee.put(_profile_url(sides[0]), _sheet(sides[0]), format="json").status_code == 403
+    day = referee.get(_url(fixture, "team-sheets")).data
+    assert day["sides"][0]["can_edit"] is False
+    assert day["can_substitute"] is True
+    squad = _squad(sides[0])
+    made = referee.post(
+        _url(fixture, "substitutions"),
+        {
+            "side": str(sides[0].id),
+            "player_off": str(squad[1].id),
+            "player_on": str(squad[11].id),
+            "minute": 10,
+        },
+        format="json",
+    )
+    assert made.status_code == 201, made.data
+
+    fixture.status = Fixture.Status.SCHEDULED
+    fixture.save()
+    assert referee.put(
+        _url(fixture, f"team-sheets/{sides[1].id}"), _sheet(sides[1]), format="json"
+    ).status_code == 403
 
 
 def test_substitutions_follow_the_bench_and_the_limit(api, league, user):
@@ -500,3 +522,162 @@ def test_every_team_competition_provides_team_sheets(api):
     )
     assert individual.status_code == 201, individual.data
     assert team_sheet_config(Competition.objects.get(pk=individual.data["id"])) is None
+
+
+def _profile_url(side, tail=""):
+    team = side.participant
+    return f"/api/v1/competitions/{team.competition_id}/participants/{team.id}/team-sheet{tail}"
+
+
+def test_profile_team_sheet_has_unlimited_substitutes_and_links_to_a_fixture(api, league):
+    _, fixture, sides = league
+    side = sides[0]
+    for index in range(15, 31):
+        RosterMember.objects.create(participant=side.participant, name=f"Extra {index}", number=index)
+    body = _sheet(side)
+    assert len(body["bench"]) == 19
+
+    empty = api.get(_profile_url(side))
+    assert empty.status_code == 200, empty.data
+    assert empty.data["sheet"] is None
+    assert [row["fixture_id"] for row in empty.data["fixtures"]] == [str(fixture.id)]
+
+    link = _profile_url(side, f"/fixtures/{fixture.id}")
+    assert api.post(link).status_code == 400
+
+    saved = api.put(_profile_url(side), body, format="json")
+    assert saved.status_code == 200, saved.data
+    assert len(saved.data["sheet"]["bench"]) == 19
+
+    linked = api.post(link)
+    assert linked.status_code == 200, linked.data
+    assert linked.data["fixtures"][0]["linked"] is True
+    home = api.get(_url(fixture, "team-sheets")).data["sides"][0]
+    assert home["unlimited_bench"] is True
+    assert len(home["lineup"]["bench"]) == 19
+    assert api.put(_url(fixture, f"team-sheets/{side.id}"), body, format="json").status_code == 200
+
+    edited = {**body, "bench": body["bench"][:15]}
+    resaved = api.put(_profile_url(side), edited, format="json")
+    assert resaved.status_code == 200, resaved.data
+    assert resaved.data["warnings"] == []
+    lineup = FixtureLineup.objects.get(side=side)
+    assert lineup.entries.filter(role=LineupEntry.Role.BENCH).count() == 15
+
+    partial = api.put(_profile_url(side), {**body, "starters": body["starters"][:3]}, format="json")
+    assert partial.status_code == 200, partial.data
+    assert len(partial.data["warnings"]) == 1
+
+    unlinked = api.delete(link)
+    assert unlinked.status_code == 200, unlinked.data
+    assert unlinked.data["fixtures"][0]["linked"] is False
+    assert FixtureLineup.objects.filter(side=side).exists()
+
+
+def test_profile_team_sheet_is_for_team_managers_only(api, league, other_user):
+    from apps.competitions.models import TeamAdmin
+
+    competition, fixture, sides = league
+    Membership.objects.create(competition=competition, user=other_user, role=Role.MEMBER)
+    member = APIClient()
+    member.force_authenticate(other_user)
+    assert member.get(_profile_url(sides[0])).status_code == 403
+    assert member.put(_profile_url(sides[0]), _sheet(sides[0]), format="json").status_code == 403
+
+    TeamAdmin.objects.create(participant=sides[0].participant, user=other_user)
+    assert member.put(_profile_url(sides[0]), _sheet(sides[0]), format="json").status_code == 200
+    link = _profile_url(sides[0], f"/fixtures/{fixture.id}")
+    assert member.post(link).status_code == 200
+    fixture.status = Fixture.Status.LIVE
+    fixture.save(update_fields=["status"])
+    assert member.post(link).status_code == 400
+
+
+def test_team_admin_requests_a_substitution_and_the_referee_decides(api, league, other_user):
+    from apps.competitions.models import TeamAdmin
+
+    competition, fixture, sides = league
+    assert api.put(
+        _url(fixture, f"team-sheets/{sides[0].id}"), _sheet(sides[0]), format="json"
+    ).status_code == 200
+    assert api.put(
+        _url(fixture, f"team-sheets/{sides[1].id}"), _sheet(sides[1]), format="json"
+    ).status_code == 200
+    Membership.objects.create(competition=competition, user=other_user, role=Role.MEMBER)
+    TeamAdmin.objects.create(participant=sides[0].participant, user=other_user)
+    admin = APIClient()
+    admin.force_authenticate(other_user)
+    ref = User.objects.create_user(email="request-ref@example.com", password="pass-pass-pass")
+    Membership.objects.create(competition=competition, user=ref, role=Role.MEMBER)
+    _accept_referee(fixture, ref)
+    referee = APIClient()
+    referee.force_authenticate(ref)
+
+    squad = _squad(sides[0])
+    body = {
+        "side": str(sides[0].id),
+        "player_off": str(squad[1].id),
+        "player_on": str(squad[11].id),
+        "minute": 20,
+    }
+    url = _url(fixture, "substitution-requests")
+    early = admin.post(url, body, format="json")
+    assert early.status_code == 201, early.data
+    early_id = early.data["substitution_requests"][0]["id"]
+    early_url = _url(fixture, f"substitution-requests/{early_id}")
+    assert referee.post(early_url, {"action": "approve"}, format="json").status_code == 400
+    assert admin.post(early_url, {"action": "cancel"}, format="json").status_code == 200
+
+    fixture.status = Fixture.Status.LIVE
+    fixture.save()
+    away = _squad(sides[1])
+    other = {
+        "side": str(sides[1].id),
+        "player_off": str(away[1].id),
+        "player_on": str(away[11].id),
+    }
+    assert admin.post(url, other, format="json").status_code == 403
+    assert admin.post(_url(fixture, "substitutions"), body, format="json").status_code == 403
+
+    made = admin.post(url, body, format="json")
+    assert made.status_code == 201, made.data
+    assert made.data["sides"][0]["can_request_substitution"] is True
+    assert made.data["sides"][1]["can_request_substitution"] is False
+    assert made.data["substitutions"] == []
+    assert admin.post(url, body, format="json").status_code == 400
+    live = admin.get(_profile_url(sides[0])).data["substitution_fixtures"]
+    assert [row["fixture_id"] for row in live] == [str(fixture.id)]
+
+    request_id = made.data["substitution_requests"][0]["id"]
+    decide = _url(fixture, f"substitution-requests/{request_id}")
+    assert admin.post(decide, {"action": "approve"}, format="json").status_code == 403
+    assert len(referee.get(_url(fixture, "team-sheets")).data["substitution_requests"]) == 1
+
+    approved = referee.post(decide, {"action": "approve", "minute": 22}, format="json")
+    assert approved.status_code == 200, approved.data
+    assert approved.data["substitution_requests"] == []
+    sub = approved.data["substitutions"][0]
+    assert sub["player_on"]["player_id"] == str(squad[11].id)
+    assert sub["minute"] == 22
+    assert referee.post(decide, {"action": "approve"}, format="json").status_code == 400
+
+    again = {**body, "player_off": str(squad[2].id), "player_on": str(squad[12].id)}
+    second = admin.post(url, again, format="json").data["substitution_requests"][0]["id"]
+    declined = referee.post(
+        _url(fixture, f"substitution-requests/{second}"), {"action": "decline"}, format="json"
+    )
+    assert declined.status_code == 200
+    assert len(declined.data["substitutions"]) == 1
+
+    third = admin.post(url, again, format="json").data["substitution_requests"][0]["id"]
+    cancelled = admin.post(
+        _url(fixture, f"substitution-requests/{third}"), {"action": "cancel"}, format="json"
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.data["substitution_requests"] == []
+
+    owned = api.post(url, again, format="json")
+    assert owned.status_code == 201, owned.data
+    fixture.status = Fixture.Status.COMPLETED
+    fixture.save()
+    assert admin.post(url, again, format="json").status_code == 400

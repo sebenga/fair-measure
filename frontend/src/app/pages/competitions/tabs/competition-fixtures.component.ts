@@ -26,12 +26,15 @@ import {
 } from '@ionic/angular/standalone';
 
 import { ApiService } from '../../../core/api.service';
+import { AuthService } from '../../../core/auth.service';
+import { canOpenMatchDaySheet } from '../../../core/match-day-sheet';
 import { extractErrorMessage } from '../../../core/error-message';
 import {
   isFinishedFixture,
   showsFixtureScore,
   type CompetitionDetail,
   type Fixture,
+  type FixtureSide,
   type FixtureHighlight,
   type MatchRating,
   type Paginated,
@@ -186,8 +189,23 @@ interface FixtureGroup {
 
             <div class="sides">
               @for (side of fixture.sides; track side.id) {
-                <div class="side" [class.winner]="side.outcome === 'win'">
-                  <span class="name">{{ side.participant.short_name || side.participant.name }}</span>
+                <div
+                  class="side"
+                  [class.winner]="side.outcome === 'win'"
+                  [class.sheet-access]="canOpenSheet(fixture, side)"
+                  (click)="openSheetFromList($event, fixture, side)"
+                >
+                  <span
+                    class="name"
+                    [attr.role]="canOpenSheet(fixture, side) ? 'button' : null"
+                    [attr.tabindex]="canOpenSheet(fixture, side) ? 0 : null"
+                    [attr.aria-label]="canOpenSheet(fixture, side) ? 'Team sheet for ' + side.participant.name : null"
+                    (keydown.enter)="openSheetFromList($event, fixture, side)"
+                    (keydown.space)="openSheetFromList($event, fixture, side)"
+                  >{{ side.participant.short_name || side.participant.name }}</span>
+                  @if (canOpenSheet(fixture, side)) {
+                    <span class="sheet-label">Team sheet</span>
+                  }
                   @if (side.forfeited) {
                     <ion-badge color="danger">FF</ion-badge>
                   }
@@ -436,6 +454,30 @@ interface FixtureGroup {
         }
       }
 
+      .side.sheet-access {
+        cursor: pointer;
+        border-radius: 6px;
+      }
+
+      .side.sheet-access .name {
+        color: var(--ion-text-color);
+        font-weight: 650;
+      }
+
+      .side.sheet-access:hover {
+        background: color-mix(in srgb, var(--ion-color-primary) 8%, transparent);
+      }
+
+      .sheet-label {
+        flex: 0 0 auto;
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--ion-color-primary) 12%, transparent);
+        color: var(--ion-text-color);
+        font-size: 0.68rem;
+        font-weight: 600;
+      }
+
       .side.winner {
         .name,
         .score {
@@ -554,6 +596,7 @@ interface FixtureGroup {
 export class CompetitionFixturesComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
   private readonly realtime = inject(RealtimeService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly results = inject(ResultsService);
@@ -871,6 +914,19 @@ export class CompetitionFixturesComponent implements OnInit {
   canManage(): boolean {
     const role = this.competition().my_role;
     return role === 'owner' || role === 'admin';
+  }
+
+  readonly canOpenSheet = (fixture: Fixture, side: FixtureSide): boolean =>
+    this.auth.isAuthenticated() && !this.resultType() && canOpenMatchDaySheet(fixture, side);
+
+  openSheetFromList(event: Event, fixture: Fixture, side: FixtureSide): void {
+    if (!this.canOpenSheet(fixture, side)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void this.router.navigate(
+      ['/tabs/competitions', this.competition().id, 'teams', side.participant.id],
+      { queryParams: { sheet: fixture.id } },
+    );
   }
 
   openFixture(fixture: Fixture): void {

@@ -1,7 +1,10 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { IonIcon } from '@ionic/angular/standalone';
 
+import { Router } from '@angular/router';
 import { ApiService } from '../../../core/api.service';
+import { AuthService } from '../../../core/auth.service';
+import { canOpenMatchDaySheet } from '../../../core/match-day-sheet';
 import {
   isFinishedFixture,
   showsFixtureScore,
@@ -79,8 +82,22 @@ interface TreeRound {
                     (click)="select.emit(tie.fixture)"
                   >
                     @for (side of tie.sides; track side.id) {
-                      <span class="row" [class.win]="side.win" [class.lose]="side.lose">
+                      <span
+                        class="row"
+                        [class.win]="side.win"
+                        [class.lose]="side.lose"
+                        [class.sheet-access]="canOpenSheet(tie.fixture, side.id)"
+                        [attr.role]="canOpenSheet(tie.fixture, side.id) ? 'button' : null"
+                        [attr.tabindex]="canOpenSheet(tie.fixture, side.id) ? 0 : null"
+                        [attr.aria-label]="canOpenSheet(tie.fixture, side.id) ? 'Team sheet for ' + side.name : null"
+                        (click)="openSheet($event, tie.fixture, side.id)"
+                        (keydown.enter)="openSheet($event, tie.fixture, side.id)"
+                        (keydown.space)="openSheet($event, tie.fixture, side.id)"
+                      >
                         <em>{{ side.name }}</em>
+                        @if (canOpenSheet(tie.fixture, side.id)) {
+                          <small class="sheet-label">Team sheet</small>
+                        }
                         <b>{{ side.score }}</b>
                       </span>
                     }
@@ -202,6 +219,19 @@ interface TreeRound {
         text-align: left;
         cursor: pointer;
         box-shadow: var(--fm-shadow, 0 1px 4px rgba(0, 0, 0, 0.06));
+      }
+
+      .row.sheet-access {
+        cursor: pointer;
+        background: color-mix(in srgb, var(--ion-color-primary) 8%, transparent);
+      }
+
+      .sheet-label {
+        flex: 0 0 auto;
+        margin: 0 6px;
+        color: var(--ion-color-primary);
+        font-size: 0.65rem;
+        font-weight: 600;
       }
 
       .tie.done {
@@ -377,6 +407,25 @@ interface TreeRound {
 })
 export class KnockoutTreeComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  canOpenSheet(fixture: Fixture, sideId: string): boolean {
+    if (!this.auth.isAuthenticated()) return false;
+    const side = fixture.sides.find((item) => item.id === sideId);
+    return !!side && canOpenMatchDaySheet(fixture, side);
+  }
+
+  openSheet(event: Event, fixture: Fixture, sideId: string): void {
+    const side = fixture.sides.find((item) => item.id === sideId);
+    if (!side || !this.canOpenSheet(fixture, sideId)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void this.router.navigate(
+      ['/tabs/competitions', this.competitionId() || fixture.competition, 'teams', side.participant.id],
+      { queryParams: { sheet: fixture.id } },
+    );
+  }
 
   readonly fixtures = input<Fixture[] | null>(null);
   readonly competitionId = input<string | null>(null);

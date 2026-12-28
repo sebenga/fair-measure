@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 
 from apps.competitions.models import Competition
-from apps.fixtures.models import Fixture
+from apps.fixtures.matchday import team_sheet_config, team_sheet_kickoff_problems
+from apps.fixtures.models import Fixture, FixtureLineup, LineupEntry
 
 pytestmark = pytest.mark.django_db
 
@@ -37,6 +38,17 @@ def test_every_demo_has_a_schedule_and_a_live_match(api, fmt):
     live = fixtures.get(pk=info["live_fixture"])
     assert live.status == Fixture.Status.LIVE
     assert live.sides.filter(participant__isnull=False).count() == 2
+
+    sheet = team_sheet_config(competition)
+    lineups = list(FixtureLineup.objects.filter(fixture=live).prefetch_related("entries"))
+    assert len(lineups) == 2
+    for lineup in lineups:
+        roles = [entry.role for entry in lineup.entries.all()]
+        assert roles.count(LineupEntry.Role.STARTER) == sheet["starters"]
+        assert roles.count(LineupEntry.Role.BENCH) > 0
+    upcoming = fixtures.filter(status=Fixture.Status.SCHEDULED, lineups__isnull=False).first()
+    if upcoming:
+        assert team_sheet_kickoff_problems(upcoming) == []
 
 
 def test_a_demo_cannot_be_scheduled_a_second_time(api):

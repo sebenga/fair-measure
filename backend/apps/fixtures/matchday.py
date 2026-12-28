@@ -36,6 +36,7 @@ from .models import (
     PlayerMatchRating,
     ScoreEvent,
     Substitution,
+    SubstitutionRequest,
 )
 
 TAG = ["Match day"]
@@ -275,29 +276,21 @@ def _shape_for(starter_count: int) -> str:
 
 
 def can_manage_sheet(fixture: Fixture, side: FixtureSide, user) -> bool:
-    """Before kickoff: team admins, competition owner/admin, or appointed officials.
+    """Before kickoff: team admins or the competition owner/admin.
 
-    After kickoff: competition owner/admin or accepted referee/live official only —
-    team admins are locked out.
+    After kickoff: competition owner/admin only. Referees and other match
+    officials never create or edit a team sheet.
     """
 
     from apps.competitions.serializers import user_is_team_admin
-
-    from .views import user_can_score_fixture
 
     if not getattr(user, "is_authenticated", False):
         return False
     if fixture.status == Fixture.Status.CANCELLED:
         return False
-    before = fixture.status in BEFORE_KICKOFF
-    if before:
-        if has_at_least(fixture.competition, user, Role.ADMIN):
-            return True
-        if user_is_team_admin(side.participant, user):
-            return True
-        return user_can_score_fixture(fixture, user)
-    # After kickoff: owner/admin or match officials — not team admins.
-    return user_can_score_fixture(fixture, user)
+    if has_at_least(fixture.competition, user, Role.ADMIN):
+        return True
+    return fixture.status in BEFORE_KICKOFF and user_is_team_admin(side.participant, user)
 
 
 def can_substitute(fixture: Fixture, user) -> bool:
@@ -306,6 +299,21 @@ def can_substitute(fixture: Fixture, user) -> bool:
     if not getattr(user, "is_authenticated", False):
         return False
     return can_record(fixture, user)
+
+
+REQUESTABLE = {Fixture.Status.LIVE, Fixture.Status.SCHEDULED}
+
+
+def can_request_substitution(fixture: Fixture, side: FixtureSide, user) -> bool:
+    """Whoever manages this team's sheet can ask the referee for a substitution."""
+
+    from apps.competitions.serializers import user_is_team_admin
+
+    if fixture.status not in REQUESTABLE or not getattr(user, "is_authenticated", False):
+        return False
+    return user_is_team_admin(side.participant, user) or has_at_least(
+        fixture.competition, user, Role.ADMIN
+    )
 
 
 def can_write_report(fixture: Fixture, user) -> bool:
@@ -471,6 +479,10 @@ def _side_payload(
         "participant_id": str(side.participant_id),
         "name": side.participant.name,
         "can_edit": can_manage_sheet(fixture, side, user),
+        "can_request_substitution": lineup is not None
+        and can_request_substitution(fixture, side, user),
+        "unlimited_bench": bool(lineup and lineup.unlimited_bench),
+        "linked_team_sheet": bool(lineup and lineup.team_sheet_id),
         "squad": squad,
         "lineup": None
         if lineup is None
@@ -515,6 +527,40 @@ def _subs(fixture: Fixture) -> list[Substitution]:
     )
 
 
+def _request_rows(fixture: Fixture, sides: list[dict], official: bool) -> list[dict]:
+    """Pending substitution requests, shown to officials and that team's admins."""
+
+    if fixture.status not in REQUESTABLE:
+        return []
+    visible = [
+        side["side_id"] for side in sides if official or side["can_request_substitution"]
+    ]
+    if not visible:
+        return []
+    numbers = {
+        player["player_id"]: player["number"]
+        for side in sides
+        if side["lineup"]
+        for player in side["lineup"]["starters"] + side["lineup"]["bench"]
+    }
+    rows = SubstitutionRequest.objects.filter(
+        fixture=fixture, side_id__in=visible, status=SubstitutionRequest.Status.PENDING
+    ).select_related("player_off", "player_on", "side__participant")
+    return [
+        {
+            "id": str(row.id),
+            "side_id": str(row.side_id),
+            "team": row.side.participant.name,
+            "player_off": _member(row.player_off, numbers.get(str(row.player_off_id))),
+            "player_on": _member(row.player_on, numbers.get(str(row.player_on_id))),
+            "minute": row.minute,
+            "status": row.status,
+            "created_at": row.created_at.isoformat(),
+        }
+        for row in rows
+    ]
+
+
 def match_day(fixture: Fixture, user, *, as_of_minute: int | None = None) -> dict:
     config = team_sheet_config(fixture.competition)
     if config is None:
@@ -539,6 +585,21 @@ def match_day(fixture: Fixture, user, *, as_of_minute: int | None = None) -> dic
             for key in config.get("formations") or []
         ]
     )
+    side_rows = [
+        _side_payload(
+            fixture,
+            side,
+            config,
+            user,
+            subs,
+            minutes,
+            ratings,
+            stats,
+            as_of_minute=as_of_minute,
+        )
+        for side in sides
+    ]
+    official = fixture.status in {Fixture.Status.LIVE, *FINISHED} and can_substitute(fixture, user)
     return {
         "enabled": True,
         "config": {
@@ -551,23 +612,15 @@ def match_day(fixture: Fixture, user, *, as_of_minute: int | None = None) -> dic
         "formations": formation_rows,
         "status": fixture.status,
         "discipline_style": "rugby" if is_rugby_competition(fixture.competition) else "association",
-        "sides": [
-            _side_payload(
-                fixture,
-                side,
-                config,
-                user,
-                subs,
-                minutes,
-                ratings,
-                stats,
-                as_of_minute=as_of_minute,
-            )
-            for side in sides
-        ],
+        "sides": side_rows,
         "substitutions": [_sub_row(sub) for sub in subs],
-        "can_substitute": fixture.status in {Fixture.Status.LIVE, *FINISHED}
-        and can_substitute(fixture, user),
+        "substitution_requests": _request_rows(
+            fixture,
+            side_rows,
+            official
+            or (fixture.status == Fixture.Status.SCHEDULED and can_substitute(fixture, user)),
+        ),
+        "can_substitute": official,
         "reasons": [{"key": key, "label": label} for key, label in Substitution.Reason.choices],
     }
 
@@ -657,6 +710,204 @@ class TeamSheetsView(_FixtureView):
         )
 
 
+def save_lineup(fixture, side, config, data, user, team_sheet=None) -> FixtureLineup:
+    """Validate and store one side's team sheet for a fixture."""
+
+    formation = str(data.get("formation") or "").strip()[:40]
+    numbered = number_layout_slots(config)
+    if numbered:
+        formation = "numbers"
+    elif config.get("formations") and formation and formation not in config["formations"]:
+        raise ValidationError({"formation": "Choose one of this competition's formations."})
+    slots = numbered or formation_slots(formation, config)
+    starters = list(data.get("starters") or [])
+    bench = list(data.get("bench") or [])
+
+    from apps.competitions.serializers import pending_pick_user_ids
+
+    awaiting = pending_pick_user_ids(side.participant)
+    squad = {
+        str(member.id): member
+        for member in RosterMember.objects.filter(participant=side.participant, is_active=True)
+    }
+    seen: set[str] = set()
+
+    def clean(row, role: str) -> dict:
+        player_id = str((row or {}).get("player") or "")
+        if player_id not in squad:
+            raise ValidationError({role: "Pick players from this team's squad."})
+        if player_id in seen:
+            raise ValidationError({role: f"{squad[player_id].name} is named twice."})
+        member = squad[player_id]
+        if member.user_id and member.user_id in awaiting:
+            raise ValidationError(
+                {
+                    role: (
+                        f"{member.name} must accept their invite before they can be "
+                        "named on the team sheet."
+                    )
+                }
+            )
+        from .discipline import effective_availability
+
+        status, _, _ = effective_availability(member, fixture)
+        if status != RosterMember.Availability.AVAILABLE:
+            label = dict(RosterMember.Availability.choices).get(status, status)
+            raise ValidationError(
+                {role: f"{member.name} is {str(label).lower()} and cannot be named."}
+            )
+        seen.add(player_id)
+        number = (row or {}).get("number")
+        if number in ("", None):
+            raise ValidationError({role: "Give every player on the team sheet a shirt number."})
+        try:
+            number = int(number)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError({role: "Shirt numbers are whole numbers."}) from exc
+        if number < 0:
+            raise ValidationError({role: "Shirt numbers cannot be negative."})
+        return {"player": squad[player_id], "number": number, "slot": (row or {}).get("slot")}
+
+    starting = [clean(row, "starters") for row in starters]
+    benched = [clean(row, "bench") for row in bench]
+
+    starters_needed = team_sheet_starters_required(config)
+    if len(starting) < starters_needed:
+        raise ValidationError(
+            {"starters": f"Name at least {starters_needed} starters on the team sheet."}
+        )
+    named_min = team_sheet_minimum(config)
+    if len(starting) + len(benched) < named_min:
+        raise ValidationError(
+            {"starters": f"Name at least {named_min} players on the team sheet."}
+        )
+    limit = config.get("starters")
+    if limit and len(starting) > limit:
+        raise ValidationError({"starters": f"Name at most {limit} starters."})
+    unlimited = team_sheet is not None or FixtureLineup.objects.filter(
+        side=side, unlimited_bench=True
+    ).exists()
+    bench_max = None if unlimited else config.get("bench_max")
+    if bench_max is not None and len(benched) > bench_max:
+        raise ValidationError({"bench": f"Name at most {bench_max} substitutes."})
+    numbers = [row["number"] for row in starting + benched if row["number"] is not None]
+    if len(numbers) != len(set(numbers)):
+        raise ValidationError({"starters": "Two players have the same shirt number."})
+
+    starter_numbers = {int(n) for n in (config.get("starter_numbers") or [])}
+    bench_numbers = set() if unlimited else {int(n) for n in (config.get("bench_numbers") or [])}
+    if starter_numbers:
+        bad = [row["number"] for row in starting if row["number"] not in starter_numbers]
+        if bad:
+            low, high = min(starter_numbers), max(starter_numbers)
+            raise ValidationError(
+                {"starters": f"Starting shirt numbers are {low}–{high}."}
+            )
+    if bench_numbers:
+        bad = [row["number"] for row in benched if row["number"] not in bench_numbers]
+        if bad:
+            low, high = min(bench_numbers), max(bench_numbers)
+            raise ValidationError({"bench": f"Substitute shirt numbers are {low}–{high}."})
+
+    by_number = {
+        int(slot.get("number") or slot["label"]): slot["index"]
+        for slot in slots
+        if str(slot.get("label") or "").isdigit() or slot.get("number") is not None
+    }
+    taken: set[int] = set()
+    for row in starting:
+        slot = row["slot"]
+        if (slot in ("", None)) and numbered and row["number"] in by_number:
+            slot = by_number[row["number"]]
+        if slot in ("", None):
+            row["slot"] = None
+            continue
+        try:
+            slot = int(slot)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError({"starters": "Unknown position."}) from exc
+        if slots and not 0 <= slot < len(slots):
+            raise ValidationError({"starters": "That position is not on the team sheet."})
+        if slot in taken:
+            raise ValidationError({"starters": "Two players are in the same position."})
+        expected = slots[slot].get("number")
+        if expected is not None and row["number"] != int(expected):
+            raise ValidationError(
+                {
+                    "starters": (
+                        f"{row['player'].name} is in shirt {expected}'s place "
+                        f"but wears {row['number']}."
+                    )
+                }
+            )
+        taken.add(slot)
+        row["slot"] = slot
+
+    captain_id = str(data.get("captain") or "")
+    captain = None
+    if captain_id:
+        captain = next((row["player"] for row in starting if str(row["player"].id) == captain_id), None)
+        if captain is None:
+            raise ValidationError({"captain": "The captain must be in the starting line-up."})
+
+    with transaction.atomic():
+        lineup, _ = FixtureLineup.objects.update_or_create(
+            side=side,
+            defaults={
+                "fixture": fixture,
+                "formation": formation,
+                "captain": captain,
+                "submitted_by": user,
+                **({"team_sheet": team_sheet, "unlimited_bench": True} if team_sheet else {}),
+            },
+        )
+        kept = {row["player"].id for row in starting + benched}
+        if Substitution.objects.filter(side=side).exclude(
+            player_off_id__in=kept, player_on_id__in=kept
+        ).exists():
+            raise ValidationError(
+                "A substituted player is missing from the sheet. Delete that substitution first."
+            )
+        lineup.entries.all().delete()
+        LineupEntry.objects.bulk_create(
+            [
+                LineupEntry(
+                    lineup=lineup,
+                    player=row["player"],
+                    role=LineupEntry.Role.STARTER,
+                    slot=row["slot"],
+                    position=slots[row["slot"]]["label"]
+                    if slots and row["slot"] is not None
+                    else row["player"].position[:20],
+                    number=row["number"],
+                    order=index,
+                )
+                for index, row in enumerate(starting)
+            ]
+            + [
+                LineupEntry(
+                    lineup=lineup,
+                    player=row["player"],
+                    role=LineupEntry.Role.BENCH,
+                    number=row["number"],
+                    order=index,
+                )
+                for index, row in enumerate(benched)
+            ]
+        )
+        if fixture.status not in BEFORE_KICKOFF:
+            sync_minutes(fixture)
+        else:
+            starter_ids = {row["player"].id for row in starting}
+            bench_ids = {row["player"].id for row in benched}
+            SubstitutionRequest.objects.filter(
+                side=side, status=SubstitutionRequest.Status.PENDING
+            ).exclude(player_off_id__in=starter_ids, player_on_id__in=bench_ids).update(
+                status=SubstitutionRequest.Status.CANCELLED
+            )
+    return lineup
+
+
 class TeamSheetView(_FixtureView):
     @extend_schema(
         tags=TAG,
@@ -679,194 +930,75 @@ class TeamSheetView(_FixtureView):
         if not can_manage_sheet(fixture, side, request.user):
             if fixture.status in BEFORE_KICKOFF:
                 raise PermissionDenied(
-                    "Only a team admin, the referee or a competition admin picks the team."
+                    "Only a team admin or a competition admin picks the team."
                 )
             raise PermissionDenied(
-                "After kickoff only the referee or a competition owner/admin can change the sheet."
+                "After kickoff only a competition owner/admin can change the sheet."
             )
 
-        formation = str(request.data.get("formation") or "").strip()[:40]
-        numbered = number_layout_slots(config)
-        if numbered:
-            formation = "numbers"
-        elif config.get("formations") and formation and formation not in config["formations"]:
-            raise ValidationError({"formation": "Choose one of this competition's formations."})
-        slots = numbered or formation_slots(formation, config)
-        starters = list(request.data.get("starters") or [])
-        bench = list(request.data.get("bench") or [])
-
-        from apps.competitions.serializers import pending_pick_user_ids
-
-        awaiting = pending_pick_user_ids(side.participant)
-        squad = {
-            str(member.id): member
-            for member in RosterMember.objects.filter(participant=side.participant, is_active=True)
-        }
-        seen: set[str] = set()
-
-        def clean(row, role: str) -> dict:
-            player_id = str((row or {}).get("player") or "")
-            if player_id not in squad:
-                raise ValidationError({role: "Pick players from this team's squad."})
-            if player_id in seen:
-                raise ValidationError({role: f"{squad[player_id].name} is named twice."})
-            member = squad[player_id]
-            if member.user_id and member.user_id in awaiting:
-                raise ValidationError(
-                    {
-                        role: (
-                            f"{member.name} must accept their invite before they can be "
-                            "named on the team sheet."
-                        )
-                    }
-                )
-            from .discipline import effective_availability
-
-            status, _, _ = effective_availability(member, fixture)
-            if status != RosterMember.Availability.AVAILABLE:
-                label = dict(RosterMember.Availability.choices).get(status, status)
-                raise ValidationError(
-                    {role: f"{member.name} is {str(label).lower()} and cannot be named."}
-                )
-            seen.add(player_id)
-            number = (row or {}).get("number")
-            if number in ("", None):
-                raise ValidationError({role: "Give every player on the team sheet a shirt number."})
-            try:
-                number = int(number)
-            except (TypeError, ValueError) as exc:
-                raise ValidationError({role: "Shirt numbers are whole numbers."}) from exc
-            if number < 0:
-                raise ValidationError({role: "Shirt numbers cannot be negative."})
-            return {"player": squad[player_id], "number": number, "slot": (row or {}).get("slot")}
-
-        starting = [clean(row, "starters") for row in starters]
-        benched = [clean(row, "bench") for row in bench]
-
-        starters_needed = team_sheet_starters_required(config)
-        if len(starting) < starters_needed:
-            raise ValidationError(
-                {"starters": f"Name at least {starters_needed} starters on the team sheet."}
-            )
-        named_min = team_sheet_minimum(config)
-        if len(starting) + len(benched) < named_min:
-            raise ValidationError(
-                {"starters": f"Name at least {named_min} players on the team sheet."}
-            )
-        limit = config.get("starters")
-        if limit and len(starting) > limit:
-            raise ValidationError({"starters": f"Name at most {limit} starters."})
-        bench_max = config.get("bench_max")
-        if bench_max is not None and len(benched) > bench_max:
-            raise ValidationError({"bench": f"Name at most {bench_max} substitutes."})
-        numbers = [row["number"] for row in starting + benched if row["number"] is not None]
-        if len(numbers) != len(set(numbers)):
-            raise ValidationError({"starters": "Two players have the same shirt number."})
-
-        starter_numbers = {int(n) for n in (config.get("starter_numbers") or [])}
-        bench_numbers = {int(n) for n in (config.get("bench_numbers") or [])}
-        if starter_numbers:
-            bad = [row["number"] for row in starting if row["number"] not in starter_numbers]
-            if bad:
-                low, high = min(starter_numbers), max(starter_numbers)
-                raise ValidationError(
-                    {"starters": f"Starting shirt numbers are {low}–{high}."}
-                )
-        if bench_numbers:
-            bad = [row["number"] for row in benched if row["number"] not in bench_numbers]
-            if bad:
-                low, high = min(bench_numbers), max(bench_numbers)
-                raise ValidationError({"bench": f"Substitute shirt numbers are {low}–{high}."})
-
-        by_number = {
-            int(slot.get("number") or slot["label"]): slot["index"]
-            for slot in slots
-            if str(slot.get("label") or "").isdigit() or slot.get("number") is not None
-        }
-        taken: set[int] = set()
-        for row in starting:
-            slot = row["slot"]
-            if (slot in ("", None)) and numbered and row["number"] in by_number:
-                slot = by_number[row["number"]]
-            if slot in ("", None):
-                row["slot"] = None
-                continue
-            try:
-                slot = int(slot)
-            except (TypeError, ValueError) as exc:
-                raise ValidationError({"starters": "Unknown position."}) from exc
-            if slots and not 0 <= slot < len(slots):
-                raise ValidationError({"starters": "That position is not on the team sheet."})
-            if slot in taken:
-                raise ValidationError({"starters": "Two players are in the same position."})
-            expected = slots[slot].get("number")
-            if expected is not None and row["number"] != int(expected):
-                raise ValidationError(
-                    {
-                        "starters": (
-                            f"{row['player'].name} is in shirt {expected}'s place "
-                            f"but wears {row['number']}."
-                        )
-                    }
-                )
-            taken.add(slot)
-            row["slot"] = slot
-
-        captain_id = str(request.data.get("captain") or "")
-        captain = None
-        if captain_id:
-            captain = next((row["player"] for row in starting if str(row["player"].id) == captain_id), None)
-            if captain is None:
-                raise ValidationError({"captain": "The captain must be in the starting line-up."})
-
-        with transaction.atomic():
-            lineup, _ = FixtureLineup.objects.update_or_create(
-                side=side,
-                defaults={
-                    "fixture": fixture,
-                    "formation": formation,
-                    "captain": captain,
-                    "submitted_by": request.user,
-                },
-            )
-            kept = {row["player"].id for row in starting + benched}
-            if Substitution.objects.filter(side=side).exclude(
-                player_off_id__in=kept, player_on_id__in=kept
-            ).exists():
-                raise ValidationError(
-                    "A substituted player is missing from the sheet. Delete that substitution first."
-                )
-            lineup.entries.all().delete()
-            LineupEntry.objects.bulk_create(
-                [
-                    LineupEntry(
-                        lineup=lineup,
-                        player=row["player"],
-                        role=LineupEntry.Role.STARTER,
-                        slot=row["slot"],
-                        position=slots[row["slot"]]["label"]
-                        if slots and row["slot"] is not None
-                        else row["player"].position[:20],
-                        number=row["number"],
-                        order=index,
-                    )
-                    for index, row in enumerate(starting)
-                ]
-                + [
-                    LineupEntry(
-                        lineup=lineup,
-                        player=row["player"],
-                        role=LineupEntry.Role.BENCH,
-                        number=row["number"],
-                        order=index,
-                    )
-                    for index, row in enumerate(benched)
-                ]
-            )
-            if fixture.status not in BEFORE_KICKOFF:
-                sync_minutes(fixture)
+        save_lineup(fixture, side, config, request.data, request.user)
         _broadcast(fixture)
         return Response(match_day(fixture, request.user))
+
+
+def _minute(value) -> int | None:
+    if value in ("", None):
+        return None
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError) as exc:
+        raise ValidationError({"minute": "The minute is a whole number."}) from exc
+
+
+def _check_substitution(side, config, off_id: str, on_id: str) -> int:
+    """Validate a swap against the current state of play. Returns substitutions used."""
+
+    lineup = FixtureLineup.objects.filter(side=side).prefetch_related("entries").first()
+    if lineup is None:
+        raise ValidationError({"side": "Pick this team's sheet before recording substitutions."})
+    subs = list(Substitution.objects.select_for_update().filter(side=side).order_by("created_at"))
+    on, bench, off = _field_state(lineup, subs)
+    limit = config.get("max_substitutions")
+    if limit is not None and len(subs) >= limit:
+        raise ValidationError(f"{side.participant.name} have used all {limit} substitutions.")
+    if not off_id or not on_id:
+        raise ValidationError("Choose who comes off and who comes on.")
+    if off_id == on_id:
+        raise ValidationError("A player cannot replace themselves.")
+    if off_id not in {str(pk) for pk in on}:
+        raise ValidationError({"player_off": "That player is not on the field."})
+    coming_on = {str(pk) for pk in bench}
+    if config.get("rolling_substitutions"):
+        coming_on |= {str(pk) for pk in off}
+    if on_id not in coming_on:
+        if on_id in {str(pk) for pk in off}:
+            raise ValidationError({"player_on": "A player taken off cannot come back on."})
+        raise ValidationError({"player_on": "Choose a substitute named on the bench."})
+    return len(subs)
+
+
+def _record_substitution(fixture, side, config, data, user) -> Substitution:
+    """Validate and store one substitution. Call inside a transaction."""
+
+    off_id = str(data.get("player_off") or "")
+    on_id = str(data.get("player_on") or "")
+    _check_substitution(side, config, off_id, on_id)
+    minute = _minute(data.get("minute"))
+    reason = data.get("reason") or Substitution.Reason.TACTICAL
+    if reason not in Substitution.Reason.values:
+        raise ValidationError({"reason": "Unknown reason."})
+    sub = Substitution.objects.create(
+        fixture=fixture,
+        side=side,
+        player_off_id=off_id,
+        player_on_id=on_id,
+        minute=minute,
+        reason=reason,
+        note=str(data.get("note") or "")[:280],
+        recorded_by=user,
+    )
+    sync_minutes(fixture)
+    return sub
 
 
 class SubstitutionsView(_FixtureView):
@@ -892,60 +1024,128 @@ class SubstitutionsView(_FixtureView):
             pk=request.data.get("side"),
             fixture=fixture,
         )
-        lineup = FixtureLineup.objects.filter(side=side).prefetch_related("entries").first()
-        if lineup is None:
-            raise ValidationError({"side": "Pick this team's sheet before recording substitutions."})
-
         with transaction.atomic():
-            subs = list(
-                Substitution.objects.select_for_update().filter(side=side).order_by("created_at")
+            _record_substitution(fixture, side, config, request.data, request.user)
+        _broadcast(fixture)
+        return Response(match_day(fixture, request.user), status=status.HTTP_201_CREATED)
+
+
+class SubstitutionRequestsView(_FixtureView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        tags=TAG,
+        summary="Ask the referee for a substitution",
+        description="Body: {side, player_off, player_on, minute?}.",
+        request=dict,
+        responses=dict,
+    )
+    def post(self, request: Request, competition_pk, fixture_pk) -> Response:
+        fixture = self._fixture(request, competition_pk, fixture_pk)
+        config = team_sheet_config(fixture.competition)
+        if config is None:
+            raise ValidationError("This competition does not use team sheets.")
+        if fixture.status not in REQUESTABLE:
+            raise ValidationError("Substitutions can be requested before or during the match.")
+        side = get_object_or_404(
+            FixtureSide.objects.select_related("participant"),
+            pk=request.data.get("side"),
+            fixture=fixture,
+        )
+        if not can_request_substitution(fixture, side, request.user):
+            raise PermissionDenied(
+                "Only this team's admins or a competition admin can request a substitution."
             )
-            on, bench, off = _field_state(lineup, subs)
+        off_id = str(request.data.get("player_off") or "")
+        on_id = str(request.data.get("player_on") or "")
+        minute = _minute(request.data.get("minute"))
+        with transaction.atomic():
+            FixtureSide.objects.select_for_update().get(pk=side.pk)
+            used = _check_substitution(side, config, off_id, on_id)
+            pending = list(
+                SubstitutionRequest.objects.filter(
+                    side=side, status=SubstitutionRequest.Status.PENDING
+                )
+            )
+            taken = {str(pk) for row in pending for pk in (row.player_off_id, row.player_on_id)}
+            if off_id in taken or on_id in taken:
+                raise ValidationError("One of those players is already in a pending request.")
             limit = config.get("max_substitutions")
-            if limit is not None and len(subs) >= limit:
-                raise ValidationError(f"{side.participant.name} have used all {limit} substitutions.")
-
-            off_id = str(request.data.get("player_off") or "")
-            on_id = str(request.data.get("player_on") or "")
-            if not off_id or not on_id:
-                raise ValidationError("Choose who comes off and who comes on.")
-            if off_id == on_id:
-                raise ValidationError("A player cannot replace themselves.")
-            if off_id not in {str(pk) for pk in on}:
-                raise ValidationError({"player_off": "That player is not on the field."})
-            coming_on = {str(pk) for pk in bench}
-            if config.get("rolling_substitutions"):
-                coming_on |= {str(pk) for pk in off}
-            if on_id not in coming_on:
-                if on_id in {str(pk) for pk in off}:
-                    raise ValidationError({"player_on": "A player taken off cannot come back on."})
-                raise ValidationError({"player_on": "Choose a substitute named on the bench."})
-
-            minute = request.data.get("minute")
-            if minute in ("", None):
-                minute = None
-            else:
-                try:
-                    minute = max(0, int(minute))
-                except (TypeError, ValueError) as exc:
-                    raise ValidationError({"minute": "The minute is a whole number."}) from exc
-            reason = request.data.get("reason") or Substitution.Reason.TACTICAL
-            if reason not in Substitution.Reason.values:
-                raise ValidationError({"reason": "Unknown reason."})
-
-            Substitution.objects.create(
+            if limit is not None and used + len(pending) >= limit:
+                raise ValidationError(
+                    f"Pending requests already use {side.participant.name}'s remaining substitutions."
+                )
+            SubstitutionRequest.objects.create(
                 fixture=fixture,
                 side=side,
                 player_off_id=off_id,
                 player_on_id=on_id,
                 minute=minute,
-                reason=reason,
-                note=str(request.data.get("note") or "")[:280],
-                recorded_by=request.user,
+                requested_by=request.user,
             )
-            sync_minutes(fixture)
         _broadcast(fixture)
         return Response(match_day(fixture, request.user), status=status.HTTP_201_CREATED)
+
+
+class SubstitutionRequestView(_FixtureView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        tags=TAG,
+        summary="Approve, decline or cancel a substitution request",
+        description="Body: {action: approve|decline|cancel, minute?}.",
+        request=dict,
+        responses=dict,
+    )
+    def post(self, request: Request, competition_pk, fixture_pk, request_pk) -> Response:
+        fixture = self._fixture(request, competition_pk, fixture_pk)
+        config = team_sheet_config(fixture.competition)
+        if config is None:
+            raise ValidationError("This competition does not use team sheets.")
+        action = str(request.data.get("action") or "")
+        outcomes = {
+            "approve": SubstitutionRequest.Status.APPROVED,
+            "decline": SubstitutionRequest.Status.DECLINED,
+            "cancel": SubstitutionRequest.Status.CANCELLED,
+        }
+        if action not in outcomes:
+            raise ValidationError({"action": "Choose approve, decline or cancel."})
+        row = get_object_or_404(
+            SubstitutionRequest.objects.select_related("side__participant"),
+            pk=request_pk,
+            fixture=fixture,
+        )
+        if action == "cancel":
+            if not can_request_substitution(fixture, row.side, request.user):
+                raise PermissionDenied("Only this team's admins can cancel that request.")
+        elif not can_substitute(fixture, request.user):
+            raise PermissionDenied("Only the referee or an admin decides substitution requests.")
+        if action == "approve" and fixture.status != Fixture.Status.LIVE:
+            raise ValidationError("A substitution request can be approved once the match is live.")
+        if fixture.status not in REQUESTABLE:
+            raise ValidationError("Substitution requests are decided while the match is live.")
+        with transaction.atomic():
+            row = SubstitutionRequest.objects.select_for_update().get(pk=row.pk)
+            if row.status != SubstitutionRequest.Status.PENDING:
+                raise ValidationError("That substitution request has already been handled.")
+            if action == "approve":
+                minute = _minute(request.data.get("minute"))
+                row.substitution = _record_substitution(
+                    fixture,
+                    row.side,
+                    config,
+                    {
+                        "player_off": row.player_off_id,
+                        "player_on": row.player_on_id,
+                        "minute": row.minute if minute is None else minute,
+                    },
+                    request.user,
+                )
+            row.status = outcomes[action]
+            row.decided_by = request.user
+            row.save(update_fields=["status", "decided_by", "substitution", "updated_at"])
+        _broadcast(fixture)
+        return Response(match_day(fixture, request.user))
 
 
 class SubstitutionView(_FixtureView):

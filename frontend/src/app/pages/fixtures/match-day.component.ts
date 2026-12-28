@@ -13,21 +13,19 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AlertController, ToastController } from '@ionic/angular/standalone';
+import { AlertController, IonModal, ToastController } from '@ionic/angular/standalone';
 
 import { ApiService } from '../../core/api.service';
 import { extractErrorMessage } from '../../core/error-message';
-import { availabilityTag, availabilityText, isUnavailable } from '../../core/player-status';
 import type {
   FormationSlot,
   LineupPlayer,
   MatchDay,
   MatchPlayer,
   SubstitutionRecord,
+  SubstitutionRequest,
   TeamSheetSide,
 } from '../../core/models';
-
-type SquadPlayer = TeamSheetSide['squad'][number];
 
 const KITS: Array<[string, string]> = [
   ['#c81e1e', '#fff'],
@@ -43,24 +41,12 @@ const KITS: Array<[string, string]> = [
 ];
 import { RealtimeService } from '../../core/realtime.service';
 
-interface Draft {
-  sideId: string;
-  formation: string;
-  /** Formation slot index to player id. */
-  slots: Record<number, string>;
-  /** Starters when the competition has no formations. */
-  starters: string[];
-  bench: string[];
-  captain: string;
-  numbers: Record<string, string>;
-}
-
 /** Team sheets (formation, starters, bench) and the substitutions made during the match. */
 @Component({
   selector: 'fm-match-day',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, IonModal],
   template: `
     @if (day()?.enabled === false) {
       <div class="fm-empty compact"><p>This competition does not use team sheets.</p></div>
@@ -68,6 +54,34 @@ interface Draft {
 
     <ng-template #sheetView let-side>
       @if (side.lineup; as lineup) {
+        @if (!rating()) {
+          @for (request of requestsFor(side.side_id); track request.id) {
+            <div class="sub-request" role="group" aria-label="Substitution request">
+              <div class="sub-request-text">
+                <strong>Substitution request{{ request.minute !== null ? ' · ' + request.minute + "'" : '' }}</strong>
+                <span>
+                  <b class="sub-on">↑ {{ label(request.player_on) }}</b>
+                  <b class="sub-off">↓ {{ label(request.player_off) }}</b>
+                </span>
+                @if (day()?.status !== 'live') {
+                  <small>The referee can approve this once the match kicks off.</small>
+                } @else if (!approving()) {
+                  <small>Waiting for the referee to approve.</small>
+                }
+              </div>
+              <div class="sub-request-actions">
+                @if (approving()) {
+                  <button type="button" [disabled]="busy()" (click)="decide(request, 'decline')">Decline</button>
+                  <button type="button" class="approve" [disabled]="busy()" (click)="decide(request, 'approve')">
+                    Approve
+                  </button>
+                } @else if (side.can_request_substitution) {
+                  <button type="button" [disabled]="busy()" (click)="decide(request, 'cancel')">Cancel request</button>
+                }
+              </div>
+            </div>
+          }
+        }
         @if (pitchSlots(side).length) {
           <div class="pitch" [attr.aria-label]="side.name + ' line-up'">
             @for (row of rows(pitchSlots(side)); track $index; let index = $index, count = $count) {
@@ -76,7 +90,7 @@ interface Draft {
                   @if (starterAt(side, slot.index); as starter) {
                     @let player = onPitch(side, starter);
                     @let replaced = player.player_id !== starter.player_id ? starter : null;
-                    @if (canRecord() || rating()) {
+                    @if (canRecord() || rating() || requesting(side)) {
                       <button
                         type="button"
                         class="shirt tappable"
@@ -128,7 +142,7 @@ interface Draft {
                 [class.sin-bin]="!!player.sin_binned"
                 [class.rated]="marked().has(player.player_id)"
               >
-                @if (canRecord() || rating()) {
+                @if (canRecord() || rating() || requesting(side)) {
                   <button
                     type="button"
                     class="list-player"
@@ -170,6 +184,20 @@ interface Draft {
             }
           </ul>
         }
+        @if (!rating()) {
+          @if (requesting(side)) {
+            <div class="request-bar">
+              <span class="hint">Tap a player or a substitute to ask the referee for a substitution.</span>
+              <button
+                type="button"
+                [disabled]="busy() || !canRequest(side)"
+                (click)="startRequest(side)"
+              >
+                Request substitution
+              </button>
+            </div>
+          }
+        }
         <section class="bench">
           <h3>
             Substitutes
@@ -206,13 +234,13 @@ interface Draft {
                     </small>
                   </span>
                 </button>
-              } @else if (canBringOn(side, player)) {
+              } @else if (canBringOn(side, player) || (requesting(side) && !player.on_field && !player.subbed_off)) {
                 <button
                   type="button"
                   class="shirt bench-shirt tappable"
                   [style.--kit]="kit(side.participant_id)[0]"
                   [style.--kit-ink]="kit(side.participant_id)[1]"
-                  [attr.aria-label]="'Bring ' + player.name + ' on'"
+                  [attr.aria-label]="(requesting(side) ? 'Request ' : 'Bring ') + player.name + ' on'"
                   (click)="pressBench(side, player)"
                 >
                   <span class="kit slim">{{ player.number ?? '' }}</span>
@@ -243,17 +271,8 @@ interface Draft {
       } @else {
         <p class="muted">{{ side.name }} have not picked their team yet.</p>
       }
-      @if (rating()) {
-      } @else if (side.can_edit) {
-        <div class="actions">
-          <button type="button" class="primary" (click)="edit(side)">
-            {{ side.lineup ? 'Edit team sheet' : 'Pick team' }}
-          </button>
-        </div>
-      } @else if (!side.lineup) {
-        <p class="hint">A team admin, the referee or a competition admin picks the team.</p>
-      } @else if (status() !== 'scheduled' && status() !== 'postponed') {
-        <p class="hint">After kickoff only the referee or a competition owner/admin can change the sheet.</p>
+      @if (!rating() && !side.lineup) {
+        <p class="hint">A team admin or a competition owner/admin links the team sheet from the team's profile.</p>
       }
     </ng-template>
 
@@ -299,11 +318,35 @@ interface Draft {
       </span>
     </ng-template>
 
-    @if (day()?.enabled && sides().length) {
+    @if (requestsOnly()) {
+      @for (side of sides(); track side.side_id) {
+        @for (request of requestsFor(side.side_id); track request.id) {
+          <div class="sub-request" role="group" aria-label="Substitution request">
+            <div class="sub-request-text">
+              <strong>Substitution request</strong>
+              <span>
+                <b class="sub-on">↑ {{ label(request.player_on) }}</b>
+                <b class="sub-off">↓ {{ label(request.player_off) }}</b>
+              </span>
+              <small>
+                {{
+                  day()?.status === 'live'
+                    ? 'Waiting for the referee to approve.'
+                    : 'The referee can approve this once the match kicks off.'
+                }}
+              </small>
+            </div>
+            <div class="sub-request-actions">
+              <button type="button" [disabled]="busy()" (click)="decide(request, 'cancel')">Cancel request</button>
+            </div>
+          </div>
+        }
+      }
+    } @else if (day()?.enabled && sides().length) {
       @if (rating()) {
         <h3 class="fm-section-title">Player ratings</h3>
         <p class="hint">Tap a player to record their stats and rate them. A green ring means you have rated them.</p>
-      } @else {
+      } @else if (!onlySide()) {
         <h3 class="fm-section-title">Team sheets</h3>
         <p class="hint">
           Both teams must submit a team sheet of at least {{ sheetMinimum() }} before kickoff, and every
@@ -324,9 +367,9 @@ interface Draft {
           }
         </p>
       }
-      <div class="lineup-stack" [class.editing]="!!draft()">
+      <div class="lineup-stack" [class.embedded]="!!onlySide()">
         @for (side of sides(); track side.side_id) {
-          <div class="fm-card sheet" [class.edit]="draft()?.sideId === side.side_id">
+          <div class="fm-card sheet">
             <span class="fm-team-head">
               {{ side.name }}
               @if (usesNumberLayout()) {
@@ -335,181 +378,66 @@ interface Draft {
                 <small>{{ side.lineup?.formation }}</small>
               }
             </span>
-            @if (draft(); as d) {
-              @if (d.sideId === side.side_id) {
-      <div class="editor">
-        @if (!usesNumberLayout()) {
-          @if (formationKeys().length) {
-            <label class="field">
-              Formation
-              <select [value]="d.formation" (change)="setFormation(value($event))">
-                @for (key of formationKeys(); track key) {
-                  <option [value]="key" [selected]="key === d.formation">{{ key }}</option>
-                }
-              </select>
-            </label>
-          } @else {
-            <label class="field">
-              Formation (optional)
-              <input [value]="d.formation" placeholder="e.g. 3-2-1" (change)="setFreeFormation(value($event))" />
-            </label>
-          }
-        } @else {
-          <p class="hint">
-            Starters wear {{ starterNumberRange() }}. Substitutes wear {{ benchNumberRange() }}.
-          </p>
-        }
-
-        @if (draftSlots().length) {
-          <div class="pitch editing" aria-label="Starting positions">
-            @for (row of rows(draftSlots()); track $index) {
-              <div class="pitch-row">
-                @for (slot of row; track slot.index) {
-                  <label class="slot" [class.empty]="!d.slots[slot.index]">
-                    <span class="pos">{{ slotLabel(slot) }}</span>
-                    <select
-                      [attr.aria-label]="slotLabel(slot)"
-                      (change)="assignSlot(slot.index, value($event))"
-                    >
-                      <option value="" [selected]="!d.slots[slot.index]">Pick</option>
-                      @for (player of slotChoices(slot.index); track player.player_id) {
-                        <option [value]="player.player_id" [selected]="d.slots[slot.index] === player.player_id">
-                          {{ label(player) }}
-                        </option>
-                      }
-                    </select>
-                  </label>
-                }
-              </div>
-            }
-          </div>
-        } @else {
-          <p class="hint">
-            Starters
-            @if (sheetMinimum(); as needed) {
-              ({{ d.starters.length }} of {{ needed }})
-            }
-          </p>
-          <div class="chips">
-            @for (player of fit(side.squad); track player.player_id) {
-              <button
-                type="button"
-                class="pick"
-                [class.on]="d.starters.includes(player.player_id)"
-                (click)="toggleStarter(player.player_id)"
-              >
-                {{ label(player) }}
-              </button>
-            }
+            <ng-container *ngTemplateOutlet="sheetView; context: { $implicit: side }" />
           </div>
         }
+      </div>
+    }
 
-        <p class="hint">
-          Bench
-          @if (config()?.bench_max !== null && config()?.bench_max !== undefined) {
-            ({{ d.bench.length }} of {{ config()?.bench_max }})
-          }
-        </p>
-        <div class="chips">
-          @for (player of benchChoices(); track player.player_id) {
-            <button
-              type="button"
-              class="pick"
-              [class.on]="d.bench.includes(player.player_id)"
-              (click)="toggleBench(player.player_id)"
-            >
-              {{ label(player) }}
-            </button>
-          } @empty {
-            <span class="muted">Everyone in the squad is starting.</span>
-          }
-        </div>
-
-        @if (unavailable().length) {
-          <p class="hint">Injured / suspended — cannot be named</p>
-          <ul class="unavailable">
-            @for (player of unavailable(); track player.player_id) {
-              <li
-                [class.inj]="player.availability === 'injured'"
-                [class.sus]="player.availability === 'suspended'"
-              >
-                <span class="out-tag" [attr.data-kind]="player.availability">{{
-                  statusTag(player) || (player.availability === 'injured' ? 'INJ' : 'SUS')
-                }}</span>
-                <b>{{ label(player) }}</b>
-                <span class="out-why">{{ statusOf(player) }}</span>
-              </li>
-            }
-          </ul>
-        }
-
-        <label class="field">
-          Captain
-          <select (change)="setCaptain(value($event))">
-            <option value="" [selected]="!d.captain">No captain</option>
-            @for (player of draftStarters(); track player.player_id) {
-              <option [value]="player.player_id" [selected]="d.captain === player.player_id">
-                {{ player.name }}
-              </option>
-            }
-          </select>
-        </label>
-
-        @if (draftNamed().length && !usesNumberLayout()) {
-          <div class="numbers">
-            <p class="hint">Shirt numbers (required)</p>
-            @for (player of draftNamed(); track player.player_id) {
-              <label [class.missing]="!numberFor(player.player_id)">
-                <span>{{ player.name }}</span>
-                <input
-                  type="number"
-                  min="0"
-                  required
-                  inputmode="numeric"
-                  [value]="numberFor(player.player_id)"
-                  (input)="setNumber(player.player_id, value($event))"
-                />
+    <ion-modal
+      class="sub-popup"
+      [isOpen]="!!popup()"
+      (didDismiss)="popup.set(null)"
+      aria-label="Request substitution"
+    >
+      <ng-template>
+        @if (popup(); as p) {
+          <div class="sub-popup-body">
+            <h3>{{ p.title }}</h3>
+            <p class="hint">Request a substitution. The referee approves it on the fixture team sheet.</p>
+            @if (p.blocked) {
+              <p class="sub-popup-blocked">{{ p.blocked }}</p>
+            } @else {
+              <label class="sub-field">
+                <span class="sub-off">↓ Player off</span>
+                <select aria-label="Player off" (change)="setPopup('off', $event)">
+                  <option value="" [selected]="!p.off">Choose who comes off</option>
+                  @for (player of p.offChoices; track player.player_id) {
+                    <option [value]="player.player_id" [selected]="p.off === player.player_id">
+                      {{ label(player) }}
+                    </option>
+                  }
+                </select>
               </label>
-            }
-          </div>
-        } @else if (usesNumberLayout() && draftBench().length) {
-          <div class="numbers">
-            <p class="hint">Bench shirts ({{ benchNumberRange() }})</p>
-            @for (player of draftBench(); track player.player_id) {
-              <label [class.missing]="!numberFor(player.player_id)">
-                <span>{{ player.name }}</span>
-                <select
-                  [value]="numberFor(player.player_id)"
-                  (change)="setNumber(player.player_id, value($event))"
-                >
-                  <option value="">Pick</option>
-                  @for (num of freeBenchNumbers(player.player_id); track num) {
-                    <option [value]="num" [selected]="numberFor(player.player_id) === '' + num">
-                      {{ num }}
+              <label class="sub-field">
+                <span class="sub-on">↑ Player on</span>
+                <select aria-label="Player on" (change)="setPopup('on', $event)">
+                  <option value="" [selected]="!p.on">Choose who comes on</option>
+                  @for (player of p.onChoices; track player.player_id) {
+                    <option [value]="player.player_id" [selected]="p.on === player.player_id">
+                      {{ label(player) }}
                     </option>
                   }
                 </select>
               </label>
             }
-          </div>
-        }
-
-        <div class="actions">
-          <button type="button" class="ghost" [disabled]="busy()" (click)="autoFill()">Auto-fill</button>
-          <button type="button" class="ghost" [disabled]="busy()" (click)="cancel()">Cancel</button>
-          <button type="button" class="primary" [disabled]="busy()" (click)="save()">Save team sheet</button>
-        </div>
-      </div>
-              } @else {
-                <ng-container *ngTemplateOutlet="sheetView; context: { $implicit: side }" />
+            <div class="sub-popup-actions">
+              <button type="button" (click)="popup.set(null)">Cancel</button>
+              @if (!p.blocked) {
+                <button
+                  type="button"
+                  class="approve"
+                  [disabled]="!p.off || !p.on || busy()"
+                  (click)="confirmPopup()"
+                >
+                  Request substitution
+                </button>
               }
-            } @else {
-              <ng-container *ngTemplateOutlet="sheetView; context: { $implicit: side }" />
-            }
+            </div>
           </div>
         }
-      </div>
-    }
+      </ng-template>
+    </ion-modal>
   `,
   styles: [
     `
@@ -811,42 +739,80 @@ interface Draft {
       .list .mark {
         color: var(--ion-color-warning, #facc15);
       }
-      .pitch.editing .slot {
-        display: grid;
-        gap: 3px;
-        flex: 1 1 0;
-        min-width: 0;
-        max-width: 110px;
+      .lineup-stack.embedded {
+        margin: 0;
       }
-      .pitch.editing .pos {
-        font-size: 0.66rem;
-        font-weight: 800;
-        letter-spacing: 0.04em;
-        text-align: center;
-      }
-      .pitch.editing select {
-        width: 100%;
-        padding: 5px 4px;
+      .embedded .sheet {
+        margin: 0;
+        padding: 0;
         border: 0;
-        border-radius: 8px;
-        background: #fff;
-        color: #0f172a;
-        font: inherit;
-        font-size: 0.72rem;
+        background: none;
+        box-shadow: none;
       }
-      .pitch.editing .slot.empty select {
-        background: rgb(255 255 255 / 0.75);
+      .embedded .fm-team-head {
+        display: none;
       }
-      .field {
+      .sub-request,
+      .request-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .sub-request {
+        padding: 10px 12px;
+        border: 1px solid color-mix(in srgb, var(--ion-color-warning, #f5b301) 55%, transparent);
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--ion-color-warning, #f5b301) 12%, transparent);
+        font-size: 0.84rem;
+      }
+      .sub-request-text,
+      .sub-request-text span {
         display: grid;
-        gap: 4px;
-        font-size: 0.75rem;
-        font-weight: 650;
+        gap: 2px;
+      }
+      .sub-request-text small {
         color: var(--ion-color-medium);
       }
-      .field select,
-      .field input,
-      .numbers input {
+      .sub-off {
+        color: var(--ion-color-danger);
+      }
+      .sub-request-actions {
+        display: flex;
+        gap: 6px;
+      }
+      .request-bar .hint {
+        flex: 1 1 180px;
+      }
+      .sub-popup {
+        --width: min(360px, calc(100vw - 32px));
+        --height: auto;
+        --border-radius: 16px;
+      }
+      .sub-popup-body {
+        display: grid;
+        gap: 12px;
+        padding: 20px;
+        background: var(--ion-background-color, #fff);
+        color: var(--ion-text-color);
+      }
+      .sub-popup-body h3 {
+        margin: 0;
+        font-size: 1.1rem;
+        font-weight: 700;
+      }
+      .sub-popup-blocked {
+        margin: 0;
+        font-size: 0.9rem;
+      }
+      .sub-field {
+        display: grid;
+        gap: 4px;
+        font-size: 0.8rem;
+        font-weight: 700;
+      }
+      .sub-field select {
         width: 100%;
         min-height: 40px;
         padding: 6px 10px;
@@ -856,127 +822,38 @@ interface Draft {
         color: var(--ion-text-color);
         font: inherit;
         font-size: 0.9rem;
+        font-weight: 500;
       }
-      .row {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
-        gap: 8px;
-      }
-      .editor {
-        display: grid;
-        gap: 10px;
-      }
-      .unavailable {
-        margin: 0 0 8px;
-        padding: 0;
-        list-style: none;
-        display: grid;
-        gap: 6px;
-        font-size: 0.82rem;
-      }
-      .unavailable li {
+      .sub-popup-actions {
         display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        gap: 6px 8px;
-        padding: 6px 8px;
-        border-radius: 8px;
-        border: 1px solid color-mix(in srgb, var(--ion-color-danger) 35%, transparent);
-        background: color-mix(in srgb, var(--ion-color-danger) 8%, transparent);
-        color: var(--ion-color-danger-shade, #b91c1c);
-      }
-      .unavailable .sus {
-        border-color: color-mix(in srgb, #b45309 40%, transparent);
-        background: color-mix(in srgb, #b45309 10%, transparent);
-        color: #92400e;
-      }
-      .unavailable .out-tag {
-        flex: 0 0 auto;
-        min-width: 2.4rem;
-        padding: 1px 6px;
-        border-radius: 4px;
-        font-size: 0.68rem;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-align: center;
-        color: #fff;
-        background: var(--ion-color-danger, #c0392b);
-      }
-      .unavailable .sus .out-tag {
-        background: #b45309;
-      }
-      .unavailable .out-why {
-        flex: 1 1 100%;
-        opacity: 0.9;
-        font-size: 0.78rem;
-      }
-
-      .chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-      .pick {
-        padding: 6px 10px;
-        border: 1.5px solid var(--ion-color-step-150, #dfe2e6);
-        border-radius: 999px;
-        background: none;
-        color: inherit;
-        font: inherit;
-        font-size: 0.8rem;
-        cursor: pointer;
-      }
-      .pick.on {
-        border-color: var(--ion-color-primary);
-        background: var(--fm-gradient);
-        color: var(--ion-color-primary-contrast);
-      }
-      .numbers {
-        display: grid;
-        gap: 6px;
-        font-size: 0.85rem;
-      }
-      .numbers label {
-        display: grid;
-        grid-template-columns: 1fr 80px;
-        align-items: center;
-        gap: 8px;
-        margin-top: 6px;
-      }
-      .numbers label.missing input {
-        border-color: var(--ion-color-danger);
-      }
-      .numbers input {
-        min-height: 34px;
-      }
-      .actions {
-        display: flex;
-        flex-wrap: wrap;
         justify-content: flex-end;
         gap: 8px;
       }
-      .actions button {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 9px 14px;
-        border: 0;
+      .sub-popup-actions button,
+      .sub-request button,
+      .request-bar button {
+        padding: 7px 12px;
+        border: 1px solid var(--ion-color-step-200, #d7d8da);
         border-radius: 999px;
+        background: var(--ion-background-color, #fff);
+        color: var(--ion-text-color);
         font: inherit;
+        font-size: 0.8rem;
         font-weight: 700;
         cursor: pointer;
       }
-      .actions button:disabled {
+      .sub-popup-actions button.approve,
+      .sub-request button.approve,
+      .request-bar button {
+        border-color: transparent;
+        background: var(--fm-gradient, var(--ion-color-primary));
+        color: var(--ion-color-primary-contrast, #fff);
+      }
+      .sub-popup-actions button:disabled,
+      .sub-request button:disabled,
+      .request-bar button:disabled {
         opacity: 0.5;
-        cursor: not-allowed;
-      }
-      .actions .primary {
-        background: var(--fm-gradient);
-        color: var(--ion-color-primary-contrast);
-      }
-      .actions .ghost {
-        background: var(--ion-color-light);
-        color: var(--ion-color-light-contrast);
+        cursor: default;
       }
       .list {
         display: grid;
@@ -1052,6 +929,10 @@ export class MatchDayComponent implements OnInit {
   }>();
   /** 'rate': the pitch only picks a player for stats and a rating; no team-sheet editing. */
   readonly mode = input<'lineup' | 'rate'>('lineup');
+  /** Show just this side, embedded on a team's profile. */
+  readonly onlySide = input('');
+  /** Show only the substitution requests; the host page draws the players. */
+  readonly requestsOnly = input(false);
   /** Players the viewer has already rated, ringed on the pitch. */
   readonly marked = input<ReadonlySet<string>>(new Set());
   readonly picked = output<{ sideId: string; playerId: string; name: string }>();
@@ -1060,33 +941,32 @@ export class MatchDayComponent implements OnInit {
   readonly rating = computed(() => this.mode() === 'rate');
 
   readonly day = signal<MatchDay | null>(null);
-  readonly draft = signal<Draft | null>(null);
   readonly busy = signal(false);
   readonly subMinute = computed(() => {
     const minute = this.minute();
     return minute === null ? '' : String(minute);
   });
 
-  readonly sides = computed(() => this.day()?.sides ?? []);
+  readonly sides = computed(() => {
+    const sides = this.day()?.sides ?? [];
+    const only = this.onlySide();
+    return only ? sides.filter((side) => side.side_id === only) : sides;
+  });
+  readonly requests = computed(() => this.day()?.substitution_requests ?? []);
+  readonly popup = signal<{
+    side: TeamSheetSide;
+    title: string;
+    off: string;
+    on: string;
+    offChoices: LineupPlayer[];
+    onChoices: LineupPlayer[];
+    blocked: string;
+  } | null>(null);
   readonly config = computed(() => this.day()?.config);
   readonly sheetMinimum = computed(
     () => this.config()?.min_personnel ?? this.config()?.starters ?? 11,
   );
   readonly subs = computed(() => this.day()?.substitutions ?? []);
-  readonly formationKeys = computed(() => {
-    if (this.config()?.number_layout) return ['numbers'];
-    return this.config()?.formations ?? [];
-  });
-  readonly draftSlots = computed<FormationSlot[]>(() => {
-    const draft = this.draft();
-    if (!draft) return [];
-    const rows = this.day()?.formations ?? [];
-    return (
-      rows.find((item) => item.key === draft.formation)?.slots ??
-      rows.find((item) => item.key === 'numbers')?.slots ??
-      []
-    );
-  });
 
   constructor() {
     effect(() => {
@@ -1098,16 +978,18 @@ export class MatchDayComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    const poll = setInterval(() => {
+      if (this.busy() || this.rating()) return;
+      const waiting = this.requests().length > 0 && this.sides().some((side) => this.requesting(side));
+      if (waiting || (this.onlySide() && this.day()?.status === 'live')) this.load();
+    }, 15_000);
+    this.destroyRef.onDestroy(() => clearInterval(poll));
     this.realtime
       .onAny<{ fixture_id: string }>(['fixture.updated', 'score.recorded', 'score.corrected', 'score.removed'])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((message) => {
-        if (message.payload.fixture_id === this.fixtureId() && !this.draft()) this.load();
+        if (message.payload.fixture_id === this.fixtureId()) this.load();
       });
-  }
-
-  value(event: Event): string {
-    return (event.target as HTMLInputElement | HTMLSelectElement).value.trim();
   }
 
   label(player: MatchPlayer): string {
@@ -1234,44 +1116,15 @@ export class MatchDayComponent implements OnInit {
     return `${Math.min(...nums)}–${Math.max(...nums)}`;
   }
 
-  benchNumberRange(): string {
-    const nums = this.config()?.bench_numbers ?? [];
-    if (!nums.length) return '16–23';
-    return `${Math.min(...nums)}–${Math.max(...nums)}`;
-  }
-
-  slotLabel(slot: FormationSlot): string {
-    if (slot.number != null) return `#${slot.number}`;
-    if (slot.label) return slot.label;
-    return `Pos ${slot.index + 1}`;
-  }
-
-  draftBench(): MatchPlayer[] {
-    const draft = this.draft();
-    if (!draft) return [];
-    const ids = new Set(draft.bench);
-    return this.squad().filter((player) => ids.has(player.player_id));
-  }
-
-  freeBenchNumbers(playerId: string): number[] {
-    const draft = this.draft();
-    const allowed = this.config()?.bench_numbers ?? [];
-    if (!draft || !allowed.length) return allowed;
-    const taken = new Set(
-      Object.entries(draft.numbers)
-        .filter(([id, value]) => id !== playerId && value.trim())
-        .map(([, value]) => Number(value)),
-    );
-    const current = Number(draft.numbers[playerId] || 0);
-    return allowed.filter((num) => !taken.has(num) || num === current);
-  }
-
   pressPlayer(side: TeamSheetSide, player: LineupPlayer): void {
     if (this.rating()) {
       this.picked.emit({ sideId: side.side_id, playerId: player.player_id, name: player.name });
       return;
     }
-    if (!this.canRecord()) return;
+    if (!this.canRecord()) {
+      if (this.requesting(side)) void this.openRequest(side, player);
+      return;
+    }
     if (player.sent_off) {
       void this.toast(`${player.name} is already sent off.`);
       return;
@@ -1301,6 +1154,7 @@ export class MatchDayComponent implements OnInit {
     const booked = this.cardLabel(player);
     const notes = `${replaced ? `, on for ${replaced.name}` : ''}${booked ? `, ${booked.toLowerCase()}` : ''}`;
     if (this.rating()) return `Stats and rating for ${player.name}${notes}`;
+    if (!this.canRecord()) return `Request a substitution for ${player.name}${notes}`;
     if (this.isRugby()) {
       const action = this.day()?.can_substitute
         ? 'Try, kick, card or substitution'
@@ -1403,6 +1257,10 @@ export class MatchDayComponent implements OnInit {
   }
 
   async pressBench(side: TeamSheetSide, player: LineupPlayer): Promise<void> {
+    if (this.requesting(side)) {
+      await this.openRequest(side, player);
+      return;
+    }
     if (!this.canBringOn(side, player) || this.busy()) return;
     const off = await this.pickPlayer(`${player.name} on`, 'Who comes off?', this.onField(side));
     if (off) this.submitSubstitution(side, off, player.player_id);
@@ -1446,348 +1304,158 @@ export class MatchDayComponent implements OnInit {
     return unslotted ? (starters[slot] ?? null) : null;
   }
 
-  // --- Team sheet editing ---
+  // --- Substitution requests ---
 
-  edit(side: TeamSheetSide): void {
-    const lineup = side.lineup;
-    const out = new Set(side.squad.filter(isUnavailable).map((player) => player.player_id));
-    const numbered = this.usesNumberLayout();
-    const formation = numbered ? 'numbers' : lineup?.formation || this.formationKeys()[0] || '';
-    const layout =
-      this.day()?.formations?.find((item) => item.key === (numbered ? 'numbers' : formation))?.slots ??
-      [];
-    const slots: Record<number, string> = {};
-    const starters: string[] = [];
-    for (const player of lineup?.starters ?? []) {
-      if (out.has(player.player_id)) continue;
-      if (numbered && player.number != null) {
-        const place = layout.find((item) => item.number === player.number);
-        if (place) {
-          slots[place.index] = player.player_id;
-          continue;
-        }
-      }
-      if (player.slot !== null && layout.length) slots[player.slot] = player.player_id;
-      else starters.push(player.player_id);
+  requestsFor(sideId: string): SubstitutionRequest[] {
+    return this.requests().filter((request) => request.side_id === sideId);
+  }
+
+  approving(): boolean {
+    return !this.onlySide() && !!this.day()?.can_substitute;
+  }
+
+  requesting(side: TeamSheetSide): boolean {
+    if (this.rating() || this.canRecord() || !side.can_request_substitution) return false;
+    if (this.onlySide()) return true;
+    return this.day()?.status === 'live' && !this.day()?.can_substitute;
+  }
+
+  /** Open the substitution popup for a player picked on the host page. */
+  requestFor(playerId: string, name: string): void {
+    const side = this.sides()[0];
+    if (!side?.lineup) {
+      void this.toast('The fixture team sheet is still loading.');
+      return;
     }
-    const numbers: Record<string, string> = {};
-    for (const player of side.squad) {
-      if (player.number !== null) numbers[player.player_id] = String(player.number);
+    const player = [...side.lineup.starters, ...side.lineup.bench].find((item) => item.player_id === playerId);
+    if (player) {
+      this.openRequest(side, player);
+      return;
     }
-    for (const player of [...(lineup?.starters ?? []), ...(lineup?.bench ?? [])]) {
-      numbers[player.player_id] = player.number !== null ? String(player.number) : '';
-    }
-    this.draft.set({
-      sideId: side.side_id,
-      formation,
-      slots,
-      starters,
-      bench: (lineup?.bench ?? []).map((player) => player.player_id).filter((id) => !out.has(id)),
-      captain: lineup?.captain_id && !out.has(lineup.captain_id) ? lineup.captain_id : '',
-      numbers,
+    this.openRequest(side);
+    const current = this.popup();
+    if (current) this.popup.set({ ...current, title: name });
+  }
+
+  /** Open the substitution popup, filling in the player who was tapped. */
+  openRequest(side: TeamSheetSide, player?: LineupPlayer): void {
+    if (this.busy()) return;
+    const offChoices = this.requestableOff(side);
+    const onChoices = this.requestableOn(side);
+    const id = player?.player_id ?? '';
+    let blocked = '';
+    if (id && this.pendingPlayers(side).has(id)) blocked = `${player?.name} is already in a pending request.`;
+    else if (id && !side.on_field.includes(id) && !side.available_subs.includes(id)) {
+      blocked = `${player?.name} cannot be substituted.`;
+    } else if (!this.canRequest(side)) blocked = 'No substitution is possible right now.';
+    this.popup.set({
+      side,
+      title: player?.name ?? 'Substitution',
+      off: offChoices.some((item) => item.player_id === id) ? id : '',
+      on: onChoices.some((item) => item.player_id === id) ? id : '',
+      offChoices,
+      onChoices,
+      blocked,
     });
   }
 
-  cancel(): void {
-    this.draft.set(null);
+  setPopup(key: 'off' | 'on', event: Event): void {
+    const current = this.popup();
+    if (current) this.popup.set({ ...current, [key]: (event.target as HTMLSelectElement).value });
   }
 
-  /** Injured and suspended players are left out of every team-sheet choice. */
-  private squad(): SquadPlayer[] {
-    return this.fit(this.wholeSquad());
+  confirmPopup(): void {
+    const current = this.popup();
+    if (!current?.off || !current.on) return;
+    this.popup.set(null);
+    this.sendRequest(current.side, current.off, current.on);
   }
 
-  private wholeSquad(): SquadPlayer[] {
-    const sideId = this.draft()?.sideId;
-    return this.sides().find((side) => side.side_id === sideId)?.squad ?? [];
-  }
-
-  fit(players: SquadPlayer[]): SquadPlayer[] {
-    return players.filter((player) => !isUnavailable(player));
-  }
-
-  unavailable(): SquadPlayer[] {
-    return this.wholeSquad().filter(isUnavailable);
-  }
-
-  readonly statusOf = availabilityText;
-  readonly statusTag = availabilityTag;
-
-  private startingIds(draft: Draft): string[] {
-    return this.draftSlots().length ? Object.values(draft.slots).filter(Boolean) : draft.starters;
-  }
-
-  draftStarters(): MatchPlayer[] {
-    const draft = this.draft();
-    if (!draft) return [];
-    const ids = new Set(this.startingIds(draft));
-    return this.squad().filter((player) => ids.has(player.player_id));
-  }
-
-  draftNamed(): MatchPlayer[] {
-    const draft = this.draft();
-    if (!draft) return [];
-    const ids = new Set([...this.startingIds(draft), ...draft.bench]);
-    return this.squad().filter((player) => ids.has(player.player_id));
-  }
-
-  slotChoices(slot: number): MatchPlayer[] {
-    const draft = this.draft();
-    if (!draft) return [];
-    const taken = new Set(
-      Object.entries(draft.slots)
-        .filter(([index, id]) => Number(index) !== slot && id)
-        .map(([, id]) => id),
-    );
-    return this.squad().filter((player) => !taken.has(player.player_id));
-  }
-
-  benchChoices(): MatchPlayer[] {
-    const draft = this.draft();
-    if (!draft) return [];
-    const starting = new Set(this.startingIds(draft));
-    return this.squad().filter((player) => !starting.has(player.player_id));
-  }
-
-  private patch(change: Partial<Draft>): void {
-    const draft = this.draft();
-    if (draft) this.draft.set({ ...draft, ...change });
-  }
-
-  setFormation(formation: string): void {
-    const draft = this.draft();
-    if (!draft) return;
-    const ordered = Object.entries(draft.slots)
-      .sort((a, b) => Number(a[0]) - Number(b[0]))
-      .map(([, id]) => id)
-      .filter(Boolean);
-    const next = this.day()?.formations?.find((item) => item.key === formation)?.slots ?? [];
-    const slots: Record<number, string> = {};
-    next.forEach((slot, index) => {
-      if (ordered[index]) slots[slot.index] = ordered[index];
-    });
-    this.patch({ formation, slots });
-  }
-
-  setFreeFormation(formation: string): void {
-    this.patch({ formation });
-  }
-
-  assignSlot(slot: number, playerId: string): void {
-    const draft = this.draft();
-    if (!draft) return;
-    const slots = { ...draft.slots };
-    const previous = slots[slot];
-    if (playerId) slots[slot] = playerId;
-    else delete slots[slot];
-    let numbers = { ...draft.numbers };
-    const place = this.draftSlots().find((item) => item.index === slot);
-    if (playerId && place?.number != null) {
-      numbers[playerId] = String(place.number);
-    } else if (playerId) {
-      numbers = this.withNumber(numbers, playerId);
-    }
-    if (previous && previous !== playerId) {
-      delete numbers[previous];
-    }
-    this.patch({
-      slots,
-      bench: draft.bench.filter((id) => id !== playerId),
-      captain: Object.values(slots).includes(draft.captain) ? draft.captain : '',
-      numbers,
-    });
-  }
-
-  toggleStarter(playerId: string): void {
-    const draft = this.draft();
-    if (!draft) return;
-    if (draft.starters.includes(playerId)) {
-      this.patch({
-        starters: draft.starters.filter((id) => id !== playerId),
-        captain: draft.captain === playerId ? '' : draft.captain,
-      });
-      return;
-    }
-    const limit = this.config()?.starters;
-    if (limit && draft.starters.length >= limit) {
-      void this.toast(`Name at most ${limit} starters.`);
-      return;
-    }
-    this.patch({
-      starters: [...draft.starters, playerId],
-      bench: draft.bench.filter((id) => id !== playerId),
-      numbers: this.withNumber(draft.numbers, playerId),
-    });
-  }
-
-  toggleBench(playerId: string): void {
-    const draft = this.draft();
-    if (!draft) return;
-    if (draft.bench.includes(playerId)) {
-      const numbers = { ...draft.numbers };
-      delete numbers[playerId];
-      this.patch({ bench: draft.bench.filter((id) => id !== playerId), numbers });
-      return;
-    }
-    const limit = this.config()?.bench_max;
-    if (limit !== null && limit !== undefined && draft.bench.length >= limit) {
-      void this.toast(`Name at most ${limit} substitutes.`);
-      return;
-    }
-    const numbers = this.usesNumberLayout()
-      ? this.withBenchNumber(draft.numbers, playerId)
-      : this.withNumber(draft.numbers, playerId);
-    this.patch({ bench: [...draft.bench, playerId], numbers });
-  }
-
-  setCaptain(playerId: string): void {
-    this.patch({ captain: playerId });
-  }
-
-  numberFor(playerId: string): string {
-    return this.draft()?.numbers[playerId] ?? '';
-  }
-
-  setNumber(playerId: string, number: string): void {
-    const draft = this.draft();
-    if (draft) this.patch({ numbers: { ...draft.numbers, [playerId]: number } });
-  }
-
-  private withNumber(numbers: Record<string, string>, playerId: string): Record<string, string> {
-    if ((numbers[playerId] ?? '').trim()) return numbers;
-    const player = this.squad().find((item) => item.player_id === playerId);
-    if (player?.number !== null && player?.number !== undefined) {
-      const taken = this.takenNumbers(numbers);
-      if (!taken.has(player.number)) {
-        return { ...numbers, [playerId]: String(player.number) };
-      }
-    }
-    return { ...numbers, [playerId]: String(this.nextFreeNumber(numbers)) };
-  }
-
-  private withBenchNumber(numbers: Record<string, string>, playerId: string): Record<string, string> {
-    if ((numbers[playerId] ?? '').trim()) return numbers;
-    const allowed = this.config()?.bench_numbers ?? [];
-    const taken = this.takenNumbers(numbers);
-    const player = this.squad().find((item) => item.player_id === playerId);
-    if (
-      player?.number != null &&
-      allowed.includes(player.number) &&
-      !taken.has(player.number)
-    ) {
-      return { ...numbers, [playerId]: String(player.number) };
-    }
-    const next = allowed.find((num) => !taken.has(num));
-    if (next == null) return numbers;
-    return { ...numbers, [playerId]: String(next) };
-  }
-
-  private takenNumbers(numbers: Record<string, string>): Set<number> {
+  private pendingPlayers(side: TeamSheetSide): Set<string> {
     return new Set(
-      Object.values(numbers)
-        .map((value) => Number(value))
-        .filter((value) => Number.isInteger(value) && value >= 0),
+      this.requestsFor(side.side_id).flatMap((request) => [
+        request.player_off.player_id,
+        request.player_on.player_id,
+      ]),
     );
   }
 
-  private nextFreeNumber(numbers: Record<string, string>): number {
-    const taken = this.takenNumbers(numbers);
-    let next = 1;
-    while (taken.has(next)) next += 1;
-    return next;
+  private named(side: TeamSheetSide, ids: string[]): LineupPlayer[] {
+    const pending = this.pendingPlayers(side);
+    const players = [...(side.lineup?.starters ?? []), ...(side.lineup?.bench ?? [])];
+    return players
+      .filter((player) => ids.includes(player.player_id) && !pending.has(player.player_id))
+      .sort((a, b) => (a.number ?? 999) - (b.number ?? 999));
   }
 
-  autoFill(): void {
-    const draft = this.draft();
-    if (!draft) return;
-    const slots = { ...draft.slots };
-    const starters = [...draft.starters];
-    const used = new Set([...Object.values(slots), ...starters]);
-    const free = this.squad().filter((player) => !used.has(player.player_id)).map((player) => player.player_id);
-    let numbers = { ...draft.numbers };
-    if (this.draftSlots().length) {
-      for (const slot of this.draftSlots()) {
-        if (!slots[slot.index] && free.length) {
-          const id = free.shift() as string;
-          slots[slot.index] = id;
-          if (slot.number != null) numbers[id] = String(slot.number);
-        }
-      }
-    } else {
-      const limit = this.config()?.starters ?? free.length;
-      while (starters.length < limit && free.length) starters.push(free.shift() as string);
-    }
-    const benchMax = this.config()?.bench_max ?? free.length;
-    const bench = [...draft.bench.filter((id) => free.includes(id) || draft.bench.includes(id))];
-    for (const id of free) {
-      if (bench.length >= benchMax) break;
-      if (!bench.includes(id)) bench.push(id);
-    }
-    for (const id of [...Object.values(slots), ...starters]) {
-      if (id && !(numbers[id] ?? '').trim()) numbers = this.withNumber(numbers, id);
-    }
-    for (const id of bench) {
-      if (!(numbers[id] ?? '').trim()) {
-        numbers = this.usesNumberLayout()
-          ? this.withBenchNumber(numbers, id)
-          : this.withNumber(numbers, id);
-      }
-    }
-    this.patch({ slots, starters, bench, numbers });
+  private requestableOff(side: TeamSheetSide): LineupPlayer[] {
+    return this.named(side, side.on_field);
   }
 
-  save(): void {
-    const draft = this.draft();
-    if (!draft || this.busy()) return;
-    const number = (id: string) => draft.numbers[id]?.trim() ?? '';
-    const starters = this.draftSlots().length
-      ? Object.entries(draft.slots)
-          .filter(([, id]) => id)
-          .map(([slot, id]) => ({ player: id, slot: Number(slot), number: number(id) }))
-      : draft.starters.map((id) => ({ player: id, number: number(id) }));
-    const startersNeeded = this.config()?.starters ?? this.sheetMinimum();
-    if (starters.length < startersNeeded) {
-      void this.toast(`Name at least ${startersNeeded} starters on the team sheet.`);
-      return;
-    }
-    const namedMin = this.sheetMinimum();
-    if (starters.length + draft.bench.length < namedMin) {
-      void this.toast(`Name at least ${namedMin} players on the team sheet.`);
-      return;
-    }
-    const named = [...starters, ...draft.bench.map((id) => ({ player: id, number: number(id) }))];
-    if (named.some((row) => row.number === '')) {
-      void this.toast('Give every player on the team sheet a shirt number.');
-      return;
-    }
-    const parsed = named.map((row) => Number(row.number));
-    if (parsed.some((value) => !Number.isInteger(value) || value < 0)) {
-      void this.toast('Shirt numbers are whole numbers.');
-      return;
-    }
-    if (new Set(parsed).size !== parsed.length) {
-      void this.toast('Two players have the same shirt number.');
-      return;
-    }
-    const body = {
-      formation: draft.formation,
-      captain: draft.captain || null,
-      starters: starters.map((row) => ({ ...row, number: Number(row.number) })),
-      bench: draft.bench.map((id) => ({ player: id, number: Number(number(id)) })),
-    };
+  private requestableOn(side: TeamSheetSide): LineupPlayer[] {
+    return this.named(side, side.available_subs);
+  }
+
+  canRequest(side: TeamSheetSide): boolean {
+    if (!this.requesting(side)) return false;
+    const left = side.substitutions_left;
+    if (left !== null && left - this.requestsFor(side.side_id).length <= 0) return false;
+    return this.requestableOff(side).length > 0 && this.requestableOn(side).length > 0;
+  }
+
+  startRequest(side: TeamSheetSide): void {
+    this.openRequest(side);
+  }
+
+  private sendRequest(side: TeamSheetSide, off: string, on: string): void {
+    if (this.busy()) return;
     this.busy.set(true);
-    this.api.saveTeamSheet(this.competitionId(), this.fixtureId(), draft.sideId, body).subscribe({
-      next: (day) => {
-        this.busy.set(false);
-        this.draft.set(null);
-        this.day.set(day);
-        void this.toast('Team sheet saved.', 'success');
-      },
-      error: async (err: unknown) => {
-        this.busy.set(false);
-        await this.toast(extractErrorMessage(err, 'Could not save the team sheet.'));
-      },
-    });
+    this.api
+      .requestSubstitution(this.competitionId(), this.fixtureId(), {
+        side: side.side_id,
+        player_off: off,
+        player_on: on,
+        minute: this.subMinute() || null,
+      })
+      .subscribe({
+        next: (day) => {
+          this.busy.set(false);
+          this.day.set(day);
+          void this.toast('Substitution requested. The referee will approve it.', 'success');
+        },
+        error: async (err: unknown) => {
+          this.busy.set(false);
+          await this.toast(extractErrorMessage(err, 'Could not request that substitution.'));
+        },
+      });
+  }
+
+  decide(request: SubstitutionRequest, action: 'approve' | 'decline' | 'cancel'): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.api
+      .decideSubstitutionRequest(this.competitionId(), this.fixtureId(), request.id, {
+        action,
+        minute: action === 'approve' ? this.subMinute() || null : null,
+      })
+      .subscribe({
+        next: (day) => {
+          this.busy.set(false);
+          this.day.set(day);
+          const message =
+            action === 'approve'
+              ? `${request.player_on.name} on for ${request.player_off.name}.`
+              : action === 'decline'
+                ? 'Substitution request declined.'
+                : 'Substitution request cancelled.';
+          void this.toast(message, 'success');
+        },
+        error: async (err: unknown) => {
+          this.busy.set(false);
+          this.load();
+          await this.toast(extractErrorMessage(err, 'Could not update that substitution request.'));
+        },
+      });
   }
 
   // --- Substitutions ---

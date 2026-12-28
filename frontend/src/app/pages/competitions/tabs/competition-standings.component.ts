@@ -12,7 +12,8 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../../core/auth.service';
 import { debounceTime } from 'rxjs';
 import {
   AlertController,
@@ -60,6 +61,7 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
   standalone: true,
   imports: [
     DatePipe,
+    RouterLink,
     IonIcon,
     IonButton,
     IonSelect,
@@ -188,6 +190,9 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
         </p>
       </div>
     } @else {
+      @if (teamAccessSummary(); as summary) {
+        <p class="team-access-summary">{{ summary }}</p>
+      }
       <div class="table-wrap fm-card">
         <table>
           <thead>
@@ -223,9 +228,10 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
                 [style.--i]="$index"
                 [class.promoted]="row.position <= advancesCount()"
                 [class.expandable]="pointsTable()"
+                [class.team-manageable]="canOpenTeam(row.participant.id)"
                 [class.fm-flash]="!!changes()[row.participant.id]"
                 [class.leader]="row.position === 1"
-                (click)="pointsTable() && toggle(row.participant.id)"
+                (click)="onRowClick(row.participant.id)"
               >
                 <td class="pos">
                   <span class="badge" [class]="'badge place-' + (row.position <= 3 && seasonStarted() ? row.position : 'n')">
@@ -239,7 +245,19 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
                 </td>
                 <td class="team fm-wrap">
                   <span class="name-row">
-                    <span class="name">{{ row.participant.short_name || row.participant.name }}</span>
+                    @if (canOpenTeam(row.participant.id)) {
+                      <a
+                        class="team-setup-link"
+                        [routerLink]="['/tabs/competitions', competition().id, 'teams', row.participant.id]"
+                        [attr.aria-label]="(canManageTeam(row.participant.id) ? 'Manage ' : 'Open ') + row.participant.name"
+                        [title]="(canManageTeam(row.participant.id) ? 'Manage ' : 'Open ') + row.participant.name"
+                        (click)="$event.stopPropagation()"
+                      >
+                        <span class="name">{{ row.participant.short_name || row.participant.name }}</span>
+                      </a>
+                    } @else {
+                      <span class="name">{{ row.participant.short_name || row.participant.name }}</span>
+                    }
                     @for (mark of reachedFor(row); track mark.id) {
                       <span
                         class="ms-badge"
@@ -252,6 +270,11 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
                       </span>
                     }
                   </span>
+                  @if (teamAccessLabel(row.participant.id); as access) {
+                    <span class="team-access-badge" [title]="'You can manage ' + row.participant.name">
+                      {{ access }} · Manage
+                    </span>
+                  }
                   @if (pointsTable()) {
                     <span class="form">{{
                       expanded() === row.participant.id
@@ -788,8 +811,56 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
       }
 
       tr.expandable:hover,
-      tr.expandable:active {
+      tr.expandable:active,
+      tr.team-manageable:hover,
+      tr.team-manageable:active {
         background: var(--ion-color-step-50, #f7f8fa);
+      }
+
+      tr.team-manageable:not(.expandable) {
+        cursor: pointer;
+      }
+
+      .team-setup-link {
+        display: inline-block;
+        color: inherit;
+        text-decoration: none;
+        cursor: pointer;
+        border-radius: 4px;
+      }
+
+      .team-setup-link .name,
+      .team-setup-link:hover .name {
+        text-decoration: none;
+      }
+
+      .team-access-summary {
+        margin: 12px 16px 8px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--ion-color-primary) 8%, var(--ion-background-color, #fff));
+        color: var(--ion-text-color, #0f172a);
+        font-size: 0.82rem;
+        line-height: 1.4;
+      }
+
+      .team-access-badge {
+        display: table;
+        max-width: 100%;
+        margin-top: 4px;
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--ion-color-primary) 12%, transparent);
+        color: var(--ion-text-color, #0f172a);
+        font-size: 0.68rem;
+        font-weight: 600;
+        line-height: 1.3;
+        text-decoration: none;
+      }
+
+      .team-setup-link:focus-visible {
+        outline: 2px solid var(--ion-color-primary);
+        outline-offset: 2px;
       }
 
       .badge {
@@ -1117,6 +1188,7 @@ import { SeasonPickerComponent } from '../../../shared/season-picker.component';
 export class CompetitionStandingsComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
   private readonly realtime = inject(RealtimeService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly results = inject(ResultsService);
@@ -1128,6 +1200,58 @@ export class CompetitionStandingsComponent implements OnInit {
   canScore(): boolean {
     const role = this.competition().my_role;
     return role === 'owner' || role === 'admin' || role === 'scorer';
+  }
+
+  canManageTeam(participantId: string): boolean {
+    if (!this.auth.isAuthenticated()) return false;
+    const competition = this.competition();
+    const team = (competition.participants ?? []).find((item) => item.id === participantId);
+    if (!team || team.kind !== 'team') return false;
+    if (competition.my_role === 'owner' || competition.my_role === 'admin') return true;
+    const me = this.auth.user()?.id;
+    if (!me) return false;
+    return (team.admins ?? []).some((admin) => admin.id === me) || team.managed_by === me;
+  }
+
+  teamAccessLabel(participantId: string): string {
+    if (!this.canManageTeam(participantId)) return '';
+    const role = this.competition().my_role;
+    if (role === 'owner') return 'Owner';
+    if (role === 'admin') return 'Competition admin';
+    return 'Team admin';
+  }
+
+  teamAccessSummary(): string {
+    if (!this.auth.isAuthenticated()) return '';
+    const competition = this.competition();
+    const hasTeams = this.rows().some((row) => this.canOpenTeam(row.participant.id));
+    if (!hasTeams) return '';
+    if (competition.my_role === 'owner') {
+      return 'You are the owner of this competition. You can manage every team and add players.';
+    }
+    if (competition.my_role === 'admin') {
+      return 'You are a competition admin. You can manage every team and add players.';
+    }
+    if (this.rows().some((row) => this.canManageTeam(row.participant.id))) {
+      return 'You are a team admin. You can manage the teams marked Team admin and add players to them.';
+    }
+    return '';
+  }
+
+  canOpenTeam(participantId: string): boolean {
+    if (!this.auth.isAuthenticated()) return false;
+    const team = (this.competition().participants ?? []).find((item) => item.id === participantId);
+    return team?.kind === 'team';
+  }
+
+  onRowClick(participantId: string): void {
+    if (this.pointsTable()) {
+      this.toggle(participantId);
+      return;
+    }
+    if (this.canOpenTeam(participantId)) {
+      void this.router.navigate(['/tabs/competitions', this.competition().id, 'teams', participantId]);
+    }
   }
 
   openFixture(fixture: Fixture): void {

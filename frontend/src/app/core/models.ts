@@ -587,6 +587,7 @@ export interface FixtureSide {
   head_start?: string | null;
   outcome: Outcome;
   forfeited: boolean;
+  can_edit_team_sheet?: boolean;
 }
 
 export interface FixtureAward {
@@ -689,6 +690,9 @@ export interface TeamSheetSide {
   participant_id: string;
   name: string;
   can_edit: boolean;
+  can_request_substitution?: boolean;
+  unlimited_bench?: boolean;
+  linked_team_sheet?: boolean;
   squad: Array<MatchPlayer & AvailabilityInfo & { position: string }>;
   lineup: {
     formation: string;
@@ -702,6 +706,61 @@ export interface TeamSheetSide {
   available_subs: string[];
   substitutions_used: number;
   substitutions_left: number | null;
+}
+
+export interface ProfileSheetEntry {
+  player: string;
+  number: number;
+  slot?: number | null;
+}
+
+export interface ProfileSheetBody {
+  formation: string;
+  captain: string | null;
+  starters: ProfileSheetEntry[];
+  bench: ProfileSheetEntry[];
+}
+
+export interface ProfileSheetFixture {
+  fixture_id: string;
+  side_id: string;
+  label: string;
+  round_number: number | null;
+  opponent: string;
+  scheduled_at: string | null;
+  status: FixtureStatus;
+  has_lineup: boolean;
+  linked: boolean;
+  can_link: boolean;
+}
+
+export interface ProfileTeamSheet {
+  enabled: boolean;
+  config?: {
+    starters: number | null;
+    starters_required: number;
+    min_personnel: number;
+    number_layout: string;
+    starter_numbers: number[];
+    bench_numbers: number[];
+  };
+  formations?: Array<{ key: string; slots: FormationSlot[] }>;
+  sheet?: (ProfileSheetBody & { updated_at: string }) | null;
+  fixtures?: ProfileSheetFixture[];
+  /** Fixtures where a substitution can be requested, live ones first. */
+  substitution_fixtures?: ProfileSheetFixture[];
+  warnings?: string[];
+}
+
+export interface SubstitutionRequest {
+  id: string;
+  side_id: string;
+  team: string;
+  player_off: MatchPlayer;
+  player_on: MatchPlayer;
+  minute: number | null;
+  status: 'pending' | 'approved' | 'declined' | 'cancelled';
+  created_at: string;
 }
 
 export interface SubstitutionRecord {
@@ -737,6 +796,7 @@ export interface MatchDay {
   discipline_style?: 'rugby' | 'association' | string;
   sides?: TeamSheetSide[];
   substitutions?: SubstitutionRecord[];
+  substitution_requests?: SubstitutionRequest[];
   can_substitute?: boolean;
   reasons?: Array<{ key: string; label: string }>;
 }

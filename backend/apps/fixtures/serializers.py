@@ -47,6 +47,7 @@ class FixtureSideSerializer(serializers.ModelSerializer):
     )
 
     head_start = serializers.SerializerMethodField()
+    can_edit_team_sheet = serializers.SerializerMethodField()
 
     class Meta:
         model = FixtureSide
@@ -60,8 +61,30 @@ class FixtureSideSerializer(serializers.ModelSerializer):
             "head_start",
             "outcome",
             "forfeited",
+            "can_edit_team_sheet",
         ]
         read_only_fields = ["score", "outcome"]
+
+    def get_can_edit_team_sheet(self, obj: FixtureSide) -> bool:
+        """Permission for the match-day shortcut; the frontend checks the local date."""
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or not user.is_authenticated:
+            return False
+        fixture = obj.fixture
+        if not fixture.scheduled_at or fixture.status != Fixture.Status.SCHEDULED:
+            return False
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        if abs(fixture.scheduled_at - timezone.now()) > timedelta(days=2):
+            return False
+        from .matchday import can_manage_sheet, team_sheet_config
+
+        if team_sheet_config(fixture.competition) is None:
+            return False
+        return can_manage_sheet(fixture, obj, user)
 
     def get_head_start(self, obj: FixtureSide) -> str | None:
         """Goals on the board before play: fixed once scored, otherwise from the rosters."""

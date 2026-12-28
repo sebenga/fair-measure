@@ -37,6 +37,7 @@ import type {
   ShootoutState,
 } from '../../core/models';
 import { teamSheetOf } from '../../core/models';
+import { canOpenMatchDaySheet } from '../../core/match-day-sheet';
 import { RealtimeService, fixtureRoom } from '../../core/realtime.service';
 import { ScoreNotSaved, ScoreQueueService } from '../../core/score-queue.service';
 import { MatchAwardsComponent } from './match-awards.component';
@@ -236,7 +237,14 @@ interface Celebration {
           <div class="line">
             @for (side of fx.sides; track side.id) {
               <div class="team" [class.winner]="side.outcome === 'win'" [class.scored]="bumped().has(side.id)">
-                <span class="name">{{ side.participant.name }}</span>
+                @if (canOpenSheet(fx, side)) {
+                  <button type="button" class="sheet-team" (click)="openTeamSheet(fx, side)">
+                    <span class="name">{{ side.participant.name }}</span>
+                    <small>Team sheet</small>
+                  </button>
+                } @else {
+                  <span class="name">{{ side.participant.name }}</span>
+                }
                 <span class="score" [class.fm-bump]="bumped().has(side.id)">{{ trim(side.score) }}</span>
                 @if (side.forfeited) {
                   <span class="ff">forfeit</span>
@@ -1116,6 +1124,22 @@ export class FixtureDetailPage implements OnInit, OnDestroy {
   ratingsChanged(): void {
     this.reloadFixture();
     this.matchDay()?.reload();
+  }
+
+  canOpenSheet(fixture: FixtureDetail, side: FixtureSide): boolean {
+    return (
+      this.auth.isAuthenticated() &&
+      this.hasLineups() &&
+      canOpenMatchDaySheet(fixture, side, this.now())
+    );
+  }
+
+  openTeamSheet(fixture: FixtureDetail, side: FixtureSide): void {
+    if (!this.canOpenSheet(fixture, side)) return;
+    void this.router.navigate(
+      ['/tabs/competitions', this.competitionKey(), 'teams', side.participant.id],
+      { queryParams: { sheet: fixture.id } },
+    );
   }
 
   selectTab(tab: FixtureTab): void {

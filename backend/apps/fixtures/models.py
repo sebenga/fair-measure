@@ -678,6 +678,27 @@ class RaterScore(BaseModel):
         return f"{self.player} {self.rating}"
 
 
+class TeamSheet(BaseModel):
+    """A team's own editable sheet on its profile, which can be linked to fixtures."""
+
+    participant = models.OneToOneField(
+        Participant, on_delete=models.CASCADE, related_name="team_sheet"
+    )
+    formation = models.CharField(max_length=40, blank=True)
+    captain = models.ForeignKey(
+        RosterMember, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    # [{player, slot, number}] and [{player, number}]; the bench has no limit.
+    starters = models.JSONField(default=list, blank=True)
+    bench = models.JSONField(default=list, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+
+    def __str__(self) -> str:
+        return f"{self.participant.name} team sheet"
+
+
 class FixtureLineup(BaseModel):
     """One side's team sheet for one fixture: the shape, who starts and who is on the bench."""
 
@@ -690,6 +711,10 @@ class FixtureLineup(BaseModel):
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
     )
+    team_sheet = models.ForeignKey(
+        TeamSheet, on_delete=models.SET_NULL, null=True, blank=True, related_name="lineups"
+    )
+    unlimited_bench = models.BooleanField(default=False)
 
     def __str__(self) -> str:
         return f"{self.side.participant.name} {self.formation}".strip()
@@ -743,6 +768,42 @@ class Substitution(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.player_on} for {self.player_off}"
+
+
+class SubstitutionRequest(BaseModel):
+    """A team admin's request for a substitution, decided by the referee."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        APPROVED = "approved", _("Approved")
+        DECLINED = "declined", _("Declined")
+        CANCELLED = "cancelled", _("Cancelled")
+
+    fixture = models.ForeignKey(
+        Fixture, on_delete=models.CASCADE, related_name="substitution_requests"
+    )
+    side = models.ForeignKey(
+        FixtureSide, on_delete=models.CASCADE, related_name="substitution_requests"
+    )
+    player_off = models.ForeignKey(RosterMember, on_delete=models.CASCADE, related_name="+")
+    player_on = models.ForeignKey(RosterMember, on_delete=models.CASCADE, related_name="+")
+    minute = models.PositiveIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    substitution = models.OneToOneField(
+        Substitution, on_delete=models.SET_NULL, null=True, blank=True, related_name="request"
+    )
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.player_on} for {self.player_off} ({self.status})"
 
 
 class MatchReport(BaseModel):

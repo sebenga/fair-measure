@@ -21,6 +21,8 @@ import type {
   FixtureDetail,
   GenerateFixturesRequest,
   MatchDay,
+  ProfileSheetBody,
+  ProfileTeamSheet,
   MatchRaters,
   MatchReportData,
   NextSeasonRequest,
@@ -347,21 +349,54 @@ export class ApiService {
     );
   }
 
-  saveTeamSheet(
-    competitionId: string,
-    fixtureId: string,
-    sideId: string,
-    body: Record<string, unknown>,
-  ) {
-    return this.http.put<MatchDay>(
-      `${this.base}/competitions/${competitionId}/fixtures/${fixtureId}/team-sheets/${sideId}`,
+  profileTeamSheet(competitionId: string, participantId: string) {
+    return this.http.get<ProfileTeamSheet>(
+      `${this.base}/competitions/${competitionId}/participants/${participantId}/team-sheet`,
+    );
+  }
+
+  saveProfileTeamSheet(competitionId: string, participantId: string, body: ProfileSheetBody) {
+    return this.http.put<ProfileTeamSheet>(
+      `${this.base}/competitions/${competitionId}/participants/${participantId}/team-sheet`,
       body,
+    );
+  }
+
+  linkProfileTeamSheet(competitionId: string, participantId: string, fixtureId: string) {
+    return this.http.post<ProfileTeamSheet>(
+      `${this.base}/competitions/${competitionId}/participants/${participantId}/team-sheet/fixtures/${fixtureId}`,
+      {},
+    );
+  }
+
+  unlinkProfileTeamSheet(competitionId: string, participantId: string, fixtureId: string) {
+    return this.http.delete<ProfileTeamSheet>(
+      `${this.base}/competitions/${competitionId}/participants/${participantId}/team-sheet/fixtures/${fixtureId}`,
     );
   }
 
   recordSubstitution(competitionId: string, fixtureId: string, body: Record<string, unknown>) {
     return this.http.post<MatchDay>(
       `${this.base}/competitions/${competitionId}/fixtures/${fixtureId}/substitutions`,
+      body,
+    );
+  }
+
+  requestSubstitution(competitionId: string, fixtureId: string, body: Record<string, unknown>) {
+    return this.http.post<MatchDay>(
+      `${this.base}/competitions/${competitionId}/fixtures/${fixtureId}/substitution-requests`,
+      body,
+    );
+  }
+
+  decideSubstitutionRequest(
+    competitionId: string,
+    fixtureId: string,
+    requestId: string,
+    body: { action: 'approve' | 'decline' | 'cancel'; minute?: string | number | null },
+  ) {
+    return this.http.post<MatchDay>(
+      `${this.base}/competitions/${competitionId}/fixtures/${fixtureId}/substitution-requests/${requestId}`,
       body,
     );
   }

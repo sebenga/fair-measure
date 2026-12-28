@@ -3,6 +3,8 @@ from django.urls import path
 from .awards import FixtureAwardsView, PlayerStatsView
 from .matchday import (
     MatchReportView,
+    SubstitutionRequestsView,
+    SubstitutionRequestView,
     SubstitutionsView,
     SubstitutionView,
     TeamSheetsView,
@@ -16,6 +18,7 @@ from .scrabble import (
     ScrabblePreviewView,
     ScrabbleRacksView,
 )
+from .team_sheet import ProfileTeamSheetLinkView, ProfileTeamSheetView
 from .views import (
     FixtureRefereeView,
     FixtureViewSet,
@@ -104,6 +107,16 @@ urlpatterns = [
         name="fixture-awards",
     ),
     path(
+        "competitions/<uuid:competition_pk>/participants/<uuid:participant_pk>/team-sheet",
+        ProfileTeamSheetView.as_view(),
+        name="profile-team-sheet",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/participants/<uuid:participant_pk>/team-sheet/fixtures/<uuid:fixture_pk>",
+        ProfileTeamSheetLinkView.as_view(),
+        name="profile-team-sheet-link",
+    ),
+    path(
         "competitions/<uuid:competition_pk>/fixtures/<uuid:fixture_pk>/team-sheets",
         TeamSheetsView.as_view(),
         name="fixture-team-sheets",
@@ -122,6 +135,16 @@ urlpatterns = [
         "competitions/<uuid:competition_pk>/fixtures/<uuid:fixture_pk>/substitutions/<uuid:sub_pk>",
         SubstitutionView.as_view(),
         name="fixture-substitution",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/fixtures/<uuid:fixture_pk>/substitution-requests",
+        SubstitutionRequestsView.as_view(),
+        name="fixture-substitution-requests",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/fixtures/<uuid:fixture_pk>/substitution-requests/<uuid:request_pk>",
+        SubstitutionRequestView.as_view(),
+        name="fixture-substitution-request",
     ),
     path(
         "competitions/<uuid:competition_pk>/fixtures/<uuid:fixture_pk>/raters",

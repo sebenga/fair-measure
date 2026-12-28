@@ -18,7 +18,11 @@ from apps.competitions.presets import default_game_time
 from apps.competitions.serializers import squad_size_for, team_entry_mode
 from apps.core.bus import Queues, enqueue_job
 from apps.core.permissions import Role
-from apps.fixtures.matchday import team_sheet_config, team_sheet_minimum
+from apps.fixtures.matchday import (
+    team_sheet_config,
+    team_sheet_minimum,
+    team_sheet_starters_required,
+)
 from apps.fixtures.models import (
     Fixture,
     FixtureLineup,
@@ -1365,7 +1369,8 @@ def _staff_fixtures(
     if len(raters) < 2 and officials:
         raters = [row.user for row in officials[:2]]
     sheet = team_sheet_config(competition)
-    starters_needed = team_sheet_minimum(sheet) if sheet else 0
+    # Only the starting line-up starts; the rest of the squad is named on the bench.
+    starters_needed = team_sheet_starters_required(sheet) if sheet else 0
     # Team sheets for what has been played and the next week and a half; later rounds
     # are picked nearer the day, as a real league would.
     sheets_until = timezone.now() + timedelta(days=10)
@@ -1443,6 +1448,9 @@ def _submit_team_sheets(
     starter_numbers = list(config.get("starter_numbers") or [])
     bench_numbers = list(config.get("bench_numbers") or [])
     slot_cache: dict[str, list] = {}
+    named_needed = max(starters_needed, team_sheet_minimum(config))
+    bench_max = config.get("bench_max")
+    named_limit = None if bench_max is None else max(named_needed, starters_needed + int(bench_max))
 
     def slots_for(formation: str) -> list:
         if numbered:
@@ -1464,8 +1472,10 @@ def _submit_team_sheets(
         slots = slots_for(formation)
         for side in sides.get(fixture.id, []):
             members = rosters.get(side.participant_id, [])
-            if len(members) < starters_needed:
+            if len(members) < named_needed:
                 continue
+            if named_limit is not None:
+                members = members[:named_limit]
             lineup = FixtureLineup(
                 fixture=fixture,
                 side=side,
@@ -2000,11 +2010,32 @@ def _mark_unavailable(competition: Competition) -> None:
         | Q(lineup__fixture__status=Fixture.Status.SCHEDULED, role=LineupEntry.Role.STARTER),
         lineup__fixture__competition=competition,
     ).values_list("player_id", flat=True)
-    spare = list(
+    candidates = (
         RosterMember.objects.filter(participant__competition=competition, is_active=True)
         .exclude(pk__in=busy)
-        .order_by("participant__name", "number", "name")[:2]
+        .order_by("participant__name", "number", "name")
     )
+    from django.db.models import Count
+
+    config = team_sheet_config(competition)
+    minimum = team_sheet_minimum(config) if config else 0
+    sizes = dict(
+        upcoming.order_by().values("lineup_id").annotate(n=Count("id")).values_list("lineup_id", "n")
+    )
+    on_sheets: dict = {}
+    for player_id, lineup_id in upcoming.values_list("player_id", "lineup_id"):
+        on_sheets.setdefault(player_id, []).append(lineup_id)
+    spare = []
+    for member in candidates:
+        lineups = on_sheets.get(member.id, [])
+        # Keep every upcoming sheet at the minimum it needs to kick off.
+        if any(sizes[lineup_id] <= minimum for lineup_id in lineups):
+            continue
+        for lineup_id in lineups:
+            sizes[lineup_id] -= 1
+        spare.append(member)
+        if len(spare) == 2:
+            break
     upcoming.filter(player__in=spare).delete()
     today = timezone.localdate()
     marks = [
