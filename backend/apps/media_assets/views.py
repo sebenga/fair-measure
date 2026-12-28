@@ -98,11 +98,12 @@ class MediaAssetViewSet(
 
         if local_uploads_enabled():
             payload = self._local_target(request, asset, data)
-        elif data["kind"] == MediaAsset.Kind.IMAGE:
+        elif data["kind"] in (MediaAsset.Kind.IMAGE, MediaAsset.Kind.AUDIO):
             content_type = validate_upload(
-                "image", data.get("content_type", ""), data.get("size_bytes")
+                data["kind"], data.get("content_type", ""), data.get("size_bytes")
             )
-            key = build_key(f"images/{request.user.id}", data.get("filename", ""))
+            folder = "images" if data["kind"] == MediaAsset.Kind.IMAGE else "audio"
+            key = build_key(f"{folder}/{request.user.id}", data.get("filename", ""))
             signed = create_presigned_upload(key, content_type)
 
             asset.storage_provider = request.headers.get("X-Storage-Provider") or ""
@@ -154,7 +155,9 @@ class MediaAssetViewSet(
         content_type = validate_upload(
             asset.kind, data.get("content_type", ""), data.get("size_bytes")
         )
-        folder = "images" if asset.kind == MediaAsset.Kind.IMAGE else "videos"
+        folder = {MediaAsset.Kind.IMAGE: "images", MediaAsset.Kind.AUDIO: "audio"}.get(
+            asset.kind, "videos"
+        )
         asset.storage_provider = LOCAL_PROVIDER
         asset.storage_key = build_key(f"{folder}/{request.user.id}", data.get("filename", ""))
         asset.content_type = content_type
@@ -186,7 +189,7 @@ class MediaAssetViewSet(
     def complete(self, request: Request, pk: str | None = None) -> Response:
         asset = self.get_object()
 
-        if asset.kind != MediaAsset.Kind.IMAGE:
+        if asset.kind == MediaAsset.Kind.VIDEO:
             raise ValidationError(
                 "Videos become ready through the provider webhook, not this endpoint."
             )
@@ -207,7 +210,7 @@ class MediaAssetViewSet(
         asset.ready_at = timezone.now()
         asset.save()
 
-        if not is_local:
+        if not is_local and asset.kind == MediaAsset.Kind.IMAGE:
             enqueue_job(Queues.MEDIA, "generate-thumbnail", {"media_asset_id": str(asset.id)})
         return Response(MediaAssetSerializer(asset).data)
 

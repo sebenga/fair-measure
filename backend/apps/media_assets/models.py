@@ -20,6 +20,7 @@ class MediaAsset(BaseModel):
     class Kind(models.TextChoices):
         IMAGE = "image", _("Image")
         VIDEO = "video", _("Video")
+        AUDIO = "audio", _("Audio")
 
     class Status(models.TextChoices):
         PENDING = "pending", _("Awaiting upload")

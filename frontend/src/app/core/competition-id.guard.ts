@@ -14,6 +14,7 @@ const COMPETITION_SECTIONS = new Set([
   'partners',
   'inbox',
   'approvals',
+  'contest',
 ]);
 
 export type CompetitionTab =
@@ -23,7 +24,8 @@ export type CompetitionTab =
   | 'standings'
   | 'fantasy'
   | 'partners'
-  | 'approvals';
+  | 'approvals'
+  | 'contest';
 
 /** Keep reserved paths like "new" from being treated as a competition id. */
 export const competitionIdCanMatch: CanMatchFn = (_route, segments) => {
@@ -64,6 +66,7 @@ export function competitionTabFromSection(section: string | null): CompetitionTa
     case 'fantasy':
     case 'partners':
     case 'approvals':
+    case 'contest':
       return section;
     case 'inbox':
       return 'partners';

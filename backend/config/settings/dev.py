@@ -29,9 +29,10 @@ LOCAL_MEDIA_UPLOADS = env_bool("LOCAL_MEDIA_UPLOADS", not STORAGE_ACCESS_KEY_ID)
 
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
-# Local visibility upgrades show a test payment popup without Paystack keys.
-# Set PAYSTACK_SECRET_KEY to use real Paystack test mode instead.
-BILLING_STUB = env_bool("BILLING_STUB", True)
+# Payments stay off locally unless configured, so Private and landing toggles work
+# directly. BILLING_STUB=1 shows a test payment popup; PAYSTACK_SECRET_KEY uses
+# real Paystack test mode.
+BILLING_STUB = env_bool("BILLING_STUB", False)
 
 # Local AI camera panel uses the stub vision provider (no GPU / no video).
 AI_CAMERA_ENABLED = env_bool("AI_CAMERA_ENABLED", True)

@@ -25,8 +25,11 @@ import { ApiService } from '../../core/api.service';
 import { extractErrorMessage } from '../../core/error-message';
 import { formatPoints } from '../../core/grammar';
 import { UploadService } from '../../core/upload.service';
+import { entryType, showsContest } from '../../core/contest';
 import type {
   CompetitionDetail,
+  ContestEntry,
+  ScoringStage,
   PointsMilestoneHit,
   ScoreAssistEntry,
   ScoringCategory,
@@ -170,8 +173,26 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
 
           @if (canManageVotes()) {
             <ion-list inset="true">
+              @if (openVoteStages().length) {
+                <ion-item>
+                  <ion-select label="Contest stage" labelPlacement="stacked" [(ngModel)]="voteStageId" name="vote-stage">
+                    <ion-select-option value="">Not part of a stage</ion-select-option>
+                    @for (stage of openVoteStages(); track stage.id) {
+                      <ion-select-option [value]="stage.id">{{ stage.name }}</ion-select-option>
+                    }
+                  </ion-select>
+                </ion-item>
+              }
               <ion-item>
-                <ion-select label="Criterion" labelPlacement="stacked" [(ngModel)]="voteCategoryId" name="vote-criterion">
+                <ion-select
+                  [label]="voteStageId ? 'Criterion (optional)' : 'Criterion'"
+                  labelPlacement="stacked"
+                  [(ngModel)]="voteCategoryId"
+                  name="vote-criterion"
+                >
+                  @if (voteStageId) {
+                    <ion-select-option value="">Stage votes only</ion-select-option>
+                  }
                   @for (category of comp.scoring_categories; track category.id) {
                     <ion-select-option [value]="category.id">
                       @if (voteCountTable()) {
@@ -205,7 +226,7 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                 </ion-select>
               </ion-item>
             </ion-list>
-            <ion-button expand="block" class="submit" [disabled]="voteBusy() || !voteCategoryId" (click)="openRound()">
+            <ion-button expand="block" class="submit" [disabled]="voteBusy() || (!voteCategoryId && !voteStageId)" (click)="openRound()">
               @if (voteBusy()) {
                 <ion-spinner name="crescent" />
               } @else {
@@ -227,6 +248,9 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                   <div>
                     <strong>{{ round.title }}</strong>
                     <small>
+                      @if (round.scoring_stage_name) {
+                        {{ round.scoring_stage_name }} ·
+                      }
                       {{ round.category_name }} · {{ round.status }}
                       · {{ round.visibility === 'visible' ? 'public' : 'private' }}
                       · {{ round.vote_count }} vote{{ round.vote_count === 1 ? '' : 's' }}
@@ -247,8 +271,8 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                         You voted for {{ round.my_vote.participant_name }}.
                       } @else if (round.my_votes?.length) {
                         Saved:
-                        @for (row of round.my_votes; track row.participant_id; let last = $last) {
-                          {{ row.votes }} for {{ row.participant_name }}{{ last ? '.' : ', ' }}
+                        @for (row of round.my_votes; track (row.entry_id || row.participant_id); let last = $last) {
+                          {{ row.votes }} for {{ row.entry_title || row.participant_name }}{{ last ? '.' : ', ' }}
                         }
                       }
                       @if (voteCountTable() || round.vote_only) {
@@ -268,8 +292,8 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                           [name]="'vote-' + round.id"
                           [disabled]="voteBusy()"
                         >
-                          @for (participant of comp.participants; track participant.id) {
-                            <ion-select-option [value]="participant.id">{{ participant.name }}</ion-select-option>
+                          @for (option of ballotOptions(round); track option.id) {
+                            <ion-select-option [value]="option.id">{{ option.name }}</ion-select-option>
                           }
                         </ion-select>
                       </ion-item>
@@ -285,7 +309,7 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                       }
                     </ion-note>
                     <ion-list inset="true">
-                      @for (participant of comp.participants; track participant.id) {
+                      @for (participant of ballotOptions(round); track participant.id) {
                         <ion-item>
                           <ion-label>{{ participant.name }}</ion-label>
                           <div class="vote-stepper" slot="end">
@@ -334,6 +358,12 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
                         <span>{{ row.participant_name }}</span>
                         <strong>{{ row.votes }}</strong>
                       </li>
+                      @for (entry of row.entries ?? []; track entry.entry_id) {
+                        <li class="tally-entry">
+                          <span>{{ entry.title || entry.label }}</span>
+                          <strong>{{ entry.votes }}</strong>
+                        </li>
+                      }
                     }
                   </ul>
                 } @else if (round.status === 'closed') {
@@ -956,6 +986,11 @@ import { ScrabbleWordsScorerComponent } from './scrabble-words-scorer.component'
         gap: 12px;
         font-size: 0.9rem;
       }
+      .tallies li.tally-entry {
+        padding-left: 14px;
+        font-size: 0.82rem;
+        color: var(--ion-color-medium-shade, #6b7280);
+      }
       .kpi-who {
         display: grid;
         gap: 8px;
@@ -1102,7 +1137,13 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   participantId = '';
   categoryId = '';
   voteCategoryId = '';
+  voteStageId = '';
   voteTitle = '';
+  readonly voteStages = signal<ScoringStage[]>([]);
+  readonly contestEntries = signal<ContestEntry[]>([]);
+  readonly openVoteStages = computed(() =>
+    this.voteStages().filter((stage) => stage.status === 'open'),
+  );
   /** Per-round override; defaults to the competition setting when the board loads. */
   voteRoundVisibility: 'secret' | 'visible' = 'secret';
   quantity = '1';
@@ -1254,7 +1295,7 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
 
   readonly votingOn = computed(() => {
     const competition = this.competition();
-    return competition ? pointsByVoting(competition) : false;
+    return competition ? pointsByVoting(competition) || this.voteStages().length > 0 : false;
   });
 
   readonly ballotVisibility = computed(() => {
@@ -1458,6 +1499,7 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
         this.loadStandings(false);
         if (this.canScoreAdmin()) this.loadEntries();
         if (pointsByVoting(competition)) this.loadRounds();
+        if (showsContest(competition)) this.loadContest(competition);
       },
       error: (err: unknown) => {
         this.loading.set(false);
@@ -1488,6 +1530,40 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
     });
   }
 
+  private loadContest(competition: CompetitionDetail): void {
+    this.api.listScoringStages(this.competitionId).subscribe({
+      next: (stages) => {
+        const votes = stages.filter((stage) => stage.mode === 'vote');
+        this.voteStages.set(votes);
+        if (votes.length && !pointsByVoting(competition)) this.loadRounds();
+      },
+      error: () => this.voteStages.set([]),
+    });
+    if (entryType(competition) !== 'none') {
+      this.api.listEntries(this.competitionId).subscribe({
+        next: (rows) => this.contestEntries.set(rows.filter((row) => row.status === 'approved')),
+        error: () => this.contestEntries.set([]),
+      });
+    }
+  }
+
+  /** What a ballot offers: approved entries for entry stages, otherwise the eligible entrants. */
+  ballotOptions(round: VotingRound): Array<{ id: string; name: string }> {
+    const eligible = round.eligible_participant_ids ? new Set(round.eligible_participant_ids) : null;
+    if (round.targets === 'entries') {
+      return this.contestEntries()
+        .filter((entry) => !eligible || (entry.participant && eligible.has(entry.participant)))
+        .map((entry) => ({
+          id: entry.id,
+          name: entry.participant_name ? `${entry.title} · ${entry.participant_name}` : entry.title,
+        }));
+    }
+    const participants = this.competition()?.participants ?? [];
+    return participants
+      .filter((participant) => !eligible || eligible.has(participant.id))
+      .map((participant) => ({ id: participant.id, name: participant.name }));
+  }
+
   loadRounds(): void {
     this.api.listVotingRounds(this.competitionId).subscribe({
       next: (rounds) => {
@@ -1501,7 +1577,9 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   }
 
   private draftFromRound(round: VotingRound): Record<string, number> {
-    return Object.fromEntries((round.my_votes ?? []).map((row) => [row.participant_id, row.votes]));
+    return Object.fromEntries(
+      (round.my_votes ?? []).map((row) => [row.entry_id || row.participant_id, row.votes]),
+    );
   }
 
   private seedDraft(round: VotingRound, force = false): void {
@@ -1526,7 +1604,9 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   }
 
   allocationDirty(round: VotingRound): boolean {
-    const saved = new Map((round.my_votes ?? []).map((row) => [row.participant_id, row.votes]));
+    const saved = new Map(
+      (round.my_votes ?? []).map((row) => [row.entry_id || row.participant_id, row.votes]),
+    );
     const draft = this.draftMap(round);
     const ids = new Set([...saved.keys(), ...Object.keys(draft)]);
     for (const id of ids) {
@@ -1562,9 +1642,10 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
       this.voteError.set(`Allocate all ${budget} votes before casting your ballot.`);
       return;
     }
+    const entries = round.targets === 'entries';
     const allocations = Object.entries(this.draftMap(round))
       .filter(([, votes]) => votes > 0)
-      .map(([participant, votes]) => ({ participant, votes }));
+      .map(([id, votes]) => (entries ? { entry: id, votes } : { participant: id, votes }));
     if (!allocations.length) return;
     this.voteBusy.set(true);
     this.voteError.set(null);
@@ -1583,12 +1664,13 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
   }
 
   openRound(): void {
-    if (this.voteBusy() || !this.voteCategoryId) return;
+    if (this.voteBusy() || (!this.voteCategoryId && !this.voteStageId)) return;
     this.voteBusy.set(true);
     this.voteError.set(null);
     this.api
       .openVotingRound(this.competitionId, {
-        scoring_category: this.voteCategoryId,
+        ...(this.voteCategoryId ? { scoring_category: this.voteCategoryId } : {}),
+        ...(this.voteStageId ? { scoring_stage: this.voteStageId } : {}),
         title: this.voteTitle.trim(),
         visibility: this.voteRoundVisibility,
       })
@@ -1641,7 +1723,9 @@ export class CompetitionScorePage implements OnInit, OnDestroy {
     }
     this.voteBusy.set(true);
     this.voteError.set(null);
-    this.api.castVote(this.competitionId, round.id, { participant: participantId }).subscribe({
+    const body =
+      round.targets === 'entries' ? { entry: participantId } : { participant: participantId };
+    this.api.castVote(this.competitionId, round.id, body).subscribe({
       next: (res) => {
         this.seedDraft(res.round, true);
         this.rounds.update((rows) => rows.map((row) => (row.id === round.id ? res.round : row)));

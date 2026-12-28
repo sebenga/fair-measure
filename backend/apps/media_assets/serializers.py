@@ -41,9 +41,11 @@ class RequestUploadSerializer(serializers.Serializer):
     )
 
     def validate(self, attrs: dict) -> dict:
-        if attrs["kind"] == MediaAsset.Kind.IMAGE and not attrs.get("content_type"):
+        if attrs["kind"] in (MediaAsset.Kind.IMAGE, MediaAsset.Kind.AUDIO) and not attrs.get(
+            "content_type"
+        ):
             raise serializers.ValidationError(
-                {"content_type": "Required for image uploads."}
+                {"content_type": f"Required for {attrs['kind']} uploads."}
             )
         return attrs
 

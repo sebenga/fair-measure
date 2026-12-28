@@ -32,6 +32,14 @@ import type {
   MediaAsset,
   Membership,
   Paginated,
+  ContestEntry,
+  ContestResults,
+  EntryRules,
+  EntryStatus,
+  JudgeCard,
+  ScoringStage,
+  StageOverride,
+  StageScorecards,
   Participant,
   ProfileSummary,
   PointsPolicy,
@@ -1024,7 +1032,10 @@ export class ApiService {
   castVote(
     competitionId: string,
     roundId: string,
-    body: { participant: string } | { allocations: { participant: string; votes: number }[] },
+    body:
+      | { participant: string }
+      | { entry: string }
+      | { allocations: Array<{ participant: string; votes: number } | { entry: string; votes: number }> },
   ) {
     return this.http.put<{
       round: VotingRound;
@@ -1037,6 +1048,124 @@ export class ApiService {
     return this.http.post<VotingRound>(
       `${this.base}/competitions/${competitionId}/voting-rounds/${roundId}/close`,
       {},
+    );
+  }
+
+  // --- Staged contests: stages, judging, entries, weighted results -----------
+
+  private stageUrl(competitionId: string, stageId = ''): string {
+    const base = `${this.base}/competitions/${competitionId}/scoring-stages`;
+    return stageId ? `${base}/${stageId}` : base;
+  }
+
+  listScoringStages(competitionId: string): Observable<ScoringStage[]> {
+    return this.http
+      .get<ScoringStage[] | Paginated<ScoringStage>>(this.stageUrl(competitionId))
+      .pipe(map((data) => (Array.isArray(data) ? data : data.results)));
+  }
+
+  createScoringStage(competitionId: string, body: Partial<ScoringStage>) {
+    return this.http.post<ScoringStage>(this.stageUrl(competitionId), body);
+  }
+
+  updateScoringStage(competitionId: string, stageId: string, body: Partial<ScoringStage>) {
+    return this.http.patch<ScoringStage>(this.stageUrl(competitionId, stageId), body);
+  }
+
+  deleteScoringStage(competitionId: string, stageId: string) {
+    return this.http.delete<void>(this.stageUrl(competitionId, stageId));
+  }
+
+  openScoringStage(competitionId: string, stageId: string) {
+    return this.http.post<ScoringStage>(`${this.stageUrl(competitionId, stageId)}/open`, {});
+  }
+
+  closeScoringStage(competitionId: string, stageId: string) {
+    return this.http.post<ScoringStage>(`${this.stageUrl(competitionId, stageId)}/close`, {});
+  }
+
+  addStageJudge(competitionId: string, stageId: string, userId: string) {
+    return this.http.post<ScoringStage>(`${this.stageUrl(competitionId, stageId)}/judges`, {
+      user: userId,
+    });
+  }
+
+  removeStageJudge(competitionId: string, stageId: string, userId: string) {
+    return this.http.delete<ScoringStage>(
+      `${this.stageUrl(competitionId, stageId)}/judges/${userId}`,
+    );
+  }
+
+  getScorecards(competitionId: string, stageId: string) {
+    return this.http.get<StageScorecards>(`${this.stageUrl(competitionId, stageId)}/scorecards`);
+  }
+
+  submitScorecard(
+    competitionId: string,
+    stageId: string,
+    targetId: string,
+    body: { marks: Record<string, number>; comments?: Record<string, string>; comment?: string },
+  ) {
+    return this.http.put<{ target_id: string; my_card: JudgeCard }>(
+      `${this.stageUrl(competitionId, stageId)}/scorecards/${targetId}`,
+      body,
+    );
+  }
+
+  listStageOverrides(competitionId: string, stageId: string) {
+    return this.http.get<StageOverride[]>(`${this.stageUrl(competitionId, stageId)}/overrides`);
+  }
+
+  overrideStageScore(
+    competitionId: string,
+    stageId: string,
+    body: { participant: string; percent: number | null; note: string },
+  ) {
+    return this.http.post<StageOverride[]>(
+      `${this.stageUrl(competitionId, stageId)}/overrides`,
+      body,
+    );
+  }
+
+  getContestResults(competitionId: string, preview = false): Observable<ContestResults> {
+    return this.http.get<ContestResults>(
+      `${this.base}/competitions/${competitionId}/contest-results`,
+      { params: preview ? { preview: '1' } : {} },
+    );
+  }
+
+  listEntries(competitionId: string, status?: EntryStatus): Observable<ContestEntry[]> {
+    return this.http
+      .get<ContestEntry[] | Paginated<ContestEntry>>(
+        `${this.base}/competitions/${competitionId}/entries`,
+        { params: status ? { status, page_size: '200' } : { page_size: '200' } },
+      )
+      .pipe(map((data) => (Array.isArray(data) ? data : data.results)));
+  }
+
+  entryRules(competitionId: string) {
+    return this.http.get<EntryRules>(`${this.base}/competitions/${competitionId}/entries/rules`);
+  }
+
+  createEntry(competitionId: string, body: Record<string, unknown>) {
+    return this.http.post<ContestEntry>(`${this.base}/competitions/${competitionId}/entries`, body);
+  }
+
+  updateEntry(competitionId: string, entryId: string, body: Record<string, unknown>) {
+    return this.http.patch<ContestEntry>(
+      `${this.base}/competitions/${competitionId}/entries/${entryId}`,
+      body,
+    );
+  }
+
+  deleteEntry(competitionId: string, entryId: string) {
+    return this.http.delete<void>(`${this.base}/competitions/${competitionId}/entries/${entryId}`);
+  }
+
+  moderateEntry(competitionId: string, entryId: string, status: EntryStatus, note = '') {
+    return this.http.post<ContestEntry>(
+      `${this.base}/competitions/${competitionId}/entries/${entryId}/moderate`,
+      { status, note },
     );
   }
 

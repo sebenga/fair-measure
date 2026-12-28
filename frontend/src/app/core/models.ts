@@ -557,6 +557,8 @@ export interface CompetitionDetail extends Competition {
   sponsors?: CompetitionSponsor[];
   /** Signed-in callers who may open the Partners group inbox. */
   can_partner_chat?: boolean;
+  /** Staged-contest summary; absent on older payloads. */
+  contest?: { staged: boolean; stage_count: number; entry_type: EntryType };
   /** Whether the sport is one scouting covers, so it may be opened to scouts. */
   scouting_eligible?: boolean;
   /** Paid WhatsApp and SMS stay off until the organiser opts in. */
@@ -1147,7 +1149,7 @@ export interface ScoreAssistEntry {
 
 export interface MediaAsset {
   id: string;
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'audio';
   status: 'pending' | 'processing' | 'ready' | 'failed';
   caption: string;
   url: string;
@@ -1275,6 +1277,20 @@ export interface Preset {
   /** Scrabble word challenge: csw or twl. */
   scrabble_dictionary?: string;
   dictionaries?: Array<{ key: string; label: string }>;
+  /** Custom-kind starting point: contest settings and suggested scoring stages. */
+  recipe?: PresetRecipe | null;
+}
+
+export interface PresetRecipe {
+  settings: Record<string, unknown>;
+  stages: Array<{
+    name: string;
+    mode: ScoringStageMode;
+    weight?: number;
+    advances_count?: number;
+    blind?: boolean;
+    scorecard?: ScorecardItem[];
+  }>;
 }
 
 export interface TeamSheet {
@@ -1562,17 +1578,28 @@ export interface VotingRoundTally {
   participant_id: string;
   participant_name: string;
   votes: number;
+  /** Entry-targeted ballots: how this entrant's votes split across entries. */
+  entries?: Array<{ entry_id: string; title: string; label: string; votes: number }>;
 }
 
 export interface VotingAllocation {
   participant_id: string;
   participant_name: string;
+  entry_id?: string;
+  entry_title?: string;
   votes: number;
 }
 
 export interface VotingRound {
   id: string;
   competition_id: string;
+  /** Set when this ballot belongs to a vote stage. */
+  scoring_stage_id?: string | null;
+  scoring_stage_name?: string | null;
+  /** What voters pick: submissions or entrants. */
+  targets?: 'entries' | 'entrants';
+  /** Stage ballots: only these entrants went through. Null means everyone. */
+  eligible_participant_ids?: string[] | null;
   category_id: string;
   category_name: string;
   category_points: string;
@@ -1598,6 +1625,196 @@ export interface VotingRound {
   tallies_hidden: boolean;
   /** Present when closing a round crossed one or more points milestones. */
   milestones?: PointsMilestoneHit[];
+}
+
+// --- Staged custom contests ---------------------------------------------------
+
+export type ScoringStageMode = 'criteria' | 'vote' | 'panel' | 'matches';
+export type ScoringStageStatus = 'upcoming' | 'open' | 'closed';
+export type JudgeRollup = 'mean' | 'sum' | 'trimmed';
+export type EntryType = 'none' | 'image' | 'video' | 'audio' | 'text' | 'link';
+export type EntryStatus = 'pending' | 'approved' | 'rejected' | 'disqualified';
+
+export interface ScorecardItem {
+  key?: string;
+  label: string;
+  min: number;
+  max: number;
+  weight: number;
+  comment?: boolean;
+}
+
+export interface StageVoting {
+  votes_per_member?: number;
+  visibility?: 'secret' | 'visible';
+  open_to?: 'members' | 'public';
+}
+
+export interface JudgingProgress {
+  targets: number;
+  judges: number;
+  expected: number;
+  submitted: number;
+  complete: boolean;
+  per_judge: Record<string, number>;
+}
+
+export interface ScoringStage {
+  id: string;
+  name: string;
+  display_order: number;
+  mode: ScoringStageMode;
+  status: ScoringStageStatus;
+  weight: string;
+  advances_count: number;
+  categories: string[];
+  criteria_weights: Record<string, number>;
+  voting: StageVoting;
+  scorecard: ScorecardItem[];
+  rollup: JudgeRollup;
+  blind: boolean;
+  hide_judges: boolean;
+  fixture_stage: string | null;
+  advanced_participant_ids: string[];
+  opened_at: string | null;
+  closed_at: string | null;
+  judges: Array<{ user_id: string; display_name: string }>;
+  is_judge: boolean;
+  progress: JudgingProgress | null;
+  voting_round_count: number;
+}
+
+export interface ContestEntry {
+  id: string;
+  number: number;
+  /** Stable anonymous label, e.g. Entry B. */
+  label: string;
+  /** Null when the viewer judges a blind stage. */
+  participant: string | null;
+  participant_name: string | null;
+  kind: Exclude<EntryType, 'none'>;
+  title: string;
+  description: string;
+  media: string | null;
+  media_url: string;
+  thumbnail_url: string;
+  media_status: MediaAsset['status'] | null;
+  text_body: string;
+  link_url: string;
+  status: EntryStatus;
+  moderation_note: string;
+  moderated_at: string | null;
+  is_mine: boolean;
+  /** Admins only. */
+  vote_count: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EntryRules {
+  entry_type: EntryType;
+  entries_per_entrant: number;
+  entry_deadline: string | null;
+  moderation: boolean;
+  locked_reason: string | null;
+  can_submit: boolean;
+  my_participants: Array<{ id: string; name: string }>;
+  blind: boolean;
+}
+
+export interface ScorecardTarget {
+  target_id: string;
+  entry_id: string | null;
+  label: string;
+  title: string;
+  description: string;
+  kind: string;
+  media_url: string;
+  thumbnail_url: string;
+  text_body: string;
+  link_url: string;
+  participant_id: string | null;
+  participant_name: string | null;
+  my_card: JudgeCard | null;
+}
+
+export interface JudgeCard {
+  marks: Record<string, number>;
+  comments: Record<string, string>;
+  comment: string;
+  updated_at: string;
+}
+
+export interface StageScorecards {
+  stage_id: string;
+  status: ScoringStageStatus;
+  blind: boolean;
+  scorecard: ScorecardItem[];
+  rollup: JudgeRollup;
+  is_judge: boolean;
+  targets: ScorecardTarget[];
+  progress: JudgingProgress;
+  /** Admins only: every judge's card. */
+  cards?: Array<JudgeCard & {
+    judge_id: string;
+    judge_name: string;
+    target_id: string;
+    participant_name: string;
+    percent: string;
+  }>;
+}
+
+export interface StageOverride {
+  id: string;
+  participant_id: string;
+  participant_name: string;
+  percent: string | null;
+  previous_percent: string | null;
+  note: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface ContestStageSummary {
+  key: string;
+  id: string | null;
+  name: string;
+  mode: ScoringStageMode;
+  status: ScoringStageStatus;
+  weight: string;
+  /** Weight scaled to 100% across stages. */
+  share: string;
+  withheld: boolean;
+  complete: boolean;
+}
+
+export interface ContestStageSplit {
+  stage: string;
+  eligible: boolean;
+  percent: string | null;
+  contribution: string | null;
+  raw: string | null;
+  detail: Record<string, unknown>;
+}
+
+export interface ContestResultRow {
+  position: number;
+  participant_id: string;
+  participant_name: string;
+  logo_url: string;
+  score: string;
+  stages: ContestStageSplit[];
+}
+
+export interface ContestResults {
+  competition_id: string;
+  staged: boolean;
+  /** Built from blend_weights on a board without saved stages. */
+  implicit: boolean;
+  preview: boolean;
+  formula: string;
+  stages: ContestStageSummary[];
+  rows: ContestResultRow[];
 }
 
 /** Fantasy picks a squad from club rosters. Only team-sport leagues have those. */

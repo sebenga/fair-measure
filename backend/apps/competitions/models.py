@@ -690,6 +690,14 @@ class VotingRound(BaseModel):
     category = models.ForeignKey(
         ScoringCategory, on_delete=models.CASCADE, related_name="voting_rounds"
     )
+    scoring_stage = models.ForeignKey(
+        "ScoringStage",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="voting_rounds",
+        help_text=_("The scoring stage this ballot feeds. Empty keeps the board-wide behaviour."),
+    )
     title = models.CharField(max_length=200, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.OPEN)
     visibility = models.CharField(
@@ -729,6 +737,14 @@ class Vote(BaseModel):
     participant = models.ForeignKey(
         Participant, on_delete=models.CASCADE, related_name="votes_received"
     )
+    entry = models.ForeignKey(
+        "Entry",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="votes",
+        help_text=_("Set when the ballot targets a submission; participant is its entrant."),
+    )
     quantity = models.PositiveIntegerField(default=1)
 
     class Meta:
@@ -736,9 +752,247 @@ class Vote(BaseModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["round", "voter", "participant"],
+                condition=models.Q(entry__isnull=True),
                 name="uniq_vote_per_round_voter_participant",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["round", "voter", "entry"],
+                condition=models.Q(entry__isnull=False),
+                name="uniq_vote_per_round_voter_entry",
+            ),
         ]
 
     def __str__(self) -> str:
         return f"{self.voter_id} → {self.participant_id} ×{self.quantity} ({self.round_id})"
+
+
+class ScoringStage(BaseModel):
+    """One ordered scoring round of a custom competition.
+
+    Distinct from `Stage`, which is a fixture phase (season, group, knockout) that
+    standings are scoped to. A scoring stage says how entrants are ranked in that
+    round and how much the round counts towards the final table. A competition
+    with no scoring stages keeps its board-wide scoring exactly as before.
+    """
+
+    class Mode(models.TextChoices):
+        CRITERIA = "criteria", _("Prescribed criteria")
+        VOTE = "vote", _("Vote")
+        PANEL = "panel", _("Judging panel")
+        MATCHES = "matches", _("Match results")
+
+    class Status(models.TextChoices):
+        UPCOMING = "upcoming", _("Upcoming")
+        OPEN = "open", _("Open")
+        CLOSED = "closed", _("Closed")
+
+    class Rollup(models.TextChoices):
+        MEAN = "mean", _("Mean of judges")
+        SUM = "sum", _("Sum of judges")
+        TRIMMED = "trimmed", _("Mean after dropping highest and lowest")
+
+    competition = models.ForeignKey(
+        Competition, on_delete=models.CASCADE, related_name="scoring_stages"
+    )
+    name = models.CharField(max_length=120)
+    display_order = models.PositiveIntegerField(default=0)
+    mode = models.CharField(max_length=12, choices=Mode.choices, default=Mode.CRITERIA)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.UPCOMING)
+    weight = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        default=100,
+        validators=[MinValueValidator(0)],
+        help_text=_("Share of the final table. Weights are scaled to 100% across stages."),
+    )
+    advances_count = models.PositiveIntegerField(
+        default=0, help_text=_("Top entrants who go through to the next stage. 0 means everyone.")
+    )
+    # Criteria mode: which measures count. Empty means every scoring measure
+    # that is not fed by a ballot.
+    categories = models.ManyToManyField(
+        ScoringCategory, blank=True, related_name="scoring_stages"
+    )
+    criteria_weights = models.JSONField(
+        default=dict, blank=True, help_text=_("Criterion code → relative weight (default 1).")
+    )
+    # Vote mode: ballot settings for this stage; empty keys fall back to the board.
+    voting = models.JSONField(default=dict, blank=True)
+    # Panel mode: [{key, label, min, max, weight}] plus how judge marks combine.
+    scorecard = models.JSONField(default=list, blank=True)
+    rollup = models.CharField(max_length=10, choices=Rollup.choices, default=Rollup.MEAN)
+    blind = models.BooleanField(
+        default=False, help_text=_("Judges see anonymous labels instead of entrant names.")
+    )
+    hide_judges = models.BooleanField(
+        default=False, help_text=_("Entrants do not see who judged until results are out.")
+    )
+    # Matches mode: the fixture phase whose table this stage reads.
+    fixture_stage = models.ForeignKey(
+        Stage,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="scoring_stages",
+    )
+    advanced_participant_ids = models.JSONField(default=list, blank=True)
+    opened_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["display_order", "created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.competition.name} — {self.name}"
+
+
+class StageJudge(BaseModel):
+    """A person appointed to score entries in one judging-panel stage."""
+
+    stage = models.ForeignKey(ScoringStage, on_delete=models.CASCADE, related_name="judges")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="judging_stages"
+    )
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["stage", "user"], name="uniq_judge_per_stage")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} judges {self.stage_id}"
+
+
+class Entry(BaseModel):
+    """A creative submission (photo, video, pitch, bake…) owned by one entrant."""
+
+    class Kind(models.TextChoices):
+        IMAGE = "image", _("Image")
+        VIDEO = "video", _("Video")
+        AUDIO = "audio", _("Audio")
+        TEXT = "text", _("Text")
+        LINK = "link", _("Link")
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _("Waiting for review")
+        APPROVED = "approved", _("Approved")
+        REJECTED = "rejected", _("Rejected")
+        DISQUALIFIED = "disqualified", _("Disqualified")
+
+    competition = models.ForeignKey(Competition, on_delete=models.CASCADE, related_name="entries")
+    participant = models.ForeignKey(Participant, on_delete=models.CASCADE, related_name="entries")
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="competition_entries",
+    )
+    number = models.PositiveIntegerField(
+        help_text=_("Order of submission in the competition; drives the blind label.")
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    title = models.CharField(max_length=160)
+    description = models.TextField(max_length=2000, blank=True)
+    media = models.ForeignKey(
+        "media_assets.MediaAsset",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="competition_entries",
+    )
+    text_body = models.TextField(max_length=10000, blank=True)
+    link_url = models.URLField(max_length=600, blank=True)
+    status = models.CharField(
+        max_length=14, choices=Status.choices, default=Status.PENDING, db_index=True
+    )
+    moderation_note = models.CharField(max_length=280, blank=True)
+    moderated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="moderated_entries",
+    )
+    moderated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["number"]
+        verbose_name_plural = "entries"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["competition", "number"], name="uniq_entry_number_per_competition"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class JudgeScore(BaseModel):
+    """One judge's private scorecard for one entry (or entrant) in a panel stage."""
+
+    stage = models.ForeignKey(ScoringStage, on_delete=models.CASCADE, related_name="judge_scores")
+    judge = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="judge_scores"
+    )
+    participant = models.ForeignKey(
+        Participant, on_delete=models.CASCADE, related_name="judge_scores"
+    )
+    entry = models.ForeignKey(
+        Entry, on_delete=models.CASCADE, null=True, blank=True, related_name="judge_scores"
+    )
+    marks = models.JSONField(default=dict, help_text=_("Scorecard key → mark."))
+    comments = models.JSONField(default=dict, blank=True, help_text=_("Scorecard key → comment."))
+    comment = models.CharField(max_length=1000, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["stage", "judge", "participant"],
+                condition=models.Q(entry__isnull=True),
+                name="uniq_judge_score_per_entrant",
+            ),
+            models.UniqueConstraint(
+                fields=["stage", "judge", "entry"],
+                condition=models.Q(entry__isnull=False),
+                name="uniq_judge_score_per_entry",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.judge_id} scored {self.entry_id or self.participant_id}"
+
+
+class StageResultOverride(BaseModel):
+    """An admin's audited replacement for one entrant's stage percentage."""
+
+    stage = models.ForeignKey(ScoringStage, on_delete=models.CASCADE, related_name="overrides")
+    participant = models.ForeignKey(
+        Participant, on_delete=models.CASCADE, related_name="stage_overrides"
+    )
+    percent = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True,
+        help_text=_("Replacement score out of 100. Empty clears an earlier override."),
+    )
+    previous_percent = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    note = models.CharField(max_length=280)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="stage_overrides_made",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Override {self.participant_id} in {self.stage_id}"
+
+
+SCORING_STAGE_MODE_CHOICES = ScoringStage.Mode.choices
+SCORING_STAGE_STATUS_CHOICES = ScoringStage.Status.choices
+ENTRY_STATUS_CHOICES = Entry.Status.choices
+ENTRY_KIND_CHOICES = Entry.Kind.choices

@@ -318,6 +318,7 @@ from .catalog import CATALOG
 from .equestrian_presets import EQUESTRIAN_PRESETS
 from .olympic_presets import GOVERNANCE, OLYMPIC_PRESETS
 from .preset_groups import group_for, group_label
+from .recipes import RECIPES, apply_recipe
 from .rugby_presets import RUGBY_VARIANTS
 from .soccer_presets import SOCCER_VARIANTS
 
@@ -330,6 +331,7 @@ PRESETS: dict[str, Preset] = {
     **OLYMPIC_PRESETS,
     **EQUESTRIAN_PRESETS,
     "custom": CUSTOM,
+    **RECIPES,
 }
 for _key, (_body, _rulebook) in GOVERNANCE.items():
     if _key in PRESETS:
@@ -606,6 +608,7 @@ def public_preset(key: str, preset: Preset) -> dict:
         "family_label": preset.get("family_label") or "",
         "variant_label": preset.get("variant_label") or "",
         "search_aliases": list(preset.get("search_aliases") or []),
+        "recipe": preset.get("recipe") or None,
         "table_bonus": dict(preset.get("table_bonus") or {}),
         "tile_set": preset.get("tile_set") or "",
         "scrabble_dictionary": preset.get("scrabble_dictionary") or "",
@@ -899,6 +902,8 @@ def apply_preset(competition, preset_key: str, *, unit_count: int | None = None)
         from apps.workplace.services import bootstrap_challenge as bootstrap_workplace
 
         bootstrap_workplace(competition)
+    if preset.get("recipe"):
+        apply_recipe(competition, preset["recipe"])
 
     existing_rules = set(competition.rules.values_list("name", flat=True))
     Rule.objects.bulk_create(

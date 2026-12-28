@@ -23,6 +23,21 @@ from rest_framework.exceptions import ValidationError
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/heic"}
 ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska"}
+ALLOWED_AUDIO_TYPES = {
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/aac",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/webm",
+    "audio/ogg",
+}
+ALLOWED_TYPES = {
+    "image": ALLOWED_IMAGE_TYPES,
+    "video": ALLOWED_VIDEO_TYPES,
+    "audio": ALLOWED_AUDIO_TYPES,
+}
 
 
 @dataclass(slots=True)
@@ -70,7 +85,7 @@ def build_key(prefix: str, filename: str) -> str:
 
 def validate_upload(kind: str, content_type: str, size_bytes: int | None) -> str:
     resolved = content_type or mimetypes.guess_type(f"x.{kind}")[0] or ""
-    allowed = ALLOWED_IMAGE_TYPES if kind == "image" else ALLOWED_VIDEO_TYPES
+    allowed = ALLOWED_TYPES.get(kind, ALLOWED_VIDEO_TYPES)
 
     if resolved not in allowed:
         raise ValidationError({"content_type": f"'{resolved}' is not an accepted {kind} type."})

@@ -13,6 +13,7 @@ from .invite_link_views import (
     InviteLinkQrView,
     InviteLinkRequestView,
 )
+from .contest_views import ContestResultsView, EntryViewSet, ScoringStageViewSet
 from .share_code import CompetitionShareCodeView
 from .views import (
     CompetitionInviteCancelView,
@@ -61,6 +62,10 @@ competition_router.register(
     basename="partnership-message",
 )
 competition_router.register("stages", StageViewSet, basename="stage")
+competition_router.register(
+    "scoring-stages", ScoringStageViewSet, basename="scoring-stage"
+)
+competition_router.register("entries", EntryViewSet, basename="entry")
 competition_router.register("participants", ParticipantViewSet, basename="participant")
 competition_router.register("members", MembershipViewSet, basename="membership")
 
@@ -154,6 +159,11 @@ urlpatterns = [
         "competitions/<uuid:competition_pk>/participants/<uuid:participant_pk>/manual-players",
         TeamManualPlayerCreateView.as_view(),
         name="team-manual-players",
+    ),
+    path(
+        "competitions/<uuid:competition_pk>/contest-results",
+        ContestResultsView.as_view(),
+        name="contest-results",
     ),
     path(
         "competitions/<uuid:competition_pk>/voting-rounds",

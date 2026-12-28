@@ -78,6 +78,8 @@ import {
   type PresetKind,
 } from '../../core/models';
 import { ReleasesService } from '../../core/releases.service';
+import { COMMERCIAL, randAmount } from '../../core/commercial';
+import { PaystackService } from '../../core/paystack.service';
 import { CompetitionCreatePage } from './competition-create.page';
 
 const DRAFT_KEY = 'fm.startDraft';
@@ -575,6 +577,9 @@ function categoryKey(preset: Preset): string {
           >
             <strong>Private</strong>
             <p>Invite only. People accept from their notifications.</p>
+            @if (paymentsEnabled()) {
+              <p>Pay {{ privatePrice() }} with Paystack in Setup to make it private.</p>
+            }
           </button>
         </div>
       </section>
@@ -601,6 +606,9 @@ export class CompetitionStartPage implements OnInit {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly releases = inject(ReleasesService);
+  private readonly paystack = inject(PaystackService);
+  readonly paymentsEnabled = signal(false);
+  readonly privatePrice = signal(randAmount(COMMERCIAL.payments.privateCents));
 
   readonly today = isoDay(new Date());
   readonly leagueName = signal('');
@@ -775,6 +783,11 @@ export class CompetitionStartPage implements OnInit {
   }
 
   ngOnInit(): void {
+    this.paystack.refreshConfig();
+    void this.paystack.config().then((config) => {
+      this.paymentsEnabled.set(!!config.enabled);
+      this.privatePrice.set(randAmount(config.private_cents || COMMERCIAL.payments.privateCents));
+    });
     this.api.listPresets().subscribe({
       next: (rows) => {
         this.catalogue.set(rows);
@@ -948,11 +961,16 @@ export class CompetitionStartPage implements OnInit {
         this.saving.set(false);
         this.finishing.set(false);
         const preset = this.preset();
-        const commands =
-          preset === 'kids'
-            ? ['/tabs/family', competition.id]
-            : ['/tabs/competitions', competition.id, 'setup'];
-        void this.router.navigate(commands, { replaceUrl: true });
+        if (preset === 'kids') {
+          void this.router.navigate(['/tabs/family', competition.id], { replaceUrl: true });
+          return;
+        }
+        // With payments on, the server creates the board public; Setup starts the private checkout.
+        const payPrivate = this.paymentsEnabled() && this.isPrivate() && !competition.is_private;
+        void this.router.navigate(['/tabs/competitions', competition.id, 'setup'], {
+          replaceUrl: true,
+          ...(payPrivate ? { queryParams: { pay: 'private' } } : {}),
+        });
       },
       error: (err: unknown) => {
         this.saving.set(false);

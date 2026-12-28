@@ -83,6 +83,7 @@ import { ReleasesService } from '../../core/releases.service';
 import { CommercialNoteComponent } from '../../shared/commercial-note.component';
 import { ImageUploadFieldComponent } from '../../shared/image-upload-field.component';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
+import { ContestSetupComponent } from './contest/contest-setup.component';
 import {
   CompetitionNavComponent,
   type CompetitionNavTab,
@@ -151,6 +152,7 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
   standalone: true,
   imports: [
     BackHrefPipe,
+    ContestSetupComponent,
     IonBackButton,
     FormsModule,
     IonHeader,
@@ -1490,6 +1492,16 @@ function addKpiPeriod(iso: string, period: KpiPeriod): string {
                     {{ item.interval * 3 }}…@if (!last) { · }
                   }
                 </ion-note>
+              }
+
+              @if (competition(); as contestBoard) {
+                <fm-contest-setup
+                  [competition]="contestBoard"
+                  [categories]="categories()"
+                  [busy]="busy()"
+                  (patchSettings)="patchScoringSettings($event.patch, $event.message)"
+                  (settingsStale)="refreshSettings()"
+                />
               }
             }
 
@@ -2843,7 +2855,12 @@ export class CompetitionSetupPage implements OnInit {
     const competition = this.competition();
     if (!competition) return false;
     const preset = String(competition.settings_json?.['preset'] ?? '');
-    return preset === 'custom' || !preset;
+    return (
+      preset === 'custom' ||
+      !preset ||
+      preset.startsWith('recipe_') ||
+      competition.settings_json?.['family'] === 'custom'
+    );
   });
 
   readonly isKpi = computed(() => isKpiBoard(this.competition()));
@@ -3190,7 +3207,7 @@ export class CompetitionSetupPage implements OnInit {
     this.patchScoringSettings({ scrabble_dictionary: next }, `Dictionary set to ${next.toUpperCase()}.`);
   }
 
-  private patchScoringSettings(
+  protected patchScoringSettings(
     patch: Record<string, unknown>,
     successMessage: string,
   ): void {
@@ -3763,6 +3780,21 @@ export class CompetitionSetupPage implements OnInit {
     this.generate.kickoff_latest = plan.kickoff_latest || this.generate.kickoff_latest;
     this.generate.minutes_between_fixtures = plan.minutes_between_fixtures || 0;
     this.generate.double_round = !!plan.double_round;
+  }
+
+  /** Pick up settings the server changed on its own, without reloading the page. */
+  refreshSettings(): void {
+    this.api.getCompetition(this.competitionId).subscribe({
+      next: (fresh) => {
+        const current = this.competition();
+        if (!current) return;
+        this.competition.set({
+          ...current,
+          settings_json: fresh.settings_json,
+          contest: fresh.contest,
+        });
+      },
+    });
   }
 
   load(): void {

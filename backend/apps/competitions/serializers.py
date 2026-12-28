@@ -1693,6 +1693,12 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
     can_partner_chat = serializers.SerializerMethodField(
         help_text="Whether the caller may open the Partners group inbox with owner and admins."
     )
+    contest = serializers.SerializerMethodField(
+        help_text=(
+            "Staged-contest summary: whether the board has scoring stages or a weighted blend, "
+            "and which kind of entry entrants submit (none when entries are off)."
+        )
+    )
 
     class Meta(CompetitionListSerializer.Meta):
         fields = [
@@ -1703,6 +1709,7 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
             "kids_ad_bands",
             "sponsors",
             "can_partner_chat",
+            "contest",
             "message_policy",
             "whatsapp_updates",
             "sms_updates",
@@ -1728,6 +1735,15 @@ class CompetitionDetailSerializer(CompetitionListSerializer):
             if isinstance(cache, dict):
                 cache.pop("scoring_categories", None)
         return super().to_representation(instance)
+
+    def get_contest(self, obj: Competition) -> dict:
+        from .contest import entry_type, is_staged
+
+        return {
+            "staged": is_staged(obj),
+            "stage_count": obj.scoring_stages.count(),
+            "entry_type": entry_type(obj),
+        }
 
     def get_can_post(self, obj: Competition) -> bool:
         from apps.social.access import takes_part
@@ -2161,6 +2177,9 @@ class CompetitionWriteSerializer(serializers.ModelSerializer):
                 "is_private",
                 getattr(self.instance, "is_private", False) if self.instance else False,
             )
+            from .contest_views import normalize_contest_settings
+
+            normalize_contest_settings(settings, is_private=bool(will_be_private))
             if will_be_private and settings.get("points_by_voting"):
                 settings["voting_open_to"] = "members"
             current_mode = team_entry_mode(self.instance) if self.instance is not None else None

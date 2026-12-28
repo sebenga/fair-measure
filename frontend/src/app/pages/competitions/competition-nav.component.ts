@@ -27,6 +27,7 @@ import {
   optionsOutline,
   podiumOutline,
   starOutline,
+  trophyOutline,
 } from 'ionicons/icons';
 
 import type { CompetitionDetail } from '../../core/models';
@@ -39,6 +40,7 @@ import {
   showsFantasy,
 } from '../../core/models';
 import { ReleasesService } from '../../core/releases.service';
+import { showsContest } from '../../core/contest';
 
 export type CompetitionNavTab =
   | 'feed'
@@ -48,6 +50,7 @@ export type CompetitionNavTab =
   | 'fantasy'
   | 'partners'
   | 'approvals'
+  | 'contest'
   | 'setup';
 
 /** Keep navigation items visible while the next competition page loads. */
@@ -107,6 +110,11 @@ class CompetitionNavCache {
         @if (showsCupTab()) {
           <ion-segment-button value="cup" (click)="pick('cup')">
             <ion-label>Cup</ion-label>
+          </ion-segment-button>
+        }
+        @if (showsContestTab()) {
+          <ion-segment-button value="contest" (click)="pick('contest')">
+            <ion-label>Contest</ion-label>
           </ion-segment-button>
         }
         @if (showsTable()) {
@@ -251,6 +259,7 @@ export class CompetitionNavComponent implements OnInit {
       optionsOutline,
       podiumOutline,
       starOutline,
+      trophyOutline,
     });
   }
 
@@ -310,6 +319,10 @@ export class CompetitionNavComponent implements OnInit {
     return showsCup(this.data());
   }
 
+  showsContestTab(): boolean {
+    return showsContest(this.data());
+  }
+
   showsTable(): boolean {
     return this.data()?.format !== 'knockout';
   }
@@ -331,6 +344,7 @@ export class CompetitionNavComponent implements OnInit {
     ];
     if (this.showsFixtures()) items.push({ key: 'fixtures', label: 'Fixtures', icon: 'calendar-outline' });
     if (this.showsCupTab()) items.push({ key: 'cup', label: 'Cup', icon: 'git-network-outline' });
+    if (this.showsContestTab()) items.push({ key: 'contest', label: 'Contest', icon: 'trophy-outline' });
     if (this.showsTable()) {
       items.push({ key: 'standings', label: this.growthLabel() ? 'Growth' : 'Table', icon: 'podium-outline' });
     }

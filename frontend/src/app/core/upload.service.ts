@@ -28,7 +28,11 @@ export class UploadService {
   upload({ file, competitionId, caption = '' }: UploadRequest): Observable<MediaAsset> {
     return from(compressImageForUpload(file)).pipe(
       switchMap((prepared) => {
-        const kind = prepared.type.startsWith('video/') ? 'video' : 'image';
+        const kind = prepared.type.startsWith('video/')
+          ? 'video'
+          : prepared.type.startsWith('audio/')
+            ? 'audio'
+            : 'image';
         return this.api
           .requestUpload({
             kind,

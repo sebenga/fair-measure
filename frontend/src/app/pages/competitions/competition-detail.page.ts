@@ -66,6 +66,8 @@ import { PageHeroComponent } from '../../shared/page-hero.component';
 import { MatchCentreComponent } from './match-centre.component';
 import { KidsGrowthBoardComponent } from '../kids/kids-growth-board.component';
 import { BackHrefPipe } from '../../shared/back-href.pipe';
+import { CompetitionContestComponent } from './contest/contest-tab.component';
+import { showsContest as competitionShowsContest } from '../../core/contest';
 
 type Tab = CompetitionTab;
 
@@ -97,6 +99,7 @@ function tabFromSection(section: string | null): Tab | null {
     CompetitionFixturesComponent,
     CompetitionCupComponent,
     CompetitionStandingsComponent,
+    CompetitionContestComponent,
     CompetitionFantasyComponent,
     CompetitionPartnersComponent,
     CompetitionApprovalsComponent,
@@ -398,6 +401,11 @@ function tabFromSection(section: string | null): Tab | null {
           @case ('approvals') {
             @if (showsApprovals()) {
               <fm-competition-approvals [competition]="comp" />
+            }
+          }
+          @case ('contest') {
+            @if (showsContest()) {
+              <fm-competition-contest [competition]="comp" [canManage]="canManage()" />
             }
           }
         }
@@ -1104,6 +1112,10 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     );
   }
 
+  showsContest(): boolean {
+    return competitionShowsContest(this.competition());
+  }
+
   selectTab(value: string | CompetitionNavTab | undefined): void {
     if (value === 'setup') {
       if (!this.canManage()) return;
@@ -1115,6 +1127,7 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     if (value === 'fantasy' && !this.showsFantasyTab()) return;
     if (value === 'partners' && !this.showsPartners()) return;
     if (value === 'approvals' && !this.showsApprovals()) return;
+    if (value === 'contest' && !this.showsContest()) return;
     if (!tabFromSection(value ?? null) || !value) return;
     const tab = tabFromSection(value);
     if (!tab) return;
@@ -1292,6 +1305,9 @@ export class CompetitionDetailPage implements OnInit, OnDestroy {
     }
     if (this.showsApprovals()) {
       buttons.push({ text: 'Approvals', handler: () => this.selectTab('approvals') });
+    }
+    if (this.showsContest()) {
+      buttons.push({ text: 'Contest', handler: () => this.selectTab('contest') });
     }
     if (this.canManage() && this.isKpiCompetition()) {
       buttons.push({ text: 'KPI report', handler: () => void this.downloadKpiReport() });
