@@ -252,8 +252,96 @@ nav {
 }
 
 .public,
-.try-demos {
+.try-demos,
+.earn {
   margin-top: 14px;
+}
+
+.earn .lede {
+  margin: 4px 0 12px;
+  max-width: 62ch;
+}
+
+.earn-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.earn-card {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--fm-surface);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
+}
+
+.earn-card strong {
+  display: block;
+  color: var(--teal);
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.earn-card h3 {
+  margin: 4px 0 0;
+  font-size: 1rem;
+}
+
+.earn-card p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.earn-example {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--fm-surface);
+}
+
+.earn-example .example-title {
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+.earn-example dl {
+  display: grid;
+  margin: 0;
+}
+
+.earn-example dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 0.92rem;
+}
+
+.earn-example dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.earn-example .total {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-weight: 800;
+}
+
+.earn .text {
+  margin-top: 10px;
+  color: var(--teal);
+  font-weight: 700;
+}
+
+@media (min-width: 760px) {
+  .earn-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 .partners .lede,

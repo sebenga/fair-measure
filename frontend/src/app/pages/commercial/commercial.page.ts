@@ -81,11 +81,11 @@ import { BackHrefPipe } from '../../shared/back-href.pipe';
             <ul class="plans">
               <li>
                 <strong>Private competition</strong>
-                <span>{{ privatePrice }} · Paystack</span>
+                <span>{{ privatePrice }} a month · Paystack</span>
               </li>
               <li>
                 <strong>Landing page placement</strong>
-                <span>{{ landingPrice }} · Paystack</span>
+                <span>{{ landingPrice }} a month · Paystack</span>
               </li>
             </ul>
           </section>
