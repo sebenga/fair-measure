@@ -4,7 +4,6 @@ import { IonContent, IonHeader, IonSpinner, ToastController } from '@ionic/angul
 import { of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
-import { COMMERCIAL_EXAMPLE, COMMERCIAL_HOME_WAYS } from '../../core/commercial';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { extractErrorMessage } from '../../core/error-message';
@@ -86,42 +85,6 @@ import {
               {{ liveCount() }} competition{{ liveCount() === 1 ? '' : 's' }} live right now
             </button>
           }
-        </section>
-
-        <section class="earn" id="earn">
-          <div class="section-head">
-            <div>
-              <p class="eyebrow">What you keep</p>
-              <h2>Three ways a competition earns</h2>
-            </div>
-          </div>
-          <p class="lede">
-            Fair Measure only earns when you do. The shares below are what you keep from
-            sponsorships, tickets and fans. Ad income on your pages is shared equally.
-          </p>
-          <div class="earn-grid">
-            @for (way of earnWays; track way.title) {
-              <article class="earn-card">
-                <strong>{{ way.figure }}</strong>
-                <h3>{{ way.title }}</h3>
-                <p>{{ way.text }}</p>
-              </article>
-            }
-          </div>
-          <div class="earn-example">
-            <p class="example-title">A school with R11,500 of sponsors</p>
-            <dl>
-              @for (line of earnExample; track line.label) {
-                <div [class.total]="line.total">
-                  <dt>{{ line.label }}</dt>
-                  <dd>{{ line.amount }}</dd>
-                </div>
-              }
-            </dl>
-          </div>
-          <button type="button" class="text" (click)="go('/tabs/commercial')">
-            See every share, price and payout rule
-          </button>
         </section>
 
         <section class="try-demos" id="try">
@@ -248,9 +211,6 @@ import {
   `,
 })
 export class LandingPage {
-  readonly earnWays = COMMERCIAL_HOME_WAYS;
-  readonly earnExample = COMMERCIAL_EXAMPLE;
-
   readonly landingDemos: Array<{
     kind: 'soccer' | 'custom' | 'custom_points';
     competition: Competition;

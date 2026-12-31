@@ -132,25 +132,6 @@ export const COMMERCIAL_EXAMPLE: CommercialLine[] = [
   { label: 'The school keeps', amount: randWhole(SCHOOL_KEEPS), total: true },
 ];
 
-/** Home-page cards: what the organiser keeps from each way a competition earns. */
-export const COMMERCIAL_HOME_WAYS: Array<{ figure: string; title: string; text: string }> = [
-  {
-    figure: `${SPONSOR_KEEP}%`,
-    title: 'Sponsors',
-    text: `You keep ${SPONSOR_KEEP}% of every sponsorship arranged through the marketplace. Fair Measure keeps ${COMMERCIAL.sponsorshipCommission}%.`,
-  },
-  {
-    figure: 'R92',
-    title: 'Entry fees and tickets',
-    text: 'On a R100 ticket you keep R92. Fair Measure keeps 5% plus R3 on each sale, and the rest is yours.',
-  },
-  {
-    figure: `${COMMERCIAL.organiserStreamShare}%`,
-    title: 'Fans',
-    text: `You keep ${COMMERCIAL.organiserStreamShare}% of paid live streams and of fan tips. Ad income on your pages is shared ${COMMERCIAL.organiserAdShare}/${100 - COMMERCIAL.organiserAdShare}.`,
-  },
-];
-
 export const COMMERCIAL_MOVING: CommercialPoint[] = [
   { title: 'Notice', text: '2–3 months before paid plans begin.' },
   { title: 'Running seasons', text: 'A season already under way stays on the old terms until it ends.' },
